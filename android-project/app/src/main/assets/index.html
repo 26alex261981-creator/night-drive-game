@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101820"><title>Ночной заезд</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+canvas{display:block;width:100vw;height:100dvh;background:#18232b}
+#hud{position:fixed;inset:env(safe-area-inset-top) 0 auto 0;display:flex;justify-content:space-between;padding:14px 18px;pointer-events:none;text-shadow:0 2px 5px #000;font-weight:800}
+.stat{background:#0a111acc;border:1px solid #ffffff25;border-radius:14px;padding:8px 12px;min-width:86px;text-align:center}
+.stat small{display:block;color:#a8bac7;font-size:10px;letter-spacing:1px}
+#controls{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:0;right:0;display:flex;justify-content:space-between;padding:0 22px;align-items:end}
+.pad{display:flex;gap:12px}.ctrl{width:68px;height:68px;border-radius:22px;border:1px solid #ffffff55;background:#13212ddd;color:white;font-size:28px;font-weight:900;box-shadow:0 6px 20px #0008;touch-action:none}
+.ctrl:active{background:#e85d35}.gas{height:82px;width:82px;border-radius:50%;background:#d94d2d;font-size:15px;letter-spacing:1px}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(#08111acc,#08111aee);padding:24px}
+.panel{max-width:390px;width:100%;text-align:center;background:#14232eeF;border:1px solid #ffffff25;border-radius:26px;padding:28px 22px;box-shadow:0 20px 70px #0009}
+h1{font-size:32px;line-height:1.05;margin:0 0 10px;letter-spacing:-1px}p{color:#b7c6cf;line-height:1.45}
+.primary{border:0;border-radius:16px;padding:15px 25px;background:#f05b37;color:white;font-size:17px;font-weight:900;width:100%;margin-top:12px}
+.muted{font-size:12px;color:#8fa3b0}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="stat"><small>СКОРОСТЬ</small><span id="speed">0</span> <small>КМ/Ч</small></div><div class="stat"><small>СЧЁТ</small><span id="score">0</span></div><div class="stat"><small>РЕКОРД</small><span id="best">0</span></div></div>
+<div id="controls"><div class="pad"><button class="ctrl" id="left">‹</button><button class="ctrl" id="right">›</button></div><button class="ctrl gas" id="gas">ГАЗ</button></div>
+<div id="overlay"><div class="panel"><h1>НОЧНОЙ<br>ЗАЕЗД</h1><p>Уходи от трафика, держи скорость и побей свой рекорд.</p><p class="muted">Управление: стрелки / A–D или кнопки на экране. Газ — ускорение.</p><button class="primary" id="start">НАЧАТЬ ГОНКУ</button></div></div>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+let W,H,dpr,player,traffic,particles,score,speed,best=+(localStorage.getItem('nightRaceBest')||0),running=false,over=false,roadOffset=0,last=0,spawn=0,steer=0,accelerate=false;
+const $=id=>document.getElementById(id);$('best').textContent=best;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);if(player)player.y=H*.77}
+addEventListener('resize',resize);resize();
+const road=()=>({x:W*.17,w:W*.66});
+function car(x,y,w,h,color,isPlayer=false){ctx.save();ctx.translate(x,y);
+ctx.fillStyle='#0008';ctx.beginPath();ctx.ellipse(0,h*.38,w*.7,h*.62,0,0,Math.PI*2);ctx.fill();
+ctx.fillStyle=color;round(-w/2,-h/2,w,h,9);ctx.fill();
+ctx.fillStyle=isPlayer?'#a9d8e8':'#182a36';round(-w*.34,-h*.25,w*.68,h*.34,6);ctx.fill();
+ctx.fillStyle='#eaf8ff';ctx.fillRect(-w*.37,-h*.48,w*.19,4);ctx.fillRect(w*.18,-h*.48,w*.19,4);
+ctx.fillStyle='#ffdf9c';ctx.fillRect(-w*.39,h*.35,w*.2,4);ctx.fillRect(w*.19,h*.35,w*.2,4);
+ctx.fillStyle='#111';ctx.fillRect(-w*.57,-h*.3,w*.13,h*.24);ctx.fillRect(w*.44,-h*.3,w*.13,h*.24);ctx.fillRect(-w*.57,h*.18,w*.13,h*.24);ctx.fillRect(w*.44,h*.18,w*.13,h*.24);
+ctx.restore()}
+function round(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function reset(){const r=road();player={x:W/2,y:H*.77,w:W*.105,h:H*.12};traffic=[];particles=[];score=0;speed=110;spawn=0;roadOffset=0;over=false;running=true;$('overlay').style.display='none'}
+function drawRoad(dt){const r=road();ctx.fillStyle='#142b25';ctx.fillRect(0,0,W,H);
+for(let i=0;i<16;i++){let y=(i*90+roadOffset*.55)%(H+90)-90;ctx.fillStyle=i%2?'#1d3a2d':'#234332';ctx.fillRect(0,y,r.x-12,34);ctx.fillRect(r.x+r.w+12,y,W-r.x-r.w,34)}
+ctx.fillStyle='#343b42';ctx.fillRect(r.x,0,r.w,H);ctx.fillStyle='#e5e0c9';ctx.fillRect(r.x+5,0,4,H);ctx.fillRect(r.x+r.w-9,0,4,H);
+ctx.fillStyle='#d5d9d6';for(let lane=1;lane<=2;lane++){let x=r.x+r.w*lane/3;for(let y=-70+(roadOffset%100);y<H;y+=100)ctx.fillRect(x-2,y,4,48)}
+ctx.fillStyle='#f5c65b';for(let y=-40+(roadOffset%80);y<H;y+=80){ctx.fillRect(r.x-9,y,4,30);ctx.fillRect(r.x+r.w+5,y,4,30)}
+}
+function update(dt){if(!running)return;const r=road(),target=accelerate?245:165;speed+=(target-speed)*Math.min(1,dt*1.5);roadOffset+=speed*dt*.75;
+player.x+=steer*W*.75*dt;player.x=Math.max(r.x+player.w*.65,Math.min(r.x+r.w-player.w*.65,player.x));
+spawn-=dt;if(spawn<=0){let lane=Math.floor(Math.random()*3);traffic.push({x:r.x+r.w*(lane+.5)/3,y:-100,w:player.w*.88,h:player.h*.9,color:['#e6b83f','#4f9cda','#bb5b75','#b7c3c8'][Math.floor(Math.random()*4)],v:.55+Math.random()*.35});spawn=Math.max(.48,1.15-score/5000)}
+for(const t of traffic){t.y+=(speed*t.v+70)*dt;if(Math.abs(t.x-player.x)<(t.w+player.w)*.39&&Math.abs(t.y-player.y)<(t.h+player.h)*.38){end();break}}
+traffic=traffic.filter(t=>t.y<H+120);score+=Math.floor(speed*dt*.12);$('speed').textContent=Math.round(speed);$('score').textContent=score.toLocaleString('ru-RU');
+}
+function render(dt){drawRoad(dt);for(const t of traffic)car(t.x,t.y,t.w,t.h,t.color);if(player)car(player.x,player.y,player.w,player.h,'#ed5535',true);
+}
+function loop(ts){let dt=Math.min((ts-last)/1000||0,.04);last=ts;update(dt);render(dt);requestAnimationFrame(loop)}
+function end(){running=false;over=true;best=Math.max(best,score);localStorage.setItem('nightRaceBest',best);$('best').textContent=best;$('overlay').style.display='flex';$('overlay').querySelector('h1').innerHTML='ЗАЕЗД<br>ОКОНЧЕН';$('overlay').querySelector('p').textContent='Твой результат: '+score.toLocaleString('ru-RU')+' очков. Попробуешь ещё раз?';$('start').textContent='ЕЩЁ ЗАЕЗД'}
+$('start').onclick=()=>{reset();$('overlay').querySelector('h1').innerHTML='НОЧНОЙ<br>ЗАЕЗД';$('overlay').querySelector('p').textContent='Уходи от трафика, держи скорость и побей свой рекорд.'};
+function hold(id,fn,val){let el=$(id);el.addEventListener('pointerdown',e=>{e.preventDefault();fn(val);el.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,()=>fn(0)))}
+hold('left',v=>steer=v,-1);hold('right',v=>steer=v,1);hold('gas',v=>accelerate=!!v,1);
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')steer=-1;if(e.key==='ArrowRight'||e.key==='d')steer=1;if(e.key==='ArrowUp'||e.key===' ')accelerate=true});
+addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','a','d'].includes(e.key))steer=0;if(e.key==='ArrowUp'||e.key===' ')accelerate=false});
+player={x:W/2,y:H*.77,w:W*.105,h:H*.12};traffic=[];requestAnimationFrame(loop);
+})();
+</script></body></html>
