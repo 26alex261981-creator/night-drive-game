@@ -162,6 +162,11 @@ for(let i=0;i<5;i++){const pole=box(yard,.18,5,.18,mat(0x555b5d),-28+i*14,.3,21)
 // retaining walls and rocky cuts around mountain bends
 for(let i=65;i<350;i+=8){const f=frameAt(i);for(const side of [-1,1]){if((i+Math.round(side))%3===0){const s=new THREE.Vector3(-f.t.z,0,f.t.x).normalize().multiplyScalar(side*10);const b=new THREE.Mesh(new THREE.BoxGeometry(5,2.6,3.5),rock);b.position.set(f.p.x+s.x,f.p.y+1.2,f.p.z+s.z);b.rotation.y=f.angle;b.castShadow=true;scene.add(b);}}}
 
+// Финишная зона у морского пляжа Рица: парковочная площадка, береговая полоса и набережная.
+const beach=new THREE.Mesh(new THREE.PlaneGeometry(78,38),sand);beach.rotation.x=-Math.PI/2;beach.position.set(-151,-1.6,111);beach.receiveShadow=true;scene.add(beach);
+const parking=new THREE.Mesh(new THREE.PlaneGeometry(62,24),concrete);parking.rotation.x=-Math.PI/2;parking.position.set(-151,-2.0,77);parking.receiveShadow=true;scene.add(parking);
+const promenade=new THREE.Mesh(new THREE.BoxGeometry(72,.35,2.4),mat(0xb9b6a8));promenade.position.set(-151,-.9,91);scene.add(promenade);
+for(let i=0;i<7;i++){const post=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,2.2,8),mat(0x5b625f));post.position.set(-183+i*10,.1,90);scene.add(post);}
 // labels at landmarks
 function label(text,pos){const c=document.createElement('canvas');c.width=512;c.height=128;const x=c.getContext('2d');x.fillStyle='rgba(15,25,30,.78)';x.roundRect(4,4,504,120,20);x.fill();x.fillStyle='white';x.font='bold 38px sans-serif';x.textAlign='center';x.fillText(text,256,78);const tex=new THREE.CanvasTexture(c);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true}));s.position.copy(pos);s.scale.set(27,6.8,1);scene.add(s);}
 label('СТАРТ · ДАЛЬНЯЯ × НАХОДКИНСКИЙ ПРОСПЕКТ',new THREE.Vector3(62,13,78));
