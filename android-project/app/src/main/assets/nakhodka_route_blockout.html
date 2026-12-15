@@ -130,7 +130,11 @@ function addBarrier(i,side){const {p,t}=frameAt(i);const s=new THREE.Vector3(-t.
 
 // Застройка по подтверждённым адресным точкам Дальней.
 // Пятна домов привязаны к координатам карт; фасады пока упрощённые объёмы.
-function geoPoint(lat,lon){return {x:(lon-132.841247)*81.2*.7,z:-(lat-42.791968)*111.1*.7};}
+// Локальная географическая проекция относительно контрольного поворота к Рице.
+// Масштаб 70.3 единицы/км откалиброван по двум контрольным точкам черновика:
+// старт (42.781978,132.852058) -> сцена (62,78); поворот (42.791968,132.841247) -> (0,0).
+// Координаты адресов домов взяты из карточек Яндекс.Карт; это точки адресов, не контуры участков.
+function geoPoint(lat,lon){const lat0=42.791968,lon0=132.841247,scale=70.3;return {x:(lon-lon0)*Math.cos(lat0*Math.PI/180)*111.32*scale,z:-(lat-lat0)*111.32*scale};}
 function apartment(x,z,floors,idx,angle=-.6){
  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=angle;scene.add(g);
  const w=floors>=4?11:8,d=7,h=floors*2.8;
