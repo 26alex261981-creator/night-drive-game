@@ -14,13 +14,14 @@ h1{font-size:16px;margin:0 0 5px}#info{font-size:12px;line-height:1.45;color:#c4
 #driveHud strong{font-size:15px}#speed{font-size:27px;font-weight:800;line-height:1.15}#driveControls{position:absolute;z-index:6;left:12px;right:12px;bottom:12px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
 .pad{display:flex;gap:8px;pointer-events:auto}.driveBtn{width:58px;height:58px;border:1px solid #ffffff70;border-radius:15px;background:#14262dcc;color:white;font-size:22px;font-weight:800;touch-action:none;user-select:none}.driveBtn:active,.driveBtn.on{background:#26778b}
 #carSelect{position:absolute;z-index:6;right:12px;top:12px;background:#14262deF;color:white;border:1px solid #ffffff55;border-radius:10px;padding:9px;font-weight:700}
-</style>
+#racePanel{position:absolute;z-index:7;top:12px;right:12px;display:flex;gap:8px;color:#fff;pointer-events:none}.raceBox{background:#142536e8;border:1px solid #ffffff55;border-radius:10px;padding:8px 12px;min-width:88px;text-align:center;text-shadow:0 1px 3px #000}.raceBox b{display:block;font-size:22px;line-height:1.15}.raceBox span{font-size:10px;letter-spacing:1px;color:#d5e4ef}@media(max-width:600px){#hud{max-width:calc(100% - 20px);padding:8px 10px}#hud h1{font-size:13px}#info{font-size:10px}#actions{margin-top:5px}#actions .btn{padding:6px 7px;font-size:10px}#racePanel{top:auto;right:8px;bottom:86px}.raceBox{min-width:66px;padding:6px 8px}.raceBox b{font-size:17px}#driveHud{bottom:160px;min-width:130px;padding:7px 9px}#driveHud strong{font-size:11px}#speed{font-size:22px}#hint{display:none}.driveBtn{width:62px;height:62px}}</style>
 </head>
 <body><div id="view"></div>
 <div id="hud"><h1>ИГРОВАЯ 3D-ТРАССА · НАХОДКА</h1>
 <div id="info">Игровая сцена Находки. Выбирай Subaru Levorg VM4 или Honda CR-Z, садись за руль и проезжай маршрут. Управление: WASD / стрелки или экранные кнопки.</div>
 <div id="status">Загрузка маршрута и высот…</div>
 <div id="actions"><button class="btn" id="home">Общий вид</button><button class="btn" id="follow">Камера вдоль трассы</button><button class="btn" id="export">Экспорт модели GLB</button><button class="btn" id="map">Карта-основа</button></div></div>
+<div id="racePanel"><div class="raceBox"><span>ПОЗИЦИЯ</span><b>1 / 2</b></div><div class="raceBox"><span>КРУГ</span><b>1 / 1</b></div><div class="raceBox"><span>ВРЕМЯ</span><b id="raceTime">00:00.00</b></div></div>
 <div id="driveHud"><strong id="carName">SUBARU LEVORG VM4</strong><div id="speed">0 <small>км/ч</small></div><div id="gear" style="font-size:11px;color:#cbd8dc">N · готов к старту</div></div>
 <select id="carSelect"><option value="levorg">Subaru Levorg</option><option value="honda">Honda CR-Z</option></select>
 <div id="driveControls"><div class="pad"><button class="driveBtn" data-key="left">◀</button><button class="driveBtn" data-key="right">▶</button></div><div class="pad"><button class="driveBtn" data-key="brake">▼</button><button class="driveBtn" data-key="gas">▲</button></div></div>\n<div id="hint">Езда: W/↑ — газ, S/↓ — тормоз/назад, A/D или ←/→ — руль. На телефоне используй кнопки снизу. Камера следует за машиной. Модели автомобилей пока процедурные игровые макеты; геометрия улиц и домов загружается отдельно из картографических данных.</div>
@@ -31,11 +32,11 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 const el=document.getElementById('view'),status=t=>document.getElementById('status').textContent=t;
 const points=[[132.852038,42.782153],[132.840571,42.791308],[132.821501,42.778445],[132.812297,42.779916]];
-const scene=new THREE.Scene();scene.background=new THREE.Color(0xa9bdc5);scene.fog=new THREE.Fog(0xa9bdc5,900,3600);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x83b9e8);scene.fog=new THREE.Fog(0xb9d4e8,1200,4300);
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,10000);camera.position.set(0,420,700);
 const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;el.appendChild(renderer.domElement);
 const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.target.set(0,0,0);controls.maxPolarAngle=Math.PI*.49;
-scene.add(new THREE.HemisphereLight(0xe8f5ff,0x66705c,2.0));const sun=new THREE.DirectionalLight(0xfff0d6,2.3);sun.position.set(-350,700,250);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xeaf5ff,0x71805e,2.35));const sun=new THREE.DirectionalLight(0xfff4d9,3.0);sun.position.set(-350,900,250);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
 const group=new THREE.Group();scene.add(group);let roadCenter=[],terrainMesh,routeLength=0;
 const toTile=(lon,lat,z)=>{const n=2**z,x=(lon+180)/360*n,rad=lat*Math.PI/180,y=(1-Math.asinh(Math.tan(rad))/Math.PI)/2*n;return{x,y}};
 const bounds=points.reduce((b,p)=>({minLon:Math.min(b.minLon,p[0]),maxLon:Math.max(b.maxLon,p[0]),minLat:Math.min(b.minLat,p[1]),maxLat:Math.max(b.maxLat,p[1])}),{minLon:180,maxLon:-180,minLat:90,maxLat:-90});
@@ -203,7 +204,7 @@ async function addOsmStreetDetails(heightAt,minH){
 }
 function addMarkers(){points.forEach((p,i)=>{const v=local(p),h=sampleY(p,window.heightAt,window.minH)+2;const m=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,4,10),new THREE.MeshStandardMaterial({color:i===0?0x29d58a:i===3?0xff6448:0xf0c84c}));m.position.set(v[0],h,v[1]);group.add(m)})}
 
-let activeCar=null, activeCarType='levorg', carSpeed=0, steerInput=0, throttleInput=0, brakeInput=0, carHeading=0, lastDriveTime=0;
+let activeCar=null, rivalCar=null, activeCarType='levorg', carSpeed=0, steerInput=0, throttleInput=0, brakeInput=0, carHeading=0, lastDriveTime=0, raceStartedAt=0, raceStarted=false;
 const keyState={};
 function plateTexture(lines,wide=true){
  const c=document.createElement('canvas');c.width=wide?512:320;c.height=wide?112:220;const x=c.getContext('2d');
@@ -237,10 +238,34 @@ function makeCar(type){
  const rearPlate=plate.clone();rearPlate.position.z=length/2+.045;rearPlate.rotation.y=Math.PI;body.add(rearPlate);
  root.userData={body,type,length,width};return root;
 }
+function makeStartArch(position,heading,heightAt,minH){
+ const arch=new THREE.Group(),black=new THREE.MeshStandardMaterial({color:0x171c24,roughness:.78}),white=new THREE.MeshStandardMaterial({color:0xf1f2ed,roughness:.85});
+ for(const side of [-1,1]){const post=new THREE.Mesh(new THREE.BoxGeometry(.72,5.2,.72),black);post.position.set(side*5.1,2.6,0);post.castShadow=true;arch.add(post);const foot=new THREE.Mesh(new THREE.BoxGeometry(1.15,.35,1.15),white);foot.position.set(side*5.1,.18,0);arch.add(foot)}
+ const beam=new THREE.Mesh(new THREE.BoxGeometry(11,1.5,.85),black);beam.position.set(0,5.15,0);beam.castShadow=true;arch.add(beam);
+ const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=160;const ctx=canvas.getContext('2d');ctx.fillStyle='#101820';ctx.fillRect(0,0,1024,160);
+ for(let x=-100;x<1100;x+=100){ctx.fillStyle='#f3f3ef';ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+52,0);ctx.lineTo(x+152,160);ctx.lineTo(x+100,160);ctx.closePath();ctx.fill()}
+ ctx.fillStyle='#fff';ctx.font='italic 900 112px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor='#000';ctx.shadowBlur=7;ctx.fillText('СТАРТ',512,85);
+ const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;const sign=new THREE.Mesh(new THREE.PlaneGeometry(10.6,1.38),new THREE.MeshBasicMaterial({map:tex}));sign.position.set(0,5.15,.44);arch.add(sign);
+ const lon=centerLon+position[0]/(111320*cos),lat=centerLat+position[1]/111320;arch.position.set(position[0],(heightAt(lon,lat)-minH)*1.15,position[1]);arch.rotation.y=heading;group.add(arch);
+}
+function placeGridCars(){
+ if(!roadCenter.length)return;
+ const a=roadCenter[2]||roadCenter[0],b=roadCenter[8]||roadCenter[1]||[a[0],a[1]+1];carHeading=Math.atan2(b[0]-a[0],b[1]-a[1]);
+ const rx=Math.cos(carHeading),rz=-Math.sin(carHeading),lon=centerLon+a[0]/(111320*cos),lat=centerLat+a[1]/111320;
+ const y=window.heightAt?((window.heightAt(lon,lat)-window.minH)*1.15):0;
+ if(!rivalCar){rivalCar=makeCar('honda');group.add(rivalCar)}
+ if(!activeCar){activeCar=makeCar(activeCarType);group.add(activeCar)}
+ const left=new THREE.Vector3(a[0]-rx*1.35,y+.05,a[1]-rz*1.35),right=new THREE.Vector3(a[0]+rx*1.35,y+.05,a[1]+rz*1.35);
+ if(activeCarType==='levorg'){activeCar.position.copy(left);rivalCar.position.copy(right)}else{activeCar.position.copy(right);rivalCar.position.copy(left)}
+ activeCar.rotation.y=carHeading;rivalCar.rotation.y=carHeading;
+ camera.position.set(a[0]-Math.sin(carHeading)*13,y+7,a[1]-Math.cos(carHeading)*13);controls.target.set(a[0],y+1.1,a[1]);
+}
+
 function selectCar(type){
- if(activeCar)group.remove(activeCar);activeCarType=type;activeCar=makeCar(type);group.add(activeCar);
- const start=roadCenter[Math.min(20,Math.max(0,roadCenter.length-2))]||[0,0],next=roadCenter[Math.min(21,Math.max(1,roadCenter.length-1))]||[0,1];
- activeCar.position.set(start[0],3,start[1]);carHeading=Math.atan2(next[0]-start[0],next[1]-start[1]);activeCar.rotation.y=carHeading;carSpeed=0;
+ activeCarType=type;carSpeed=0;raceStarted=false;raceStartedAt=0;
+ if(activeCar)group.remove(activeCar);activeCar=makeCar(type);group.add(activeCar);
+ if(!rivalCar){rivalCar=makeCar(type==='levorg'?'honda':'levorg');group.add(rivalCar)}else{rivalCar=makeCar(type==='levorg'?'honda':'levorg');group.add(rivalCar)}
+ placeGridCars();
  document.getElementById('carName').textContent=type==='honda'?'HONDA CR-Z':'SUBARU LEVORG VM4';
 }
 function setControl(k,v){keyState[k]=v}
@@ -252,7 +277,7 @@ function driveUpdate(dt){
  if(!activeCar||!roadCenter.length)return;
  const gas=keyState.w||keyState.arrowup||keyState.gas,brake=keyState.s||keyState.arrowdown||keyState.brake,left=keyState.a||keyState.arrowleft||keyState.left,right=keyState.d||keyState.arrowright||keyState.right;
  const maxForward=activeCarType==='honda'?47:52;
- if(gas)carSpeed=Math.min(maxForward,carSpeed+19*dt);else carSpeed*=Math.pow(.985,dt*60);
+ if(gas){if(!raceStarted){raceStarted=true;raceStartedAt=performance.now()}carSpeed=Math.min(maxForward,carSpeed+19*dt);}else carSpeed*=Math.pow(.985,dt*60);
  if(brake){if(carSpeed>1)carSpeed=Math.max(0,carSpeed-34*dt);else carSpeed=Math.max(-12,carSpeed-10*dt)}
  const steer=(right?1:0)-(left?1:0),factor=Math.min(1,Math.abs(carSpeed)/8);
  carHeading+=steer*1.65*factor*dt*(carSpeed>=0?1:-1);
@@ -265,9 +290,9 @@ function driveUpdate(dt){
  const desired=activeCar.position.clone().add(behind);camera.position.lerp(desired,Math.min(1,dt*3.2));
  controls.target.lerp(activeCar.position.clone().add(new THREE.Vector3(0,1.15,0)),Math.min(1,dt*5));controls.enabled=false;
  document.getElementById('speed').innerHTML=Math.round(Math.abs(carSpeed)*3.6)+' <small>км/ч</small>';
- document.getElementById('gear').textContent=carSpeed<-.5?'R · задний ход':Math.abs(carSpeed)<.5?'N · остановка':'D · движение';
+ document.getElementById('gear').textContent=carSpeed<-.5?'R · задний ход':Math.abs(carSpeed)<.5?'N · старт':'D · движение';if(raceStarted){const sec=(performance.now()-raceStartedAt)/1000;document.getElementById('raceTime').textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(Math.floor(sec%60)).padStart(2,'0')+'.'+String(Math.floor((sec%1)*100)).padStart(2,'0')}
 }
-\nasync function init(){try{status('Получаю маршрут по дорожному графу…');const route=await loadRoute();status('Загружаю цифровые высоты рельефа…');const heightAt=await loadHeightSampler(route);const info=buildTerrain(heightAt);window.heightAt=heightAt;window.minH=info.minY;status('Строю игровое полотно и разметку…');buildRoad(route.geometry.coordinates,heightAt,info.minY);routeLength=route.distance;try{await addOsmRoadNetwork(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить боковые дороги OSM',e)}try{await addOsmBuildings(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить здания OSM',e)}try{await addOsmStreetDetails(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить ограждения и деревья OSM',e)}addMarkers();selectCar(activeCarType);const p=local(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)]);controls.target.set(p[0],sampleY(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)],heightAt,info.minY),p[1]);camera.position.set(p[0]+350,260,p[1]+360);status('Модель готова · '+(route.distance/1000).toFixed(2)+' км · высоты DEM загружены · ось маршрута OSRM');document.getElementById('export').disabled=false;}catch(e){console.error(e);status('Не удалось собрать модель: '+e.message+'. Проверь подключение к источникам маршрута/рельефа.');}}
+\nasync function init(){try{status('Получаю маршрут по дорожному графу…');const route=await loadRoute();status('Загружаю цифровые высоты рельефа…');const heightAt=await loadHeightSampler(route);const info=buildTerrain(heightAt);window.heightAt=heightAt;window.minH=info.minY;status('Строю игровое полотно и разметку…');buildRoad(route.geometry.coordinates,heightAt,info.minY);routeLength=route.distance;try{await addOsmRoadNetwork(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить боковые дороги OSM',e)}try{await addOsmBuildings(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить здания OSM',e)}try{await addOsmStreetDetails(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить ограждения и деревья OSM',e)}addMarkers();const start=roadCenter[2]||[0,0],ahead=roadCenter[8]||[0,1],heading=Math.atan2(ahead[0]-start[0],ahead[1]-start[1]);makeStartArch(start,heading,heightAt,info.minY);selectCar(activeCarType);const p=local(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)]);controls.target.set(p[0],sampleY(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)],heightAt,info.minY),p[1]);camera.position.set(p[0]+350,260,p[1]+360);status('Дневная гонка готова · две машины на стартовой линии · '+(route.distance/1000).toFixed(2)+' км');document.getElementById('info').textContent='ДНЕВНАЯ ГОНКА · НАХОДКА. Две машины на стартовой линии. Выбирай автомобиль и нажимай газ.';document.getElementById('export').disabled=false;}catch(e){console.error(e);status('Не удалось собрать модель: '+e.message+'. Проверь подключение к источникам маршрута/рельефа.');}}
 document.getElementById('export').disabled=true;document.getElementById('home').onclick=()=>{camera.position.set(0,420,700);controls.target.set(0,0,0)};document.getElementById('follow').onclick=()=>{if(!roadCenter.length)return;const p=roadCenter[Math.floor(roadCenter.length*.45)];controls.target.set(p[0],100,p[1]);camera.position.set(p[0]+45,125,p[1]+80)};
 document.getElementById('export').onclick=()=>{status('Готовлю GLB…');new GLTFExporter().parse(group,result=>{const blob=new Blob([result],{type:'model/gltf-binary'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nakhodka-track.glb';a.click();URL.revokeObjectURL(url);status('Экспорт GLB готов. Модель можно открыть в Blender, Unity или Unreal Engine.');},e=>status('Ошибка экспорта: '+e.message),{binary:true})};
 document.getElementById('map').onclick=()=>location.href='./index.html';
