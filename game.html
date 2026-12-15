@@ -99,11 +99,19 @@ async function addOsmBuildings(heightAt,minH){
   const h=Math.max(2.8,Math.min(24,Number.isFinite(tagHeight)?tagHeight:(Number.isFinite(levels)?levels*2.8:5.8)));
   const shape=new THREE.Shape();shape.moveTo(ring[0][0],ring[0][1]);for(let i=1;i<ring.length;i++)shape.lineTo(ring[i][0],ring[i][1]);shape.closePath();
   const base=sampleY([centerLon+cx/(111320*cos),centerLat+cz/111320],heightAt,minH)+.25;
-  const col=parseColor(tags['building:colour'],palettes[hash(way.id)%palettes.length]);
+  const facadeMaterial=String(tags['building:facade:material']||tags['building:material']||'').toLowerCase();
+  const materialPalette={brick:0x985f4c,plaster:0xc9c1ae,concrete:0x999b98,wood:0x9a7958,metal:0x7d8587,glass:0x71858a,stone:0x9c9587};
+  const fallbackColor=tags.building==='garage'?0x858783:tags.building==='shed'?0x8c826f:palettes[hash(way.id)%palettes.length];
+  const col=parseColor(tags['building:facade:colour']||tags['building:colour'],materialPalette[facadeMaterial]||fallbackColor);
   const geo=new THREE.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:1});geo.rotateX(-Math.PI/2);geo.computeVertexNormals();
-  const building=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:col,roughness:.92}));building.position.y=base;building.castShadow=true;building.receiveShadow=true;group.add(building);
-  const roofColor=parseColor(tags['roof:colour'],0x55504b);
+  const wallRoughness=facadeMaterial==='metal'?.58:facadeMaterial==='glass'?.24:.92;
+  const building=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:col,roughness:wallRoughness,metalness:facadeMaterial==='metal'?.22:0}));building.position.y=base;building.castShadow=true;building.receiveShadow=true;group.add(building);
+  const roofMaterial=String(tags['roof:material']||'').toLowerCase();
+  const roofPalette={metal:0x62696b,metal_sheet:0x62696b,roof_tiles:0x985c48,concrete:0x777976,wood:0x80694f,thatch:0x99865b};
+  const roofColor=parseColor(tags['roof:colour'],roofPalette[roofMaterial]||0x55504b);
   const roofShape=String(tags['roof:shape']||'').toLowerCase();
+  const taggedRoofHeight=parseFloat(String(tags['roof:height']||'').replace(/[^0-9.]/g,''));
+  const roofRise=Number.isFinite(taggedRoofHeight)?Math.max(.3,Math.min(4,taggedRoofHeight)):Math.min(2.8,Math.max(.65,(Math.max(...ring.map(p=>p[0]))-Math.min(...ring.map(p=>p[0])))*.22));
   if(roofShape==='gabled'||roofShape==='hipped'){
    const contour=ring.map(p=>new THREE.Vector2(p[0],p[1]));
    const triangles=THREE.ShapeUtils.triangulateShape(contour,[]);
@@ -111,7 +119,7 @@ async function addOsmBuildings(heightAt,minH){
    ring.forEach(p=>{minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[1]);maxZ=Math.max(maxZ,p[1])});
    const spanX=maxX-minX,spanZ=maxZ-minZ,alongX=spanX>=spanZ;
    const crossMin=alongX?minZ:minX,crossMax=alongX?maxZ:maxX,mid=(crossMin+crossMax)/2,half=Math.max(1,(crossMax-crossMin)/2);
-   const ridge=Math.min(2.8,Math.max(.65,(crossMax-crossMin)*.22));
+   const ridge=roofRise;
    const verts=[],indices=[];
    triangles.forEach(tri=>tri.forEach(idx=>{const p=contour[idx],cross=alongX?p.y:p.x;let factor=1-Math.abs(cross-mid)/half;if(roofShape==='hipped')factor*=Math.max(.12,Math.min(1,alongX?Math.min((p.x-minX)/Math.max(1,spanX),(maxX-p.x)/Math.max(1,spanX))*3:Math.min((p.y-minZ)/Math.max(1,spanZ),(maxZ-p.y)/Math.max(1,spanZ))*3));verts.push(p.x,base+h+ridge*Math.max(0,factor),p.y)}));
    for(let i=0;i<verts.length/3;i++)indices.push(i);
@@ -126,14 +134,21 @@ async function addOsmBuildings(heightAt,minH){
   let chosen=null,best=-Infinity;
   for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<3)continue;const nx=-dz/len,nz=dx/len,dot=nx*rv.x+nz*rv.y;if(dot>best){best=dot;chosen={a,b,dx,dz,len,nx,nz}}}
   if(chosen&&h>3.2){
-   const edge=chosen,angle=Math.atan2(-edge.dz,edge.dx),count=Math.max(1,Math.min(4,Math.floor(edge.len/3.4)));
-   for(let wi=0;wi<count;wi++){
-    const t=(wi+1)/(count+1),x=edge.a[0]+edge.dx*t+edge.nx*.08,z=edge.a[1]+edge.dz*t+edge.nz*.08;
-    const win=new THREE.Mesh(new THREE.BoxGeometry(.95,1.05,.10),glassMat);win.position.set(x,base+Math.min(2.25,h*.42),z);win.rotation.y=angle;group.add(win);
-    const sill=new THREE.Mesh(new THREE.BoxGeometry(1.12,.09,.16),trimMat);sill.position.set(x,win.position.y-.58,z);sill.rotation.y=angle;group.add(sill);windowCount++;
+   const edge=chosen,angle=Math.atan2(-edge.dz,edge.dx),count=Math.max(1,Math.min(5,Math.floor(edge.len/3.1)));
+   const floors=Math.max(1,Math.min(6,Number.isFinite(levels)?Math.round(levels):Math.max(1,Math.round(h/2.9))));
+   const floorStep=h/floors;
+   for(let floor=0;floor<floors;floor++){
+    const y=base+floorStep*(floor+.53);
+    for(let wi=0;wi<count;wi++){
+     const t=(wi+1)/(count+1),x=edge.a[0]+edge.dx*t+edge.nx*.08,z=edge.a[1]+edge.dz*t+edge.nz*.08;
+     const win=new THREE.Mesh(new THREE.BoxGeometry(.88,Math.min(1.05,floorStep*.48),.10),glassMat);win.position.set(x,y,z);win.rotation.y=angle;group.add(win);
+     const sill=new THREE.Mesh(new THREE.BoxGeometry(1.02,.08,.16),trimMat);sill.position.set(x,y-Math.min(.57,floorStep*.27),z);sill.rotation.y=angle;group.add(sill);windowCount++;
+    }
    }
-   const door=new THREE.Mesh(new THREE.BoxGeometry(.9,1.95,.13),new THREE.MeshStandardMaterial({color:0x55483d,roughness:.85}));
-   door.position.set(edge.a[0]+edge.dx*.22+edge.nx*.12,base+.98,edge.a[1]+edge.dz*.22+edge.nz*.12);door.rotation.y=angle;group.add(door);
+   if(!['garage','shed','roof','carport'].includes(String(tags.building||''))){
+    const door=new THREE.Mesh(new THREE.BoxGeometry(.9,1.95,.13),new THREE.MeshStandardMaterial({color:0x55483d,roughness:.85}));
+    door.position.set(edge.a[0]+edge.dx*.22+edge.nx*.12,base+.98,edge.a[1]+edge.dz*.22+edge.nz*.12);door.rotation.y=angle;group.add(door);
+   }
   }
   count++;
  }
