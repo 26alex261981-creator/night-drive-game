@@ -18,6 +18,17 @@ button{border:0;border-radius:8px;padding:7px 10px;margin:3px;background:#d9e4e9
 <canvas id="view"></canvas>
 <div id="panel"><b>НАХОДКА — ЧЕРНОВОЙ 3D-МАКЕТ</b><br>Нижняя Дальняя → жилые дома → частный сектор → серпантин → перекрёсток → база материалов → спуск к Рице.
 <small>Это предварительная пространственная компоновка, не точная геодезическая копия. Гоночные арки, флаги и искусственные препятствия отсутствуют.</small></div>
+<div id="diagnostics" style="position:fixed;left:12px;right:12px;top:125px;z-index:9999;padding:10px 12px;border-radius:10px;background:#301b1bef;color:#fff;font:13px/1.4 system-ui;display:none;white-space:pre-wrap;max-height:35vh;overflow:auto"></div>
+<script>
+(function(){
+ const box=document.getElementById('diagnostics');
+ function show(msg){box.style.display='block';box.textContent='ОШИБКА 3D-МАКЕТА\\n'+String(msg);}
+ window.addEventListener('error',e=>show(e.message||e.error||'Ошибка загрузки скрипта'));
+ window.addEventListener('unhandledrejection',e=>show(e.reason?.stack||e.reason||'Ошибка загрузки модуля'));
+ window.__routeStatus=function(msg){box.style.display='block';box.style.background='#173326ef';box.textContent=msg;};
+ window.__routeError=show;
+})();
+</script>
 <div id="hint">Проводи пальцем — вращение · щипок — масштаб · два пальца — панорама</div>
 <div id="controls">
 <button onclick="preset('overview')">Общий вид</button>
@@ -38,8 +49,11 @@ button{border:0;border-radius:8px;padding:7px 10px;margin:3px;background:#d9e4e9
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 
+window.__routeStatus?.('3D-модуль загружен. Создаю WebGL-сцену…');
 const canvas=document.querySelector('#view');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+let renderer;
+try { renderer=new THREE.WebGLRenderer({canvas,antialias:true}); }
+catch(e) { window.__routeError?.('WebGL не запустился: '+(e?.message||e)); throw e; }
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -136,6 +150,8 @@ label('РИЦА · МОРЕ',new THREE.Vector3(180,19,-188));
 function preset(name){const p={overview:[150,145,190,0,28,0],start:[-5,35,150,-25,10,100],switch:[-80,135,45,-5,58,5],plant:[170,105,-20,105,48,-110],coast:[270,70,-170,180,20,-180]}[name];camera.position.set(...p.slice(0,3));controls.target.set(...p.slice(3));controls.update();}
 window.preset=preset;
 function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);}animate();
+window.__routeStatus?.('3D-сцена загружена. Если виден этот статус, нажми «Общий вид».');
+setTimeout(()=>{const d=document.getElementById('diagnostics');if(d&&d.textContent.includes('3D-сцена загружена'))d.style.display='none';},3500);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 preset('overview');
 </script>
