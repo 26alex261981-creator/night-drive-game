@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Игровая 3D-трасса · Находка</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9db0b5;font-family:system-ui,Arial}
+#view{position:absolute;inset:0}#hud{position:absolute;z-index:4;top:10px;left:10px;right:10px;max-width:520px;background:#101c22eF;color:#edf5f5;border:1px solid #ffffff30;border-radius:14px;padding:12px 14px;backdrop-filter:blur(8px)}
+h1{font-size:16px;margin:0 0 5px}#info{font-size:12px;line-height:1.45;color:#c4d2d4}#status{font-size:12px;margin-top:7px;color:#f0d58a}
+#actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}.btn{border:1px solid #667980;background:#263940;color:#fff;border-radius:8px;padding:8px 10px;font-weight:700;font-size:12px}.btn:active{background:#47717d}
+#hint{position:absolute;bottom:12px;left:12px;right:12px;max-width:520px;background:#101c22d9;color:#e7eeee;border-radius:10px;padding:9px 11px;font-size:11px;line-height:1.4}
+</style>
+</head>
+<body><div id="view"></div>
+<div id="hud"><h1>ИГРОВАЯ 3D-ТРАССА · НАХОДКА</h1>
+<div id="info">Отдельная игровая сцена: цифровой рельеф, дорожное полотно, обочины и ось маршрута. Геометрия маршрута строится по дорожной сети между четырьмя контрольными точками.</div>
+<div id="status">Загрузка маршрута и высот…</div>
+<div id="actions"><button class="btn" id="home">Общий вид</button><button class="btn" id="follow">Камера вдоль трассы</button><button class="btn" id="export">Экспорт модели GLB</button><button class="btn" id="map">Карта-основа</button></div></div>
+<div id="hint">Управление обзором: перетаскивай пальцем/мышью, масштаб — колесом или щипком. Экспорт GLB создаёт модель для Blender и игровых движков. Важно: дорожная ось пока рассчитана OSRM и требует финальной сверки с линией Яндекс.Навигатора.</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+const el=document.getElementById('view'),status=t=>document.getElementById('status').textContent=t;
+const points=[[132.852038,42.782153],[132.840571,42.791308],[132.821501,42.778445],[132.812297,42.779916]];
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xa9bdc5);scene.fog=new THREE.Fog(0xa9bdc5,900,3600);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,10000);camera.position.set(0,420,700);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;el.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.target.set(0,0,0);controls.maxPolarAngle=Math.PI*.49;
+scene.add(new THREE.HemisphereLight(0xe8f5ff,0x66705c,2.0));const sun=new THREE.DirectionalLight(0xfff0d6,2.3);sun.position.set(-350,700,250);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+const group=new THREE.Group();scene.add(group);let roadCenter=[],terrainMesh,routeLength=0;
+const toTile=(lon,lat,z)=>{const n=2**z,x=(lon+180)/360*n,rad=lat*Math.PI/180,y=(1-Math.asinh(Math.tan(rad))/Math.PI)/2*n;return{x,y}};
+const bounds=points.reduce((b,p)=>({minLon:Math.min(b.minLon,p[0]),maxLon:Math.max(b.maxLon,p[0]),minLat:Math.min(b.minLat,p[1]),maxLat:Math.max(b.maxLat,p[1])}),{minLon:180,maxLon:-180,minLat:90,maxLat:-90});
+const centerLon=(bounds.minLon+bounds.maxLon)/2,centerLat=(bounds.minLat+bounds.maxLat)/2,cos=Math.cos(centerLat*Math.PI/180);
+const local=p=>[(p[0]-centerLon)*111320*cos,(p[1]-centerLat)*111320];
+const routeUrl='https://router.project-osrm.org/route/v1/driving/'+points.map(p=>p.join(',')).join(';')+'?overview=full&geometries=geojson&steps=true';
+async function loadRoute(){const r=await fetch(routeUrl);if(!r.ok)throw Error('OSRM '+r.status);const j=await r.json();if(!j.routes?.length)throw Error('Маршрут не найден');return j.routes[0]}
+async function loadHeightSampler(route){
+ const coords=route.geometry.coordinates;let minLon=Infinity,maxLon=-Infinity,minLat=Infinity,maxLat=-Infinity;
+ coords.forEach(p=>{minLon=Math.min(minLon,p[0]);maxLon=Math.max(maxLon,p[0]);minLat=Math.min(minLat,p[1]);maxLat=Math.max(maxLat,p[1])});
+ const midLat=(minLat+maxLat)/2,latPad=.003,lonPad=.004;minLat-=latPad;maxLat+=latPad;minLon-=lonPad;maxLon+=lonPad;
+ const z=13,a=toTile(minLon,maxLat,z),b=toTile(maxLon,minLat,z),x0=Math.floor(a.x),x1=Math.floor(b.x),y0=Math.floor(a.y),y1=Math.floor(b.y);
+ const canvas=document.createElement('canvas');canvas.width=(x1-x0+1)*256;canvas.height=(y1-y0+1)*256;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ await Promise.all(Array.from({length:(x1-x0+1)*(y1-y0+1)},async(_,i)=>{const tx=x0+i%(x1-x0+1),ty=y0+Math.floor(i/(x1-x0+1));const img=new Image();img.crossOrigin='anonymous';img.src='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+z+'/'+tx+'/'+ty+'.png';await new Promise((ok,fail)=>{img.onload=ok;img.onerror=fail});ctx.drawImage(img,(tx-x0)*256,(ty-y0)*256)}));
+ const image=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+ return (lon,lat)=>{const t=toTile(lon,lat,z),px=(t.x-x0)*256,py=(t.y-y0)*256,ix=Math.max(0,Math.min(canvas.width-1,Math.floor(px))),iy=Math.max(0,Math.min(canvas.height-1,Math.floor(py))),k=(iy*canvas.width+ix)*4;return image[k]*256+image[k+1]+image[k+2]/256-32768};
+}
+function buildTerrain(heightAt){
+ const w=1500,d=1500,seg=150,geo=new THREE.PlaneGeometry(w,d,seg,seg);geo.rotateX(-Math.PI/2);const pos=geo.attributes.position;
+ let minH=Infinity,maxH=-Infinity,hs=[];
+ for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i),lon=centerLon+x/(111320*cos),lat=centerLat+z/111320,h=heightAt(lon,lat);hs.push(h);minH=Math.min(minH,h);maxH=Math.max(maxH,h)}
+ for(let i=0;i<pos.count;i++)pos.setY(i,(hs[i]-minH)*1.15);geo.computeVertexNormals();
+ const colors=[];for(const h of hs){const t=(h-minH)/Math.max(1,maxH-minH);const c=new THREE.Color().setHSL(.27-t*.08,.22,.28+t*.17);colors.push(c.r,c.g,c.b)}geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ terrainMesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));terrainMesh.receiveShadow=true;terrainMesh.position.y=0;group.add(terrainMesh);return {minH,maxH,minY:minH};
+}
+function sampleY(p,heightAt,minH){return (heightAt(p[0],p[1])-minH)*1.15}
+function resample(coords,step=5){const out=[];for(let i=1;i<coords.length;i++){const a=local(coords[i-1]),b=local(coords[i]),len=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(len/step));for(let j=0;j<n;j++){const t=j/n;out.push([coords[i-1][0]+(coords[i][0]-coords[i-1][0])*t,coords[i-1][1]+(coords[i][1]-coords[i-1][1])*t])}}out.push(coords[coords.length-1]);return out}
+function ribbon(path,width,heightAt,minH,material,yOffset=.3){const verts=[],idx=[];for(let i=0;i<path.length;i++){const p=local(path[i]),prev=local(path[Math.max(0,i-1)]),next=local(path[Math.min(path.length-1,i+1)]),dx=next[0]-prev[0],dz=next[1]-prev[1],l=Math.hypot(dx,dz)||1,nx=-dz/l,nz=dx/l,y=sampleY(path[i],heightAt,minH)+yOffset;verts.push(p[0]+nx*width/2,y,p[1]+nz*width/2,p[0]-nx*width/2,y,p[1]-nz*width/2)}for(let i=0;i<path.length-1;i++){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();const m=new THREE.Mesh(g,material);m.receiveShadow=true;m.castShadow=true;group.add(m);return m}
+function buildRoad(coords,heightAt,minH){const path=resample(coords,5);roadCenter=path.map(p=>local(p));ribbon(path,9.2,heightAt,minH,new THREE.MeshStandardMaterial({color:0x777d79,roughness:1,side:THREE.DoubleSide}),.35);ribbon(path,7.0,heightAt,minH,new THREE.MeshStandardMaterial({color:0x252a2d,roughness:.94,side:THREE.DoubleSide}),.48);
+ // dashed centerline, short raised strips along the road
+ const mat=new THREE.MeshStandardMaterial({color:0xd9d2a6,roughness:.8});
+ for(let i=0;i<path.length-1;i+=9){const a=local(path[i]),b=local(path[Math.min(i+3,path.length-1)]),mid=new THREE.Vector3((a[0]+b[0])/2,sampleY(path[i],heightAt,minH)+.57,(a[1]+b[1])/2),dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);const dash=new THREE.Mesh(new THREE.BoxGeometry(.13,.035,Math.max(1,len)),mat);dash.position.copy(mid);dash.rotation.y=Math.atan2(dx,dz);group.add(dash)}
+}
+function addMarkers(){points.forEach((p,i)=>{const v=local(p),h=sampleY(p,window.heightAt,window.minH)+2;const m=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,4,10),new THREE.MeshStandardMaterial({color:i===0?0x29d58a:i===3?0xff6448:0xf0c84c}));m.position.set(v[0],h,v[1]);group.add(m)})}
+async function init(){try{status('Получаю маршрут по дорожному графу…');const route=await loadRoute();status('Загружаю цифровые высоты рельефа…');const heightAt=await loadHeightSampler(route);const info=buildTerrain(heightAt);window.heightAt=heightAt;window.minH=info.minY;status('Строю игровое полотно и разметку…');buildRoad(route.geometry.coordinates,heightAt,info.minY);addMarkers();routeLength=route.distance;const p=local(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)]);controls.target.set(p[0],sampleY(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)],heightAt,info.minY),p[1]);camera.position.set(p[0]+350,260,p[1]+360);status('Модель готова · '+(route.distance/1000).toFixed(2)+' км · высоты DEM загружены · ось маршрута OSRM');document.getElementById('export').disabled=false;}catch(e){console.error(e);status('Не удалось собрать модель: '+e.message+'. Проверь подключение к источникам маршрута/рельефа.');}}
+document.getElementById('export').disabled=true;document.getElementById('home').onclick=()=>{camera.position.set(0,420,700);controls.target.set(0,0,0)};document.getElementById('follow').onclick=()=>{if(!roadCenter.length)return;const p=roadCenter[Math.floor(roadCenter.length*.45)];controls.target.set(p[0],100,p[1]);camera.position.set(p[0]+45,125,p[1]+80)};
+document.getElementById('export').onclick=()=>{status('Готовлю GLB…');new GLTFExporter().parse(group,result=>{const blob=new Blob([result],{type:'model/gltf-binary'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nakhodka-track.glb';a.click();URL.revokeObjectURL(url);status('Экспорт GLB готов. Модель можно открыть в Blender, Unity или Unreal Engine.');},e=>status('Ошибка экспорта: '+e.message),{binary:true})};
+document.getElementById('map').onclick=()=>location.href='./index.html';
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera)}animate();init();
+</script></body></html>
