@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Находка — черновой 3D-макет трассы</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#9bb9c5;font-family:system-ui,Arial;color:#fff}
+#view{width:100%;height:100%;display:block}
+#panel{position:fixed;left:12px;top:12px;max-width:min(430px,calc(100vw - 24px));padding:12px 14px;background:#101b24dd;border:1px solid #ffffff33;border-radius:14px;backdrop-filter:blur(8px);font-size:13px;line-height:1.4}
+#panel b{font-size:15px}#panel small{display:block;color:#c5d2d9;margin-top:5px}
+#controls{position:fixed;right:12px;bottom:12px;background:#101b24cc;border-radius:12px;padding:10px;font-size:12px;color:#dce6eb}
+#hint{position:fixed;left:12px;bottom:12px;background:#101b24cc;border-radius:12px;padding:9px 12px;font-size:12px;color:#dce6eb}
+button{border:0;border-radius:8px;padding:7px 10px;margin:3px;background:#d9e4e9;color:#17232b;font-weight:700}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="panel"><b>НАХОДКА — ЧЕРНОВОЙ 3D-МАКЕТ</b><br>Нижняя Дальняя → жилые дома → частный сектор → серпантин → перекрёсток → база материалов → спуск к Рице.
+<small>Это предварительная пространственная компоновка, не точная геодезическая копия. Гоночные арки, флаги и искусственные препятствия отсутствуют.</small></div>
+<div id="hint">Проводи пальцем — вращение · щипок — масштаб · два пальца — панорама</div>
+<div id="controls">
+<button onclick="preset('overview')">Общий вид</button>
+<button onclick="preset('start')">Старт</button>
+<button onclick="preset('switch')">Серпантин</button>
+<button onclick="preset('plant')">Завод</button>
+<button onclick="preset('coast')">Рица</button>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+
+const canvas=document.querySelector('#view');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.15;
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9bbbc9); scene.fog=new THREE.Fog(0x9bbbc9,180,520);
+const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,1000);
+camera.position.set(150,145,190);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,28,0);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.48;controls.minDistance=35;controls.maxDistance=400;
+scene.add(new THREE.HemisphereLight(0xdceeff,0x65745b,2.0));
+const sun=new THREE.DirectionalLight(0xfff0d8,2.5);sun.position.set(-100,180,90);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-220;sun.shadow.camera.right=220;sun.shadow.camera.top=220;sun.shadow.camera.bottom=-220;scene.add(sun);
+const mat=(color,rough=.9)=>new THREE.MeshStandardMaterial({color,roughness:rough});
+const grass=mat(0x526c4d), grass2=mat(0x657b58), asphalt=mat(0x343b40), line=mat(0xd6d5c9), concrete=mat(0x858982), rock=mat(0x64645d), roof=mat(0x454b50), houseMats=[mat(0xb8aa91),mat(0xc5c0b1),mat(0x8f9b9c),mat(0xb28c76)], fenceMat=mat(0x777d78), sand=mat(0xb7a17c), gravel=mat(0x777b7a), seaMat= new THREE.MeshStandardMaterial({color:0x287d91,roughness:.35,metalness:.12});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,700),grass);ground.rotation.x=-Math.PI/2;ground.position.y=-3;ground.receiveShadow=true;scene.add(ground);
+
+// sea on the coastal/right side
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(420,260),seaMat);sea.rotation.x=-Math.PI/2;sea.position.set(210,-7,-155);scene.add(sea);
+// distant ridges
+for(let i=0;i<8;i++){const h=25+Math.random()*35;const m=new THREE.Mesh(new THREE.ConeGeometry(38+Math.random()*35,h,5),mat(i%2?0x647b70:0x77877c));m.position.set(-220+i*62, h/2-2,-100-Math.random()*100);m.rotation.y=Math.random();scene.add(m);}
+
+// route: starts in lower town, climbs through houses and a sequence of switchbacks,
+// then turns at the upper junction and descends toward the material yard and Ritsa coast.
+const pts=[
+[-68,2,105],[-42,3,105],[-12,4,103],[18,5,99],[45,7,91],[65,10,76],
+[72,15,52],[60,20,31],[34,25,18],[5,30,22],[-23,35,35],[-48,41,24],
+[-58,47,-2],[-43,52,-26],[-15,57,-38],[17,61,-30],[43,65,-9],
+[54,69,17],[42,73,42],[17,77,52],[-12,81,43],[-38,85,21],
+[-48,88,-7],[-33,91,-32],[-5,93,-49],[25,94,-58],[54,91,-64],
+[77,84,-70],[96,72,-81],[110,59,-102],[126,46,-126],[147,32,-151],
+[168,18,-174],[190,7,-193],[214,1,-205]
+].map(p=>new THREE.Vector3(...p));
+const curve=new THREE.CatmullRomCurve3(pts,false,'centripetal');
+const samples=curve.getPoints(520);
+function makeRoad(width=10){
+ const verts=[],uv=[],idx=[];let lastSide=new THREE.Vector3(1,0,0);
+ samples.forEach((p,i)=>{let tangent=(i<samples.length-1?samples[i+1].clone().sub(p):p.clone().sub(samples[i-1])).normalize();let side=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();if(side.length()<.1)side=lastSide;lastSide=side;
+ for(const s of [-1,1]){verts.push(p.x+side.x*width/2,p.y+.18,p.z+side.z*width/2);uv.push(i/20,(s+1)/2);}
+ if(i>0){let a=(i-1)*2,b=a+1,c=i*2,d=c+1;idx.push(a,c,b,b,c,d);}
+ });
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+ const mesh=new THREE.Mesh(g,asphalt);mesh.receiveShadow=true;mesh.castShadow=false;scene.add(mesh);
+ // edge lines as narrow ribbons
+ for(const sideSign of [-1,1]){const v=[];samples.forEach((p,i)=>{let t=(i<samples.length-1?samples[i+1].clone().sub(p):p.clone().sub(samples[i-1])).normalize();let s=new THREE.Vector3(-t.z,0,t.x).normalize().multiplyScalar(sideSign*(width/2-.35));v.push(new THREE.Vector3(p.x+s.x,p.y+.24,p.z+s.z));});const geo=new THREE.BufferGeometry().setFromPoints(v);const l=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xb8b9b3}));scene.add(l);}
+ // broken centre markings
+ for(let i=0;i<samples.length-1;i+=14){let p=samples[i],q=samples[Math.min(i+5,samples.length-1)];const dash=new THREE.Mesh(new THREE.BoxGeometry(.16,.035,p.distanceTo(q)),line);dash.position.copy(p).lerp(q,.5);dash.position.y+=.28;dash.lookAt(q);scene.add(dash);}
+}
+makeRoad();
+
+// utility: orient object along road at sample index
+function frameAt(i){let p=samples[i],t=samples[Math.min(i+1,samples.length-1)].clone().sub(samples[Math.max(0,i-1)]).normalize();return {p,t,angle:Math.atan2(t.x,t.z)}}
+function box(parent,w,h,d,material,x,y,z,angle=0){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y+h/2,z);o.rotation.y=angle;o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
+function addHouse(x,y,z,rot=0,idx=0){
+ const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=rot;scene.add(g);
+ const body=box(g,8,5,7,houseMats[idx%houseMats.length],0,0,0);
+ const r=new THREE.Mesh(new THREE.ConeGeometry(6.2,2.6,4),roof);r.position.set(0,6.3,0);r.rotation.y=Math.PI/4;g.add(r);
+ const win=mat(0x314b58,.4);for(const xx of [-2.2,2.2]){const w=new THREE.Mesh(new THREE.BoxGeometry(1.25,1.35,.12),win);w.position.set(xx,3,3.56);g.add(w);}
+ const door=new THREE.Mesh(new THREE.BoxGeometry(1,2.2,.15),mat(0x554337));door.position.set(0,1.1,3.6);g.add(door);
+ // modest yard fence
+ for(let k=-1;k<=1;k++){box(g,.15,1.05,.15,fenceMat,k*3.4,.0,5.1);if(k<1)box(g,3.4,.12,.12,fenceMat,k*3.4+1.7,.75,5.1);}
+}
+function addTree(x,y,z,scale=1){const g=new THREE.Group();g.position.set(x,y,z);g.scale.setScalar(scale);scene.add(g);
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.25,.4,3,6),mat(0x554637));trunk.position.y=1.5;g.add(trunk);
+ for(let i=0;i<3;i++){const c=new THREE.Mesh(new THREE.ConeGeometry(2.1-i*.35,4.2,7),mat(i%2?0x34583b:0x426447));c.position.y=3.2+i*1.45;g.add(c);} }
+function addFence(i,side){const {p,t}=frameAt(i);const s=new THREE.Vector3(-t.z,0,t.x).normalize().multiplyScalar(side*7);const post=new THREE.Mesh(new THREE.BoxGeometry(.18,1.15,.18),concrete);post.position.set(p.x+s.x,p.y+.75,p.z+s.z);scene.add(post);}
+function addBarrier(i,side){const {p,t}=frameAt(i);const s=new THREE.Vector3(-t.z,0,t.x).normalize().multiplyScalar(side*6.3);const rail=new THREE.Mesh(new THREE.BoxGeometry(.22,.25,4.2),mat(0x8a9698,.55));rail.position.set(p.x+s.x,p.y+1.1,p.z+s.z);rail.rotation.y=Math.atan2(t.x,t.z);scene.add(rail);}
+
+// town houses along first climb
+for(let i=0;i<18;i++){const f=frameAt(8+i*4);const side=i%2?1:-1;const off=new THREE.Vector3(-f.t.z,0,f.t.x).normalize().multiplyScalar(side*(13+(i%3)*2));addHouse(f.p.x+off.x,f.p.y-1,f.p.z+off.z, f.angle+(side>0?Math.PI/2:-Math.PI/2),i);}
+for(let i=0;i<100;i++){const ix=Math.floor(Math.random()*samples.length);const f=frameAt(ix);const side=Math.random()<.5?-1:1;const off=new THREE.Vector3(-f.t.z,0,f.t.x).normalize().multiplyScalar(side*(18+Math.random()*30));addTree(f.p.x+off.x,f.p.y-1,f.p.z+off.z,.65+Math.random()*.9);}
+for(let i=30;i<420;i+=7){addFence(i,-1);if(i>70&&i<330&&i%3===0)addBarrier(i,1);}
+
+// industrial base beside the lower descent: yard, factory, aggregate stockpiles
+const yard=new THREE.Group();yard.position.set(104,47,-111);yard.rotation.y=-.45;scene.add(yard);
+box(yard,62,.6,48,mat(0x777c79),0,0,0);
+box(yard,20,11,15,mat(0x9b9d96),-13,.3,-9);
+box(yard,11,18,11,mat(0x858b87),2,.3,-12);
+box(yard,15,7,12,mat(0x737a78),14,.3,5);
+for(let i=0;i<4;i++){const pile=new THREE.Mesh(new THREE.ConeGeometry(6+i*.5,5+i*.5,9),i%2?sand:gravel);pile.position.set(-15+i*10,1.3,-2+(i%2)*12);pile.scale.set(1.5,.9,1);pile.castShadow=true;yard.add(pile);}
+for(let i=0;i<3;i++){const silo=new THREE.Mesh(new THREE.CylinderGeometry(2,2.5,12,12),mat(0xb5b8b2));silo.position.set(-23+i*5,6.5,-16);yard.add(silo);const cap=new THREE.Mesh(new THREE.ConeGeometry(2.5,2,12),mat(0x737a78));cap.position.set(-23+i*5,13.5,-16);yard.add(cap);}
+for(let i=0;i<5;i++){const pole=box(yard,.18,5,.18,mat(0x555b5d),-28+i*14,.3,21);}
+
+// retaining walls and rocky cuts around mountain bends
+for(let i=65;i<350;i+=8){const f=frameAt(i);for(const side of [-1,1]){if((i+Math.round(side))%3===0){const s=new THREE.Vector3(-f.t.z,0,f.t.x).normalize().multiplyScalar(side*10);const b=new THREE.Mesh(new THREE.BoxGeometry(5,2.6,3.5),rock);b.position.set(f.p.x+s.x,f.p.y+1.2,f.p.z+s.z);b.rotation.y=f.angle;b.castShadow=true;scene.add(b);}}}
+
+// labels at landmarks
+function label(text,pos){const c=document.createElement('canvas');c.width=512;c.height=128;const x=c.getContext('2d');x.fillStyle='rgba(15,25,30,.78)';x.roundRect(4,4,504,120,20);x.fill();x.fillStyle='white';x.font='bold 38px sans-serif';x.textAlign='center';x.fillText(text,256,78);const tex=new THREE.CanvasTexture(c);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true}));s.position.copy(pos);s.scale.set(27,6.8,1);scene.add(s);}
+label('СТАРТ · НИЖНЯЯ ДАЛЬНЯЯ',new THREE.Vector3(-25,14,117));
+label('ЧАСТНЫЙ СЕКТОР',new THREE.Vector3(20,29,37));
+label('СЕРПАНТИН',new THREE.Vector3(-15,67,-14));
+label('БАЗА МАТЕРИАЛОВ',new THREE.Vector3(105,69,-103));
+label('РИЦА · МОРЕ',new THREE.Vector3(180,19,-188));
+
+function preset(name){const p={overview:[150,145,190,0,28,0],start:[-5,35,150,-25,10,100],switch:[-80,135,45,-5,58,5],plant:[170,105,-20,105,48,-110],coast:[270,70,-170,180,20,-180]}[name];camera.position.set(...p.slice(0,3));controls.target.set(...p.slice(3));controls.update();}
+window.preset=preset;
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);}animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+preset('overview');
+</script>
+</body></html>
