@@ -2,66 +2,79 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#101820"><title>Ночной заезд</title>
+<meta name="theme-color" content="#101820"><title>3D — Дальняя · Рица, Находка</title>
+<link href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css" rel="stylesheet">
 <style>
-*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
-canvas{display:block;width:100vw;height:100dvh;background:#18232b}
-#hud{position:fixed;inset:env(safe-area-inset-top) 0 auto 0;display:flex;justify-content:space-between;padding:14px 18px;pointer-events:none;text-shadow:0 2px 5px #000;font-weight:800}
-.stat{background:#0a111acc;border:1px solid #ffffff25;border-radius:14px;padding:8px 12px;min-width:86px;text-align:center}
-.stat small{display:block;color:#a8bac7;font-size:10px;letter-spacing:1px}
-#controls{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:0;right:0;display:flex;justify-content:space-between;padding:0 22px;align-items:end}
-.pad{display:flex;gap:12px}.ctrl{width:68px;height:68px;border-radius:22px;border:1px solid #ffffff55;background:#13212ddd;color:white;font-size:28px;font-weight:900;box-shadow:0 6px 20px #0008;touch-action:none}
-.ctrl:active{background:#e85d35}.gas{height:82px;width:82px;border-radius:50%;background:#d94d2d;font-size:15px;letter-spacing:1px}
-#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(#08111acc,#08111aee);padding:24px}
-.panel{max-width:390px;width:100%;text-align:center;background:#14232eeF;border:1px solid #ffffff25;border-radius:26px;padding:28px 22px;box-shadow:0 20px 70px #0009}
-h1{font-size:32px;line-height:1.05;margin:0 0 10px;letter-spacing:-1px}p{color:#b7c6cf;line-height:1.45}
-.primary{border:0;border-radius:16px;padding:15px 25px;background:#f05b37;color:white;font-size:17px;font-weight:900;width:100%;margin-top:12px}
-.muted{font-size:12px;color:#8fa3b0}
+*{box-sizing:border-box}html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+#panel{position:absolute;z-index:5;top:12px;left:12px;right:12px;max-width:470px;padding:14px 16px;border:1px solid #ffffff28;border-radius:17px;background:#101a22eF;color:#fff;box-shadow:0 8px 30px #0006;backdrop-filter:blur(9px)}
+h1{font-size:18px;margin:0 0 5px}#sub{font-size:12px;color:#b8c8d2;line-height:1.4}
+#status{font-size:12px;color:#ffd27b;margin-top:8px}
+#buttons{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.btn{border:1px solid #ffffff38;background:#243541;color:white;border-radius:10px;padding:8px 11px;font-weight:700;font-size:12px}.btn.active{background:#d94d2d;border-color:#ffad92}
+#legend{position:absolute;z-index:4;bottom:15px;left:12px;max-width:calc(100% - 24px);padding:10px 12px;background:#101a22df;color:#fff;border-radius:13px;font-size:11px;line-height:1.55}
+#north{position:absolute;z-index:4;right:16px;bottom:20px;color:white;background:#101a22cc;border-radius:50%;width:42px;height:42px;display:grid;place-items:center;font-weight:900}
+.maplibregl-ctrl-attrib{font-size:9px}
+@media(max-width:600px){#panel{top:8px;left:8px;right:8px;padding:11px 12px}h1{font-size:16px}#legend{bottom:8px;left:8px}}
 </style></head>
 <body>
-<canvas id="game"></canvas>
-<div id="hud"><div class="stat"><small>СКОРОСТЬ</small><span id="speed">0</span> <small>КМ/Ч</small></div><div class="stat"><small>СЧЁТ</small><span id="score">0</span></div><div class="stat"><small>РЕКОРД</small><span id="best">0</span></div></div>
-<div id="controls"><div class="pad"><button class="ctrl" id="left">‹</button><button class="ctrl" id="right">›</button></div><button class="ctrl gas" id="gas">ГАЗ</button></div>
-<div id="overlay"><div class="panel"><h1>НОЧНОЙ<br>ЗАЕЗД</h1><p>Уходи от трафика, держи скорость и побей свой рекорд.</p><p class="muted">Управление: стрелки / A–D или кнопки на экране. Газ — ускорение.</p><button class="primary" id="start">НАЧАТЬ ГОНКУ</button></div></div>
+<div id="map"></div>
+<div id="panel"><h1>НАХОДКА · ДАЛЬНЯЯ — РИЦА</h1><div id="sub">3D-рельеф местности · спутниковая подложка · маршрут по дорожной сети</div><div id="status">Загружаю рельеф и прокладываю маршрут…</div><div id="buttons"><button class="btn active" id="tilt">3D-рельеф: вкл.</button><button class="btn" id="sat">Спутник</button><button class="btn" id="osm">Схема дорог</button><button class="btn" id="fit">Весь маршрут</button></div></div>
+<div id="legend">Маршрут: точки из ссылки Яндекс Навигатора. Дороги и здания — OpenStreetMap; высоты — глобальная DEM-модель. Спутниковая подложка — Esri.</div><div id="north">N ↑</div>
+<script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
 <script>
 (()=>{
-const c=document.getElementById('game'),ctx=c.getContext('2d');
-let W,H,dpr,player,traffic,particles,score,speed,best=+(localStorage.getItem('nightRaceBest')||0),running=false,over=false,roadOffset=0,last=0,spawn=0,steer=0,accelerate=false;
-const $=id=>document.getElementById(id);$('best').textContent=best;
-function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);if(player)player.y=H*.77}
-addEventListener('resize',resize);resize();
-const road=()=>({x:W*.17,w:W*.66});
-function car(x,y,w,h,color,isPlayer=false){ctx.save();ctx.translate(x,y);
-ctx.fillStyle='#0008';ctx.beginPath();ctx.ellipse(0,h*.38,w*.7,h*.62,0,0,Math.PI*2);ctx.fill();
-ctx.fillStyle=color;round(-w/2,-h/2,w,h,9);ctx.fill();
-ctx.fillStyle=isPlayer?'#a9d8e8':'#182a36';round(-w*.34,-h*.25,w*.68,h*.34,6);ctx.fill();
-ctx.fillStyle='#eaf8ff';ctx.fillRect(-w*.37,-h*.48,w*.19,4);ctx.fillRect(w*.18,-h*.48,w*.19,4);
-ctx.fillStyle='#ffdf9c';ctx.fillRect(-w*.39,h*.35,w*.2,4);ctx.fillRect(w*.19,h*.35,w*.2,4);
-ctx.fillStyle='#111';ctx.fillRect(-w*.57,-h*.3,w*.13,h*.24);ctx.fillRect(w*.44,-h*.3,w*.13,h*.24);ctx.fillRect(-w*.57,h*.18,w*.13,h*.24);ctx.fillRect(w*.44,h*.18,w*.13,h*.24);
-ctx.restore()}
-function round(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
-function reset(){const r=road();player={x:W/2,y:H*.77,w:W*.105,h:H*.12};traffic=[];particles=[];score=0;speed=110;spawn=0;roadOffset=0;over=false;running=true;$('overlay').style.display='none'}
-function drawRoad(dt){const r=road();ctx.fillStyle='#142b25';ctx.fillRect(0,0,W,H);
-for(let i=0;i<16;i++){let y=(i*90+roadOffset*.55)%(H+90)-90;ctx.fillStyle=i%2?'#1d3a2d':'#234332';ctx.fillRect(0,y,r.x-12,34);ctx.fillRect(r.x+r.w+12,y,W-r.x-r.w,34)}
-ctx.fillStyle='#343b42';ctx.fillRect(r.x,0,r.w,H);ctx.fillStyle='#e5e0c9';ctx.fillRect(r.x+5,0,4,H);ctx.fillRect(r.x+r.w-9,0,4,H);
-ctx.fillStyle='#d5d9d6';for(let lane=1;lane<=2;lane++){let x=r.x+r.w*lane/3;for(let y=-70+(roadOffset%100);y<H;y+=100)ctx.fillRect(x-2,y,4,48)}
-ctx.fillStyle='#f5c65b';for(let y=-40+(roadOffset%80);y<H;y+=80){ctx.fillRect(r.x-9,y,4,30);ctx.fillRect(r.x+r.w+5,y,4,30)}
+const pts=[[132.852087,42.782078],[132.851991,42.782160],[132.841302,42.791542],[132.816481,42.777844]];
+const center=[132.835,42.784];
+const style={version:8,sources:{
+ imagery:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,attribution:'Tiles © Esri'},
+ osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors'},
+ dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:15}
+},layers:[
+{id:'imagery',type:'raster',source:'imagery'},
+{id:'osm-overlay',type:'raster',source:'osm',paint:{'raster-opacity':0}}
+],terrain:{source:'dem',exaggeration:1.35},sky:{'sky-color':'#8eb6d0','horizon-color':'#d8e5e8','fog-color':'#dce6e8','sky-horizon-blend':0.6,'horizon-fog-blend':0.2,'fog-ground-blend':0.6}};
+const map=new maplibregl.Map({container:'map',style,center,zoom:13.5,pitch:66,bearing:18,antialias:true,hash:false});
+map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
+const status=t=>document.getElementById('status').textContent=t;
+let routeCoords=pts;
+function boundsOf(a){let b=new maplibregl.LngLatBounds();a.forEach(p=>b.extend(p));return b}
+function addRoute(coords){
+ routeCoords=coords;
+ const fc={type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:coords}}]};
+ if(map.getSource('route'))map.getSource('route').setData(fc);else{
+ map.addSource('route',{type:'geojson',data:fc,lineMetrics:true});
+ map.addLayer({id:'route-casing',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#111820','line-width':9,'line-opacity':.9}});
+ map.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ff5838','line-width':5,'line-opacity':1}});
+ }
+ pts.forEach((p,i)=>new maplibregl.Marker({color:i===0?'#24c879':i===pts.length-1?'#ff5838':'#ffd15c'}).setLngLat(p).setPopup(new maplibregl.Popup().setText(['Старт · ул. Дальняя','Промежуточная точка','Верхняя точка маршрута','Финиш · район Рицы'][i])).addTo(map));
+ map.fitBounds(boundsOf(coords),{padding:{top:120,bottom:95,left:35,right:35},duration:1200});
 }
-function update(dt){if(!running)return;const r=road(),target=accelerate?245:165;speed+=(target-speed)*Math.min(1,dt*1.5);roadOffset+=speed*dt*.75;
-player.x+=steer*W*.75*dt;player.x=Math.max(r.x+player.w*.65,Math.min(r.x+r.w-player.w*.65,player.x));
-spawn-=dt;if(spawn<=0){let lane=Math.floor(Math.random()*3);traffic.push({x:r.x+r.w*(lane+.5)/3,y:-100,w:player.w*.88,h:player.h*.9,color:['#e6b83f','#4f9cda','#bb5b75','#b7c3c8'][Math.floor(Math.random()*4)],v:.55+Math.random()*.35});spawn=Math.max(.48,1.15-score/5000)}
-for(const t of traffic){t.y+=(speed*t.v+70)*dt;if(Math.abs(t.x-player.x)<(t.w+player.w)*.39&&Math.abs(t.y-player.y)<(t.h+player.h)*.38){end();break}}
-traffic=traffic.filter(t=>t.y<H+120);score+=Math.floor(speed*dt*.12);$('speed').textContent=Math.round(speed);$('score').textContent=score.toLocaleString('ru-RU');
+async function loadRoute(){
+ const q=pts.map(p=>p.join(',')).join(';');
+ try{
+  const r=await fetch('https://router.project-osrm.org/route/v1/driving/'+q+'?overview=full&geometries=geojson&steps=true');
+  if(!r.ok)throw Error('OSRM '+r.status);
+  const j=await r.json();if(!j.routes?.length)throw Error('Маршрут не найден');
+  addRoute(j.routes[0].geometry.coordinates);
+  const km=(j.routes[0].distance/1000).toFixed(2).replace('.',',');
+  status('Маршрут загружен: '+km+' км. Дорожная линия построена по дорожному графу; рельеф загружается по мере приближения.');
+ }catch(e){addRoute(pts);status('Сеть маршрутизации недоступна — показаны контрольные точки и соединяющая линия. '+e.message)}
 }
-function render(dt){drawRoad(dt);for(const t of traffic)car(t.x,t.y,t.w,t.h,t.color);if(player)car(player.x,player.y,player.w,player.h,'#ed5535',true);
-}
-function loop(ts){let dt=Math.min((ts-last)/1000||0,.04);last=ts;update(dt);render(dt);requestAnimationFrame(loop)}
-function end(){running=false;over=true;best=Math.max(best,score);localStorage.setItem('nightRaceBest',best);$('best').textContent=best;$('overlay').style.display='flex';$('overlay').querySelector('h1').innerHTML='ЗАЕЗД<br>ОКОНЧЕН';$('overlay').querySelector('p').textContent='Твой результат: '+score.toLocaleString('ru-RU')+' очков. Попробуешь ещё раз?';$('start').textContent='ЕЩЁ ЗАЕЗД'}
-$('start').onclick=()=>{reset();$('overlay').querySelector('h1').innerHTML='НОЧНОЙ<br>ЗАЕЗД';$('overlay').querySelector('p').textContent='Уходи от трафика, держи скорость и побей свой рекорд.'};
-function hold(id,fn,val){let el=$(id);el.addEventListener('pointerdown',e=>{e.preventDefault();fn(val);el.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,()=>fn(0)))}
-hold('left',v=>steer=v,-1);hold('right',v=>steer=v,1);hold('gas',v=>accelerate=!!v,1);
-addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')steer=-1;if(e.key==='ArrowRight'||e.key==='d')steer=1;if(e.key==='ArrowUp'||e.key===' ')accelerate=true});
-addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','a','d'].includes(e.key))steer=0;if(e.key==='ArrowUp'||e.key===' ')accelerate=false});
-player={x:W/2,y:H*.77,w:W*.105,h:H*.12};traffic=[];requestAnimationFrame(loop);
+map.on('load',async()=>{
+ try{
+  map.setTerrain({source:'dem',exaggeration:1.35});
+  map.addLayer({id:'hillshade',type:'hillshade',source:'dem',paint:{'hillshade-exaggeration':.25,'hillshade-shadow-color':'#35483c','hillshade-highlight-color':'#f0e5c9'}});
+  const resp=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent('[out:json][timeout:20];(way["building"](42.773,132.807,42.797,132.861););out geom;'));
+  if(resp.ok){
+   const data=await resp.json();
+   const features=data.elements.filter(e=>e.type==='way'&&e.geometry?.length>3).map(e=>({type:'Feature',properties:{height:Number(e.tags?.['height'])||((Number(e.tags?.['building:levels'])||2)*3.1)},geometry:{type:'Polygon',coordinates:[[...e.geometry.map(p=>[p.lon,p.lat]),[e.geometry[0].lon,e.geometry[0].lat]]]}}));
+   if(features.length){map.addSource('buildings3d',{type:'geojson',data:{type:'FeatureCollection',features}});map.addLayer({id:'buildings-extruded',type:'fill-extrusion',source:'buildings3d',paint:{'fill-extrusion-color':'#c4b9a4','fill-extrusion-height':['get','height'],'fill-extrusion-base':0,'fill-extrusion-opacity':.78}})}
+  }
+ }catch(e){console.warn('OSM buildings unavailable',e)}
+ await loadRoute();
+});
+document.getElementById('tilt').onclick=()=>{const b=document.getElementById('tilt');const on=map.getPitch()<20;map.easeTo({pitch:on?66:0,duration:700});b.classList.toggle('active',on);b.textContent=on?'3D-рельеф: вкл.':'3D-рельеф: выкл.'};
+document.getElementById('sat').onclick=()=>{map.setLayoutProperty('imagery','visibility','visible');map.setPaintProperty('osm-overlay','raster-opacity',0);document.getElementById('sat').classList.add('active');document.getElementById('osm').classList.remove('active')};
+document.getElementById('osm').onclick=()=>{map.setLayoutProperty('imagery','visibility','visible');map.setPaintProperty('osm-overlay','raster-opacity',.78);document.getElementById('osm').classList.add('active');document.getElementById('sat').classList.remove('active')};
+document.getElementById('fit').onclick=()=>map.fitBounds(boundsOf(routeCoords),{padding:{top:120,bottom:95,left:35,right:35},duration:900});
 })();
 </script></body></html>
