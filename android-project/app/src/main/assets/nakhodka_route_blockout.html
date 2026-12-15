@@ -16,8 +16,8 @@ button{border:0;border-radius:8px;padding:7px 10px;margin:3px;background:#d9e4e9
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="panel"><b>НАХОДКА — ЧЕРНОВОЙ 3D-МАКЕТ</b><br>Нижняя Дальняя → жилые дома → частный сектор → серпантин → перекрёсток → база материалов → спуск к Рице.
-<small>Это предварительная пространственная компоновка, не точная геодезическая копия. Гоночные арки, флаги и искусственные препятствия отсутствуют.</small></div>
+<div id="panel"><b>НАХОДКА — ЧЕРНОВОЙ 3D-МАКЕТ</b><br>Находкинский проспект × Дальняя → подъём по Дальней → поворот к Рице → дорога к пляжу.
+<small>Маршрут привязан к опубликованным координатам перекрёстков и пляжа. Рельеф и часть промежуточных деталей пока блок-аут.</small></div>
 <div id="diagnostics" style="position:fixed;left:12px;right:12px;top:125px;z-index:9999;padding:10px 12px;border-radius:10px;background:#301b1bef;color:#fff;font:13px/1.4 system-ui;display:none;white-space:pre-wrap;max-height:35vh;overflow:auto"></div>
 <script>
 (function(){
@@ -71,20 +71,15 @@ const grass=mat(0x526c4d), grass2=mat(0x657b58), asphalt=mat(0x343b40), line=mat
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,700),grass);ground.rotation.x=-Math.PI/2;ground.position.y=-3;ground.receiveShadow=true;scene.add(ground);
 
 // sea on the coastal/right side
-const sea=new THREE.Mesh(new THREE.PlaneGeometry(420,260),seaMat);sea.rotation.x=-Math.PI/2;sea.position.set(210,-7,-155);scene.add(sea);
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(260,190),seaMat);sea.rotation.x=-Math.PI/2;sea.position.set(-150,-7,150);scene.add(sea);
 // distant ridges
 for(let i=0;i<8;i++){const h=25+Math.random()*35;const m=new THREE.Mesh(new THREE.ConeGeometry(38+Math.random()*35,h,5),mat(i%2?0x647b70:0x77877c));m.position.set(-220+i*62, h/2-2,-100-Math.random()*100);m.rotation.y=Math.random();scene.add(m);}
 
-// route: starts in lower town, climbs through houses and a sequence of switchbacks,
-// then turns at the upper junction and descends toward the material yard and Ritsa coast.
+// Геопривязка: старт 42.781978,132.852058; перевал 42.791968,132.841247;
+// пляж Рица 42.780742,132.814776. Масштаб сцены условный.
 const pts=[
-[-68,2,105],[-42,3,105],[-12,4,103],[18,5,99],[45,7,91],[65,10,76],
-[72,15,52],[60,20,31],[34,25,18],[5,30,22],[-23,35,35],[-48,41,24],
-[-58,47,-2],[-43,52,-26],[-15,57,-38],[17,61,-30],[43,65,-9],
-[54,69,17],[42,73,42],[17,77,52],[-12,81,43],[-38,85,21],
-[-48,88,-7],[-33,91,-32],[-5,93,-49],[25,94,-58],[54,91,-64],
-[77,84,-70],[96,72,-81],[110,59,-102],[126,46,-126],[147,32,-151],
-[168,18,-174],[190,7,-193],[214,1,-205]
+[62,1,78],[52,3,66],[42,6,54],[32,9,42],[22,13,30],[13,18,20],[6,24,10],[0,31,0],
+[-18,27,7],[-38,21,15],[-58,15,25],[-78,10,36],[-98,6,48],[-118,3,60],[-137,1,72],[-151,0,78]
 ].map(p=>new THREE.Vector3(...p));
 const curve=new THREE.CatmullRomCurve3(pts,false,'centripetal');
 const samples=curve.getPoints(520);
@@ -102,6 +97,18 @@ function makeRoad(width=10){
  for(let i=0;i<samples.length-1;i+=14){let p=samples[i],q=samples[Math.min(i+5,samples.length-1)];const dash=new THREE.Mesh(new THREE.BoxGeometry(.16,.035,p.distanceTo(q)),line);dash.position.copy(p).lerp(q,.5);dash.position.y+=.28;dash.lookAt(q);scene.add(dash);}
 }
 makeRoad();
+// Полные перекрёстки: ответвления существуют, но закрыты для гоночного маршрута.
+function branchRoad(points,width=7){
+ const cv=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),ps=cv.getPoints(45),v=[],ix=[];
+ ps.forEach((p,i)=>{const t=(i<ps.length-1?ps[i+1].clone().sub(p):p.clone().sub(ps[i-1])).normalize(),s=new THREE.Vector3(-t.z,0,t.x).normalize().multiplyScalar(width/2);v.push(p.x+s.x,p.y+.16,p.z+s.z,p.x-s.x,p.y+.16,p.z-s.z);if(i){const a=(i-1)*2;ix.push(a,a+2,a+1,a+1,a+2,a+3);}});
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setIndex(ix);g.computeVertexNormals();const m=new THREE.Mesh(g,asphalt);m.receiveShadow=true;scene.add(m);return ps;
+}
+function closedBranch(points){const ps=branchRoad(points,6),p=ps[Math.floor(ps.length*.72)],q=ps[Math.min(ps.length-1,Math.floor(ps.length*.78))];const b=new THREE.Mesh(new THREE.BoxGeometry(5,.8,.35),mat(0xd5d0b8));b.position.set(p.x,p.y+1.1,p.z);b.lookAt(q);scene.add(b);}
+branchRoad([[25,1,91],[42,1,82],[62,1,78],[82,1,73],[101,1,68]],9);
+branchRoad([[62,1,78],[67,1,96],[72,1,113]],8);
+branchRoad([[25,35,-11],[12,33,-6],[0,31,0],[-8,29,9]],8);
+closedBranch([[0,31,0],[13,32,-12],[28,33,-24],[45,34,-35]]);
+
 
 // utility: orient object along road at sample index
 function frameAt(i){let p=samples[i],t=samples[Math.min(i+1,samples.length-1)].clone().sub(samples[Math.max(0,i-1)]).normalize();return {p,t,angle:Math.atan2(t.x,t.z)}}
@@ -127,7 +134,7 @@ for(let i=0;i<100;i++){const ix=Math.floor(Math.random()*samples.length);const f
 for(let i=30;i<420;i+=7){addFence(i,-1);if(i>70&&i<330&&i%3===0)addBarrier(i,1);}
 
 // industrial base beside the lower descent: yard, factory, aggregate stockpiles
-const yard=new THREE.Group();yard.position.set(104,47,-111);yard.rotation.y=-.45;scene.add(yard);
+const yard=new THREE.Group();yard.position.set(-78,12,37);yard.rotation.y=-.85;scene.add(yard);
 box(yard,62,.6,48,mat(0x777c79),0,0,0);
 box(yard,20,11,15,mat(0x9b9d96),-13,.3,-9);
 box(yard,11,18,11,mat(0x858b87),2,.3,-12);
@@ -141,13 +148,13 @@ for(let i=65;i<350;i+=8){const f=frameAt(i);for(const side of [-1,1]){if((i+Math
 
 // labels at landmarks
 function label(text,pos){const c=document.createElement('canvas');c.width=512;c.height=128;const x=c.getContext('2d');x.fillStyle='rgba(15,25,30,.78)';x.roundRect(4,4,504,120,20);x.fill();x.fillStyle='white';x.font='bold 38px sans-serif';x.textAlign='center';x.fillText(text,256,78);const tex=new THREE.CanvasTexture(c);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true}));s.position.copy(pos);s.scale.set(27,6.8,1);scene.add(s);}
-label('СТАРТ · НИЖНЯЯ ДАЛЬНЯЯ',new THREE.Vector3(-25,14,117));
-label('ЧАСТНЫЙ СЕКТОР',new THREE.Vector3(20,29,37));
-label('СЕРПАНТИН',new THREE.Vector3(-15,67,-14));
-label('БАЗА МАТЕРИАЛОВ',new THREE.Vector3(105,69,-103));
-label('РИЦА · МОРЕ',new THREE.Vector3(180,19,-188));
+label('СТАРТ · ДАЛЬНЯЯ × НАХОДКИНСКИЙ ПРОСПЕКТ',new THREE.Vector3(62,13,78));
+label('УЛИЦА ДАЛЬНЯЯ',new THREE.Vector3(26,28,39));
+label('ПОВОРОТ К РИЦЕ',new THREE.Vector3(0,43,0));
+label('ПРОМЫШЛЕННАЯ ЗОНА',new THREE.Vector3(-78,29,37));
+label('ФИНИШ · ПЛЯЖ РИЦА',new THREE.Vector3(-151,12,78));
 
-function preset(name){const p={overview:[150,145,190,0,28,0],start:[-5,35,150,-25,10,100],switch:[-80,135,45,-5,58,5],plant:[170,105,-20,105,48,-110],coast:[270,70,-170,180,20,-180]}[name];camera.position.set(...p.slice(0,3));controls.target.set(...p.slice(3));controls.update();}
+function preset(name){const p={overview:[40,175,210,-35,18,42],start:[115,48,150,45,8,70],switch:[-75,105,85,0,28,0],plant:[-25,85,110,-78,15,37],coast:[-65,60,230,-151,5,78]}[name];camera.position.set(...p.slice(0,3));controls.target.set(...p.slice(3));controls.update();}
 window.preset=preset;
 function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);}animate();
 window.__routeStatus?.('3D-сцена загружена. Если виден этот статус, нажми «Общий вид».');
