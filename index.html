@@ -17,8 +17,8 @@ h1{font-size:18px;margin:0 0 5px}#sub{font-size:12px;color:#b8c8d2;line-height:1
 </style></head>
 <body>
 <div id="map"></div>
-<div id="panel"><h1>НАХОДКА · ДАЛЬНЯЯ — РИЦА</h1><div id="sub">3D-рельеф местности · спутниковая подложка · маршрут по дорожной сети</div><div id="status">Загружаю рельеф и прокладываю маршрут…</div><div id="buttons"><button class="btn active" id="tilt">3D-рельеф: вкл.</button><button class="btn" id="sat">Спутник</button><button class="btn" id="osm">Схема дорог</button><button class="btn" id="fit">Весь маршрут</button></div></div>
-<div id="legend">Контрольные точки из последней ссылки Яндекс Навигатора. Красная линия появляется только при успешной маршрутизации по дорожному графу OpenStreetMap/OSRM; при сбое остаются точки без ложных прямых соединений. Рельеф — глобальная DEM-модель, спутник — Esri.</div><div id="north">N ↑</div>
+<div id="panel"><h1>НАХОДКА · ДАЛЬНЯЯ — РИЦА</h1><div id="sub">3D-рельеф местности · спутниковая подложка · маршрут по дорожной сети</div><div id="status">Загружаю рельеф и прокладываю маршрут…</div><div id="buttons"><button class="btn active" id="tilt">3D-рельеф: вкл.</button><button class="btn" id="sat">Спутник</button><button class="btn" id="osm">Схема дорог</button><button class="btn" id="fit">Весь маршрут</button><button class="btn" id="drive" disabled>Проехать маршрут</button><button class="btn" id="stop" disabled>Стоп</button></div></div>
+<div id="legend">3D-макет местности Находки. Красная линия — только найденный маршрут по дорожному графу OSM/OSRM. Нажми «Проехать маршрут», чтобы посмотреть путь с движущейся камерой. Контрольные точки взяты из последней ссылки Яндекс Навигатора. Рельеф — DEM, спутник — Esri.</div><div id="north">N ↑</div>
 <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
 <script>
 (()=>{
@@ -36,6 +36,13 @@ const map=new maplibregl.Map({container:'map',style,center,zoom:13.5,pitch:66,be
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
 const status=t=>document.getElementById('status').textContent=t;
 let routeCoords=[];
+let carMarker=null, driveFrame=0, driving=false, driveStarted=0, driveDuration=0;
+const driveBtn=document.getElementById('drive'), stopBtn=document.getElementById('stop');
+function bearing(a,b){const rad=x=>x*Math.PI/180;const dLon=rad(b[0]-a[0]);const y=Math.sin(dLon)*Math.cos(rad(b[1]));const x=Math.cos(rad(a[1]))*Math.sin(rad(b[1]))-Math.sin(rad(a[1]))*Math.cos(rad(b[1]))*Math.cos(dLon);return (Math.atan2(y,x)*180/Math.PI+360)%360}
+function pointAt(t){const n=routeCoords.length-1,pos=Math.max(0,Math.min(n,t*n)),i=Math.min(n-1,Math.floor(pos)),f=pos-i,a=routeCoords[i],b=routeCoords[i+1];return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
+function stopDrive(){driving=false;if(driveFrame)cancelAnimationFrame(driveFrame);driveFrame=0;stopBtn.disabled=true;driveBtn.disabled=!routeCoords.length;driveBtn.textContent='Проехать маршрут'}
+function startDrive(){if(routeCoords.length<2)return;stopDrive();driving=true;driveStarted=performance.now();driveDuration=Math.max(18000,Math.min(60000,routeCoords.length*180));driveBtn.disabled=true;driveBtn.textContent='Идёт просмотр…';stopBtn.disabled=false;if(!carMarker){const el=document.createElement('div');el.textContent='🚗';el.style.cssText='font-size:25px;filter:drop-shadow(0 2px 3px #000);';carMarker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(routeCoords[0]).addTo(map)}const tick=now=>{if(!driving)return;const t=Math.min(1,(now-driveStarted)/driveDuration),p=pointAt(t),next=pointAt(Math.min(1,t+.004));carMarker.setLngLat(p);map.easeTo({center:p,zoom:16.2,pitch:68,bearing:bearing(p,next),duration:90,essential:true});if(t<1)driveFrame=requestAnimationFrame(tick);else{driving=false;driveFrame=0;stopBtn.disabled=true;driveBtn.disabled=false;driveBtn.textContent='Проехать ещё раз';map.easeTo({center:p,zoom:15.3,pitch:58,duration:900})}};driveFrame=requestAnimationFrame(tick)}
+
 function boundsOf(a){let b=new maplibregl.LngLatBounds();a.forEach(p=>b.extend(p));return b}
 function addMarkers(){
  if(map.getLayer('route-line'))return;
@@ -50,6 +57,7 @@ function addRoute(coords){
  map.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ff5838','line-width':5,'line-opacity':1}});
  }
  map.fitBounds(boundsOf(coords),{padding:{top:120,bottom:95,left:35,right:35},duration:1200});
+ driveBtn.disabled=false;driveBtn.textContent='Проехать маршрут';
 }
 async function loadRoute(){
  addMarkers();
@@ -69,6 +77,8 @@ async function loadRoute(){
   status('Маршрут по дорогам сейчас не получен. Показаны только контрольные точки — прямая линия не рисуется, чтобы не искажать трассу. '+e.message);
  }
 }
+document.getElementById('stop').onclick=stopDrive;
+document.getElementById('drive').onclick=startDrive;
 map.on('load',async()=>{
  try{
   map.setTerrain({source:'dem',exaggeration:1.35});
@@ -85,6 +95,6 @@ map.on('load',async()=>{
 document.getElementById('tilt').onclick=()=>{const b=document.getElementById('tilt');const on=map.getPitch()<20;map.easeTo({pitch:on?66:0,duration:700});b.classList.toggle('active',on);b.textContent=on?'3D-рельеф: вкл.':'3D-рельеф: выкл.'};
 document.getElementById('sat').onclick=()=>{map.setLayoutProperty('imagery','visibility','visible');map.setPaintProperty('osm-overlay','raster-opacity',0);document.getElementById('sat').classList.add('active');document.getElementById('osm').classList.remove('active')};
 document.getElementById('osm').onclick=()=>{map.setLayoutProperty('imagery','visibility','visible');map.setPaintProperty('osm-overlay','raster-opacity',.78);document.getElementById('osm').classList.add('active');document.getElementById('sat').classList.remove('active')};
-document.getElementById('fit').onclick=()=>map.fitBounds(boundsOf(routeCoords),{padding:{top:120,bottom:95,left:35,right:35},duration:900});
+document.getElementById('fit').onclick=()=>{stopDrive();map.fitBounds(boundsOf(routeCoords.length?routeCoords:pts),{padding:{top:120,bottom:95,left:35,right:35},duration:900})};
 })();
 </script></body></html>
