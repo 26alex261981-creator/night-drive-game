@@ -264,7 +264,7 @@ function placeGridCars(){
 function selectCar(type){
  activeCarType=type;carSpeed=0;raceStarted=false;raceStartedAt=0;
  if(activeCar)group.remove(activeCar);activeCar=makeCar(type);group.add(activeCar);
- if(!rivalCar){rivalCar=makeCar(type==='levorg'?'honda':'levorg');group.add(rivalCar)}else{rivalCar=makeCar(type==='levorg'?'honda':'levorg');group.add(rivalCar)}
+ if(rivalCar)group.remove(rivalCar);rivalCar=makeCar(type==='levorg'?'honda':'levorg');group.add(rivalCar)
  placeGridCars();
  document.getElementById('carName').textContent=type==='honda'?'HONDA CR-Z':'SUBARU LEVORG VM4';
 }
