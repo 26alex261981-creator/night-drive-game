@@ -18,7 +18,7 @@ h1{font-size:18px;margin:0 0 5px}#sub{font-size:12px;color:#b8c8d2;line-height:1
 <body>
 <div id="map"></div>
 <div id="panel"><h1>НАХОДКА · ДАЛЬНЯЯ — РИЦА</h1><div id="sub">3D-рельеф местности · спутниковая подложка · маршрут по дорожной сети</div><div id="status">Загружаю рельеф и прокладываю маршрут…</div><div id="buttons"><button class="btn active" id="tilt">3D-рельеф: вкл.</button><button class="btn" id="sat">Спутник</button><button class="btn" id="osm">Схема дорог</button><button class="btn" id="fit">Весь маршрут</button></div></div>
-<div id="legend">Контрольные точки из последней ссылки Яндекс Навигатора. Линия маршрута привязывается к дорожному графу; здания — OpenStreetMap, высоты — глобальная DEM-модель, спутник — Esri. Схема предварительная: сверять изгибы и перекрёстки по спутнику.</div><div id="north">N ↑</div>
+<div id="legend">Контрольные точки из последней ссылки Яндекс Навигатора. Красная линия появляется только при успешной маршрутизации по дорожному графу OpenStreetMap/OSRM; при сбое остаются точки без ложных прямых соединений. Рельеф — глобальная DEM-модель, спутник — Esri.</div><div id="north">N ↑</div>
 <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
 <script>
 (()=>{
@@ -35,8 +35,12 @@ const style={version:8,sources:{
 const map=new maplibregl.Map({container:'map',style,center,zoom:13.5,pitch:66,bearing:18,antialias:true,hash:false});
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
 const status=t=>document.getElementById('status').textContent=t;
-let routeCoords=pts;
+let routeCoords=[];
 function boundsOf(a){let b=new maplibregl.LngLatBounds();a.forEach(p=>b.extend(p));return b}
+function addMarkers(){
+ if(map.getLayer('route-line'))return;
+ pts.forEach((p,i)=>new maplibregl.Marker({color:i===0?'#24c879':i===pts.length-1?'#ff5838':'#ffd15c'}).setLngLat(p).setPopup(new maplibregl.Popup().setText(['Старт · ул. Дальняя','Контрольная точка · Дальняя','Верхний участок · серпантин','Финиш · конечная точка'][i])).addTo(map));
+}
 function addRoute(coords){
  routeCoords=coords;
  const fc={type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:coords}}]};
@@ -45,19 +49,25 @@ function addRoute(coords){
  map.addLayer({id:'route-casing',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#111820','line-width':9,'line-opacity':.9}});
  map.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ff5838','line-width':5,'line-opacity':1}});
  }
- pts.forEach((p,i)=>new maplibregl.Marker({color:i===0?'#24c879':i===pts.length-1?'#ff5838':'#ffd15c'}).setLngLat(p).setPopup(new maplibregl.Popup().setText(['Старт · ул. Дальняя','Контрольная точка · Дальняя','Верхний участок · серпантин','Финиш · район Вознесенской'][i])).addTo(map));
  map.fitBounds(boundsOf(coords),{padding:{top:120,bottom:95,left:35,right:35},duration:1200});
 }
 async function loadRoute(){
+ addMarkers();
  const q=pts.map(p=>p.join(',')).join(';');
  try{
   const r=await fetch('https://router.project-osrm.org/route/v1/driving/'+q+'?overview=full&geometries=geojson&steps=true');
   if(!r.ok)throw Error('OSRM '+r.status);
   const j=await r.json();if(!j.routes?.length)throw Error('Маршрут не найден');
-  addRoute(j.routes[0].geometry.coordinates);
+  const coords=j.routes[0].geometry.coordinates;
+  if(!coords||coords.length<2)throw Error('Нет геометрии дорожного маршрута');
+  addRoute(coords);
   const km=(j.routes[0].distance/1000).toFixed(2).replace('.',',');
-  status('Маршрут загружен: '+km+' км. Дорожная линия построена по дорожному графу; рельеф загружается по мере приближения.');
- }catch(e){addRoute(pts);status('Сеть маршрутизации недоступна — показаны контрольные точки и соединяющая линия. '+e.message)}
+  status('Дорожный маршрут загружен: '+km+' км. Линия следует дорожному графу OpenStreetMap/OSRM, а не соединяет точки напрямую. Сверьте спорные повороты по спутнику.');
+ }catch(e){
+  routeCoords=pts;
+  map.fitBounds(boundsOf(pts),{padding:{top:120,bottom:95,left:35,right:35},duration:900});
+  status('Маршрут по дорогам сейчас не получен. Показаны только контрольные точки — прямая линия не рисуется, чтобы не искажать трассу. '+e.message);
+ }
 }
 map.on('load',async()=>{
  try{
