@@ -47,7 +47,7 @@ async function loadHeightSampler(route){
  return (lon,lat)=>{const t=toTile(lon,lat,z),px=(t.x-x0)*256,py=(t.y-y0)*256,ix=Math.max(0,Math.min(canvas.width-1,Math.floor(px))),iy=Math.max(0,Math.min(canvas.height-1,Math.floor(py))),k=(iy*canvas.width+ix)*4;return image[k]*256+image[k+1]+image[k+2]/256-32768};
 }
 function buildTerrain(heightAt){
- const w=1500,d=1500,seg=150,geo=new THREE.PlaneGeometry(w,d,seg,seg);geo.rotateX(-Math.PI/2);const pos=geo.attributes.position;
+ const w=(bounds.maxLon-bounds.minLon)*111320*cos+700,d=(bounds.maxLat-bounds.minLat)*111320+700,seg=190,geo=new THREE.PlaneGeometry(w,d,seg,Math.max(100,Math.round(seg*d/w)));geo.rotateX(-Math.PI/2);const pos=geo.attributes.position;
  let minH=Infinity,maxH=-Infinity,hs=[];
  for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i),lon=centerLon+x/(111320*cos),lat=centerLat+z/111320,h=heightAt(lon,lat);hs.push(h);minH=Math.min(minH,h);maxH=Math.max(maxH,h)}
  for(let i=0;i<pos.count;i++)pos.setY(i,(hs[i]-minH)*1.15);geo.computeVertexNormals();
@@ -62,8 +62,18 @@ function buildRoad(coords,heightAt,minH){const path=resample(coords,5);roadCente
  const mat=new THREE.MeshStandardMaterial({color:0xd9d2a6,roughness:.8});
  for(let i=0;i<path.length-1;i+=9){const a=local(path[i]),b=local(path[Math.min(i+3,path.length-1)]),mid=new THREE.Vector3((a[0]+b[0])/2,sampleY(path[i],heightAt,minH)+.57,(a[1]+b[1])/2),dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);const dash=new THREE.Mesh(new THREE.BoxGeometry(.13,.035,Math.max(1,len)),mat);dash.position.copy(mid);dash.rotation.y=Math.atan2(dx,dz);group.add(dash)}
 }
+async function addOsmRoadNetwork(heightAt,minH){
+ const bb=[bounds.minLat-.003,bounds.minLon-.004,bounds.maxLat+.003,bounds.maxLon+.004];
+ const q='[out:json][timeout:25];way[highway]('+bb.join(',')+');out geom;';
+ const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));
+ if(!res.ok)throw Error('OSM road network '+res.status);
+ const data=await res.json();const mat=new THREE.LineBasicMaterial({color:0x929b99,transparent:true,opacity:.8});
+ for(const way of data.elements||[]){if(!way.geometry||way.geometry.length<2)continue;const pts=[];for(const p of way.geometry){const xy=local([p.lon,p.lat]);pts.push(new THREE.Vector3(xy[0],sampleY([p.lon,p.lat],heightAt,minH)+.65,xy[1]))}
+ const g=new THREE.BufferGeometry().setFromPoints(pts);group.add(new THREE.Line(g,mat))}
+ status('Игровое полотно готово · добавлена сеть перекрёстков OSM · '+(routeLength/1000).toFixed(2)+' км');
+}
 function addMarkers(){points.forEach((p,i)=>{const v=local(p),h=sampleY(p,window.heightAt,window.minH)+2;const m=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,4,10),new THREE.MeshStandardMaterial({color:i===0?0x29d58a:i===3?0xff6448:0xf0c84c}));m.position.set(v[0],h,v[1]);group.add(m)})}
-async function init(){try{status('Получаю маршрут по дорожному графу…');const route=await loadRoute();status('Загружаю цифровые высоты рельефа…');const heightAt=await loadHeightSampler(route);const info=buildTerrain(heightAt);window.heightAt=heightAt;window.minH=info.minY;status('Строю игровое полотно и разметку…');buildRoad(route.geometry.coordinates,heightAt,info.minY);addMarkers();routeLength=route.distance;const p=local(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)]);controls.target.set(p[0],sampleY(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)],heightAt,info.minY),p[1]);camera.position.set(p[0]+350,260,p[1]+360);status('Модель готова · '+(route.distance/1000).toFixed(2)+' км · высоты DEM загружены · ось маршрута OSRM');document.getElementById('export').disabled=false;}catch(e){console.error(e);status('Не удалось собрать модель: '+e.message+'. Проверь подключение к источникам маршрута/рельефа.');}}
+async function init(){try{status('Получаю маршрут по дорожному графу…');const route=await loadRoute();status('Загружаю цифровые высоты рельефа…');const heightAt=await loadHeightSampler(route);const info=buildTerrain(heightAt);window.heightAt=heightAt;window.minH=info.minY;status('Строю игровое полотно и разметку…');buildRoad(route.geometry.coordinates,heightAt,info.minY);routeLength=route.distance;try{await addOsmRoadNetwork(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить боковые дороги OSM',e)}addMarkers();const p=local(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)]);controls.target.set(p[0],sampleY(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)],heightAt,info.minY),p[1]);camera.position.set(p[0]+350,260,p[1]+360);status('Модель готова · '+(route.distance/1000).toFixed(2)+' км · высоты DEM загружены · ось маршрута OSRM');document.getElementById('export').disabled=false;}catch(e){console.error(e);status('Не удалось собрать модель: '+e.message+'. Проверь подключение к источникам маршрута/рельефа.');}}
 document.getElementById('export').disabled=true;document.getElementById('home').onclick=()=>{camera.position.set(0,420,700);controls.target.set(0,0,0)};document.getElementById('follow').onclick=()=>{if(!roadCenter.length)return;const p=roadCenter[Math.floor(roadCenter.length*.45)];controls.target.set(p[0],100,p[1]);camera.position.set(p[0]+45,125,p[1]+80)};
 document.getElementById('export').onclick=()=>{status('Готовлю GLB…');new GLTFExporter().parse(group,result=>{const blob=new Blob([result],{type:'model/gltf-binary'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nakhodka-track.glb';a.click();URL.revokeObjectURL(url);status('Экспорт GLB готов. Модель можно открыть в Blender, Unity или Unreal Engine.');},e=>status('Ошибка экспорта: '+e.message),{binary:true})};
 document.getElementById('map').onclick=()=>location.href='./index.html';
