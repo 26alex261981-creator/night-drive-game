@@ -128,10 +128,26 @@ function addTree(x,y,z,scale=1){const g=new THREE.Group();g.position.set(x,y,z);
 function addFence(i,side){const {p,t}=frameAt(i);const s=new THREE.Vector3(-t.z,0,t.x).normalize().multiplyScalar(side*7);const post=new THREE.Mesh(new THREE.BoxGeometry(.18,1.15,.18),concrete);post.position.set(p.x+s.x,p.y+.75,p.z+s.z);scene.add(post);}
 function addBarrier(i,side){const {p,t}=frameAt(i);const s=new THREE.Vector3(-t.z,0,t.x).normalize().multiplyScalar(side*6.3);const rail=new THREE.Mesh(new THREE.BoxGeometry(.22,.25,4.2),mat(0x8a9698,.55));rail.position.set(p.x+s.x,p.y+1.1,p.z+s.z);rail.rotation.y=Math.atan2(t.x,t.z);scene.add(rail);}
 
-// town houses along first climb
-for(let i=0;i<18;i++){const f=frameAt(8+i*4);const side=i%2?1:-1;const off=new THREE.Vector3(-f.t.z,0,f.t.x).normalize().multiplyScalar(side*(13+(i%3)*2));addHouse(f.p.x+off.x,f.p.y-1,f.p.z+off.z, f.angle+(side>0?Math.PI/2:-Math.PI/2),i);}
-for(let i=0;i<100;i++){const ix=Math.floor(Math.random()*samples.length);const f=frameAt(ix);const side=Math.random()<.5?-1:1;const off=new THREE.Vector3(-f.t.z,0,f.t.x).normalize().multiplyScalar(side*(18+Math.random()*30));addTree(f.p.x+off.x,f.p.y-1,f.p.z+off.z,.65+Math.random()*.9);}
-for(let i=30;i<420;i+=7){addFence(i,-1);if(i>70&&i<330&&i%3===0)addBarrier(i,1);}
+// Застройка по подтверждённым адресным точкам Дальней.
+// Пятна домов привязаны к координатам карт; фасады пока упрощённые объёмы.
+function geoPoint(lat,lon){return {x:(lon-132.841247)*81.2*.7,z:-(lat-42.791968)*111.1*.7};}
+function apartment(x,z,floors,idx,angle=-.6){
+ const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=angle;scene.add(g);
+ const w=floors>=4?11:8,d=7,h=floors*2.8;
+ box(g,w,h,d,houseMats[idx%houseMats.length],0,0,0);
+ const cap=new THREE.Mesh(new THREE.BoxGeometry(w+.4,.35,d+.4),roof);cap.position.y=h+.18;g.add(cap);
+ const win=mat(0x314b58,.4);
+ for(let f=0;f<floors;f++)for(let k=-1;k<=1;k++){const q=new THREE.Mesh(new THREE.BoxGeometry(1,1.15,.12),win);q.position.set(k*w/3,1.5+f*2.8,d/2+.07);g.add(q);}
+}
+const mappedHomes=[
+ {lat:42.784719,lon:132.848604,f:2}, // Дальняя, 9
+ {lat:42.784594,lon:132.849727,f:3}, // Дальняя, 16
+ {lat:42.786678,lon:132.847733,f:3}, // Дальняя, 30
+ {lat:42.787684,lon:132.846547,f:4}  // Дальняя, 36
+];
+mappedHomes.forEach((a,i)=>{const p=geoPoint(a.lat,a.lon);apartment(p.x,p.z,a.f,i);});
+for(let i=0;i<54;i++){const f=frameAt(10+i*8);const side=i%2?1:-1;const off=new THREE.Vector3(-f.t.z,0,f.t.x).normalize().multiplyScalar(side*(22+(i%4)*4));addTree(f.p.x+off.x,f.p.y-1,f.p.z+off.z,.7+(i%3)*.12);}
+for(let i=55;i<samples.length-12;i+=18)addFence(i,-1);
 
 // industrial base beside the lower descent: yard, factory, aggregate stockpiles
 const yard=new THREE.Group();yard.position.set(-78,12,37);yard.rotation.y=-.85;scene.add(yard);
