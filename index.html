@@ -1,100 +1,118 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#9fc8df"><title>Дневная гонка — Дальняя · Рица, Находка</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#d5e4e8">
+<title>3D-карта маршрута · Находка</title>
 <link href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css" rel="stylesheet">
 <style>
-*{box-sizing:border-box}html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#b9d6e4;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
-#panel{position:absolute;z-index:5;top:12px;left:12px;right:12px;max-width:470px;padding:14px 16px;border:1px solid #ffffff28;border-radius:17px;background:#f5f8f4ee;color:#172a32;box-shadow:0 8px 30px #0006;backdrop-filter:blur(9px)}
-h1{font-size:18px;margin:0 0 5px}#sub{font-size:12px;color:#536b75;line-height:1.4}
-#status{font-size:12px;color:#87551b;margin-top:8px}
-#buttons{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.btn{border:1px solid #ffffff38;background:#e1e9e8;color:#20343b;border-radius:10px;padding:8px 11px;font-weight:700;font-size:12px}.btn.active{background:#e46a3d;border-color:#f3a17f;color:white}
-#legend{position:absolute;z-index:4;bottom:15px;left:12px;max-width:calc(100% - 24px);padding:10px 12px;background:#f5f8f4ed;color:#20343b;border-radius:13px;font-size:11px;line-height:1.55}
-#north{position:absolute;z-index:4;right:16px;bottom:20px;color:white;background:#101a22cc;border-radius:50%;width:42px;height:42px;display:grid;place-items:center;font-weight:900}
-.maplibregl-ctrl-attrib{font-size:9px}
-@media(max-width:600px){#panel{top:8px;left:8px;right:8px;padding:11px 12px}h1{font-size:16px}#legend{bottom:8px;left:8px}}
-</style></head>
+*{box-sizing:border-box}html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#d5e4e8;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+#panel{position:absolute;z-index:5;top:12px;left:12px;right:12px;max-width:460px;padding:13px 15px;border:1px solid #ffffff70;border-radius:16px;background:#f7faf3ed;color:#1c3038;box-shadow:0 7px 26px #0004;backdrop-filter:blur(8px)}
+h1{font-size:17px;margin:0 0 5px}#sub{font-size:12px;color:#526a72;line-height:1.45}#status{font-size:12px;color:#536b75;margin-top:8px}
+#buttons{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.btn{border:1px solid #b9c8c8;background:#e7eeee;color:#20343b;border-radius:9px;padding:8px 10px;font-weight:700;font-size:12px}.btn.active{background:#267b91;color:white;border-color:#267b91}
+#legend{position:absolute;z-index:4;bottom:12px;left:12px;max-width:min(460px,calc(100% - 24px));padding:9px 11px;background:#f7faf3ed;color:#263b42;border-radius:12px;font-size:11px;line-height:1.45}
+@media(max-width:600px){#panel{top:8px;left:8px;right:8px;padding:10px 11px}h1{font-size:15px}#legend{bottom:8px;left:8px}}
+</style>
+</head>
 <body>
 <div id="map"></div>
-<div id="panel"><h1>ДНЕВНАЯ ГОНКА · НАХОДКА</h1><div id="sub">Дальняя → серпантин → дорога к Рице · 3D-рельеф и спутниковая подложка</div><div id="sub" style="margin-top:5px">SUBARU LEVORG VM4 · Р490ОК 125 &nbsp; | &nbsp; HONDA CR-Z · Т717 / СЕ 125</div><div id="status">Загружаю рельеф и прокладываю маршрут…</div><div id="buttons"><button class="btn active" id="tilt">3D-рельеф: вкл.</button><button class="btn" id="sat">Спутник</button><button class="btn" id="osm">Схема дорог</button><button class="btn" id="fit">Весь маршрут</button><button class="btn" id="drive" disabled>Проехать маршрут</button><button class="btn" id="stop" disabled>Стоп</button></div></div>
-<div id="legend">Дневной предварительный макет игровой трассы. Красная линия — маршрут, найденный по дорожному графу OSM/OSRM; это не окончательная ручная трассировка по Яндекс-карте. Используй спутник и 3D-рельеф для проверки изгибов. Машины и номера указаны как состав будущей игры; полноценные 3D-модели и физика ещё впереди.</div><div id="north">N ↑</div>
+<div id="panel">
+<h1>3D-КАРТА МАРШРУТА · НАХОДКА</h1>
+<div id="sub">Четыре контрольные точки из последней ссылки Яндекс.Навигатора. Порядок точек сохранён.</div>
+<div id="status">Загружаю рельеф и дорожную геометрию…</div>
+<div id="buttons">
+<button class="btn active" id="terrain">3D-рельеф: вкл.</button>
+<button class="btn active" id="sat">Спутник</button>
+<button class="btn" id="roads">Схема дорог</button>
+<button class="btn" id="fit">Весь маршрут</button>
+</div>
+</div>
+<div id="legend">Красная линия — рассчитанный путь по дорожному графу. Все видимые дороги и перекрёстки остаются на карте, даже если они не входят в маршрут. Геометрию ещё нужно визуально сверить с Яндекс-картой; неподтверждённые ответвления не дорисовываются.</div>
 <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
 <script>
 (()=>{
-const pts=[[132.851984,42.782227],[132.851290,42.783939],[132.840934,42.791706],[132.813118,42.780337]]; // финиш: подтверждённая точка морского пляжа Рица в бухте Прозрачная; озеро не является финишем
-const center=[132.8348,42.7849];\nconst ritsaLake=[132.816481,42.777844]; // озеро — ориентир, не дорожная точка маршрута
-const style={version:8,sources:{
- imagery:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,attribution:'Tiles © Esri'},
- osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors'},
- dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:15}
-},layers:[
-{id:'imagery',type:'raster',source:'imagery'},
-{id:'osm-overlay',type:'raster',source:'osm',paint:{'raster-opacity':0}}
-],terrain:{source:'dem',exaggeration:1.35},sky:{'sky-color':'#a9d7ef','horizon-color':'#e7f1f2','fog-color':'#edf4f3','sky-horizon-blend':0.6,'horizon-fog-blend':0.2,'fog-ground-blend':0.6}};
-const map=new maplibregl.Map({container:'map',style,center,zoom:13.5,pitch:66,bearing:18,antialias:true,hash:false});
+const points=[
+ [132.852038,42.782153],
+ [132.840571,42.791308],
+ [132.821501,42.778445],
+ [132.812297,42.779916]
+];
+const bounds=new maplibregl.LngLatBounds();
+points.forEach(p=>bounds.extend(p));
+const style={
+ version:8,
+ sources:{
+  satellite:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,attribution:'Tiles © Esri'},
+  streets:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors'},
+  dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:15}
+ },
+ layers:[
+  {id:'satellite',type:'raster',source:'satellite'},
+  {id:'streets',type:'raster',source:'streets',paint:{'raster-opacity':0.38}}
+ ],
+ terrain:{source:'dem',exaggeration:1.25},
+ sky:{'sky-color':'#a9d7ef','horizon-color':'#e7f1f2','fog-color':'#edf4f3','sky-horizon-blend':0.6}
+};
+const map=new maplibregl.Map({container:'map',style,center:[132.832,42.785],zoom:13.5,pitch:62,bearing:0,antialias:true});
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
 const status=t=>document.getElementById('status').textContent=t;
-let routeCoords=[];
-let carMarker=null, driveFrame=0, driving=false, driveStarted=0, driveDuration=0;
-const driveBtn=document.getElementById('drive'), stopBtn=document.getElementById('stop');
-function bearing(a,b){const rad=x=>x*Math.PI/180;const dLon=rad(b[0]-a[0]);const y=Math.sin(dLon)*Math.cos(rad(b[1]));const x=Math.cos(rad(a[1]))*Math.sin(rad(b[1]))-Math.sin(rad(a[1]))*Math.cos(rad(b[1]))*Math.cos(dLon);return (Math.atan2(y,x)*180/Math.PI+360)%360}
-function pointAt(t){const n=routeCoords.length-1,pos=Math.max(0,Math.min(n,t*n)),i=Math.min(n-1,Math.floor(pos)),f=pos-i,a=routeCoords[i],b=routeCoords[i+1];return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
-function stopDrive(){driving=false;if(driveFrame)cancelAnimationFrame(driveFrame);driveFrame=0;stopBtn.disabled=true;driveBtn.disabled=!routeCoords.length;driveBtn.textContent='Проехать маршрут'}
-function startDrive(){if(routeCoords.length<2)return;stopDrive();driving=true;driveStarted=performance.now();driveDuration=Math.max(18000,Math.min(60000,routeCoords.length*180));driveBtn.disabled=true;driveBtn.textContent='Идёт просмотр…';stopBtn.disabled=false;if(!carMarker){const el=document.createElement('div');el.textContent='🚗';el.style.cssText='font-size:25px;filter:drop-shadow(0 2px 3px #000);';carMarker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(routeCoords[0]).addTo(map)}const tick=now=>{if(!driving)return;const t=Math.min(1,(now-driveStarted)/driveDuration),p=pointAt(t),next=pointAt(Math.min(1,t+.004));carMarker.setLngLat(p);map.easeTo({center:p,zoom:16.2,pitch:68,bearing:bearing(p,next),duration:90,essential:true});if(t<1)driveFrame=requestAnimationFrame(tick);else{driving=false;driveFrame=0;stopBtn.disabled=true;driveBtn.disabled=false;driveBtn.textContent='Проехать ещё раз';map.easeTo({center:p,zoom:15.3,pitch:58,duration:900})}};driveFrame=requestAnimationFrame(tick)}
-
-function boundsOf(a){let b=new maplibregl.LngLatBounds();a.forEach(p=>b.extend(p));return b}
-function addMarkers(){
- if(map.getLayer('route-line'))return;
- pts.forEach((p,i)=>new maplibregl.Marker({color:i===0?'#24c879':i===pts.length-1?'#ff5838':'#ffd15c'}).setLngLat(p).setPopup(new maplibregl.Popup().setText(['Старт · ул. Дальняя','Контрольная точка · Дальняя','Верхний участок · серпантин','Финиш · морской пляж Рица за озером'][i])).addTo(map));\n new maplibregl.Marker({color:'#2389c7'}).setLngLat(ritsaLake).setPopup(new maplibregl.Popup().setText('Озеро Рица — ориентир, не финиш. Гоночный маршрут должен идти по правой дороге вокруг озера и далее за озеро к морскому пляжу; ветка Тубдиспансера не используется')).addTo(map);
+function fit(){map.fitBounds(bounds,{padding:{top:125,bottom:100,left:35,right:35},duration:900})}
+function addControlPoints(){
+ points.forEach((p,i)=>{
+  const el=document.createElement('div');
+  el.textContent=String(i+1);
+  el.style.cssText='width:27px;height:27px;border-radius:50%;display:grid;place-items:center;background:'+(i===0?'#159b65':i===3?'#df593d':'#f0c44d')+';border:2px solid white;color:#14252b;font-weight:800;font-size:12px;box-shadow:0 2px 7px #0008';
+  new maplibregl.Marker({element:el}).setLngLat(p).setPopup(new maplibregl.Popup({offset:18}).setText('Контрольная точка '+(i+1)+' · '+p[1].toFixed(6)+', '+p[0].toFixed(6))).addTo(map);
+ });
 }
-function addRoute(coords){
- routeCoords=coords;
- const fc={type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:coords}}]};
- if(map.getSource('route'))map.getSource('route').setData(fc);else{
- map.addSource('route',{type:'geojson',data:fc,lineMetrics:true});
- map.addLayer({id:'route-casing',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#111820','line-width':9,'line-opacity':.9}});
- map.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ff5838','line-width':5,'line-opacity':1}});
- }
- map.fitBounds(boundsOf(coords),{padding:{top:120,bottom:95,left:35,right:35},duration:1200});
- driveBtn.disabled=false;driveBtn.textContent='Проехать маршрут';
+async function loadRoadRoute(){
+ const coords=points.map(p=>p.join(',')).join(';');
+ const url='https://router.project-osrm.org/route/v1/driving/'+coords+'?overview=full&geometries=geojson&steps=true';
+ const response=await fetch(url);
+ if(!response.ok)throw new Error('Сервис дорожного маршрута недоступен ('+response.status+')');
+ const data=await response.json();
+ if(!data.routes||!data.routes.length)throw new Error('Дорожный маршрут не найден');
+ const route=data.routes[0];
+ map.addSource('route',{type:'geojson',data:{type:'Feature',properties:{},geometry:route.geometry}});
+ map.addLayer({id:'route-casing',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#17252b','line-width':9,'line-opacity':0.9}});
+ map.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#f05235','line-width':5,'line-opacity':1}});
+ const km=(route.distance/1000).toFixed(2).replace('.',',');
+ const min=Math.round(route.duration/60);
+ status('Маршрут загружен · '+km+' км · расчётное время '+min+' мин. Порядок четырёх точек сохранён.');
 }
-async function loadRoute(){
- addMarkers();
- const q=pts.map(p=>p.join(',')).join(';');
- try{
-  const r=await fetch('https://router.project-osrm.org/route/v1/driving/'+q+'?overview=full&geometries=geojson&steps=true');
-  if(!r.ok)throw Error('OSRM '+r.status);
-  const j=await r.json();if(!j.routes?.length)throw Error('Маршрут не найден');
-  const coords=j.routes[0].geometry.coordinates;
-  if(!coords||coords.length<2)throw Error('Нет геометрии дорожного маршрута');
-  addRoute(coords);
-  const km=(j.routes[0].distance/1000).toFixed(2).replace('.',',');
-  status('Дневной макет загружен · '+km+' км по дорожному графу OSM/OSRM. Точные изгибы и развилки ещё сверяем по Яндекс-карте.');
- }catch(e){
-  routeCoords=pts;
-  map.fitBounds(boundsOf(pts),{padding:{top:120,bottom:95,left:35,right:35},duration:900});
-  status('Не удалось загрузить дорожную геометрию. Показаны только контрольные точки; прямые отрезки вместо дороги не подставляются. '+e.message);
- }
-}
-document.getElementById('stop').onclick=stopDrive;
-document.getElementById('drive').onclick=startDrive;
 map.on('load',async()=>{
  try{
-  map.setTerrain({source:'dem',exaggeration:1.35});
-  map.addLayer({id:'hillshade',type:'hillshade',source:'dem',paint:{'hillshade-exaggeration':.25,'hillshade-shadow-color':'#35483c','hillshade-highlight-color':'#f0e5c9'}});
-  const resp=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent('[out:json][timeout:20];(way["building"](42.773,132.807,42.797,132.861););out geom;'));
-  if(resp.ok){
-   const data=await resp.json();
-   const features=data.elements.filter(e=>e.type==='way'&&e.geometry?.length>3).map(e=>({type:'Feature',properties:{height:Number(e.tags?.['height'])||((Number(e.tags?.['building:levels'])||2)*3.1)},geometry:{type:'Polygon',coordinates:[[...e.geometry.map(p=>[p.lon,p.lat]),[e.geometry[0].lon,e.geometry[0].lat]]]}}));
-   if(features.length){map.addSource('buildings3d',{type:'geojson',data:{type:'FeatureCollection',features}});map.addLayer({id:'buildings-extruded',type:'fill-extrusion',source:'buildings3d',paint:{'fill-extrusion-color':'#c4b9a4','fill-extrusion-height':['get','height'],'fill-extrusion-base':0,'fill-extrusion-opacity':.78}})}
-  }
- }catch(e){console.warn('OSM buildings unavailable',e)}
- await loadRoute();
+  map.setTerrain({source:'dem',exaggeration:1.25});
+  map.addLayer({id:'hillshade',type:'hillshade',source:'dem',paint:{'hillshade-exaggeration':0.22}});
+  addControlPoints();
+  await loadRoadRoute();
+  fit();
+ }catch(e){
+  addControlPoints();
+  status('Не удалось получить линию дорожного маршрута: '+e.message+'. Показаны контрольные точки без прямых соединительных отрезков.');
+  fit();
+ }
 });
-document.getElementById('tilt').onclick=()=>{const b=document.getElementById('tilt');const on=map.getPitch()<20;map.easeTo({pitch:on?66:0,duration:700});b.classList.toggle('active',on);b.textContent=on?'3D-рельеф: вкл.':'3D-рельеф: выкл.'};
-document.getElementById('sat').onclick=()=>{map.setLayoutProperty('imagery','visibility','visible');map.setPaintProperty('osm-overlay','raster-opacity',0);document.getElementById('sat').classList.add('active');document.getElementById('osm').classList.remove('active')};
-document.getElementById('osm').onclick=()=>{map.setLayoutProperty('imagery','visibility','visible');map.setPaintProperty('osm-overlay','raster-opacity',.78);document.getElementById('osm').classList.add('active');document.getElementById('sat').classList.remove('active')};
-document.getElementById('fit').onclick=()=>{stopDrive();map.fitBounds(boundsOf(routeCoords.length?routeCoords:pts),{padding:{top:120,bottom:95,left:35,right:35},duration:900})};
+document.getElementById('terrain').onclick=()=>{
+ const b=document.getElementById('terrain'),on=map.getPitch()<20;
+ map.easeTo({pitch:on?62:0,duration:650});
+ b.classList.toggle('active',on);b.textContent=on?'3D-рельеф: вкл.':'3D-рельеф: выкл.';
+};
+document.getElementById('sat').onclick=()=>{
+ map.setLayoutProperty('satellite','visibility','visible');
+ map.setPaintProperty('streets','raster-opacity',0.38);
+ document.getElementById('sat').classList.add('active');
+ document.getElementById('roads').classList.remove('active');
+};
+document.getElementById('roads').onclick=()=>{
+ map.setLayoutProperty('satellite','visibility','none');
+ map.setPaintProperty('streets','raster-opacity',1);
+ document.getElementById('roads').classList.add('active');
+ document.getElementById('sat').classList.remove('active');
+};
+document.getElementById('fit').onclick=fit;
 })();
-</script></body></html>
+</script>
+</body>
+</html>
