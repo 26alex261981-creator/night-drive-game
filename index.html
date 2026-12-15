@@ -75,8 +75,9 @@ async function loadRoadRoute(){
  if(!data.routes||!data.routes.length)throw new Error('Дорожный маршрут не найден');
  const route=data.routes[0];
  map.addSource('route',{type:'geojson',data:{type:'Feature',properties:{},geometry:route.geometry}});
- map.addLayer({id:'route-casing',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#17252b','line-width':9,'line-opacity':0.9}});
- map.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#f05235','line-width':5,'line-opacity':1}});
+ map.addLayer({id:'route-casing',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#101a20','line-width':['interpolate',['linear'],['zoom'],11,7,16,17],'line-opacity':0.92}});
+ map.addLayer({id:'route-road',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#e5e1d7','line-width':['interpolate',['linear'],['zoom'],11,4,16,12],'line-opacity':0.95}});
+ map.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ef5138','line-width':['interpolate',['linear'],['zoom'],11,1.6,16,3.2],'line-opacity':1}});
  const km=(route.distance/1000).toFixed(2).replace('.',',');
  const min=Math.round(route.duration/60);
  status('Маршрут загружен · '+km+' км · расчётное время '+min+' мин. Порядок четырёх точек сохранён.');
