@@ -28,8 +28,9 @@ h1{font-size:17px;margin:0 0 5px}#sub{font-size:12px;color:#526a72;line-height:1
 <button class="btn" id="fit">Весь маршрут</button>
 </div>
 </div>
-<div id="legend">Выделенная полоса показывает путь трассы по существующим дорогам. Серый контур подчёркивает ширину коридора, красная линия — ось маршрута. Перекрёстки и боковые дороги остаются на карте; искусственные ответвления не добавляются. Геометрию дорожного графа ещё нужно сверить с Яндексом.</div>
+<div id="legend">Асфальтовое полотно шириной около 7 м построено по оси дорожного маршрута и повторяет 3D-рельеф. Серый край показывает обочину. Перекрёстки и боковые дороги остаются на подложке; искусственные ответвления не добавляются. Геометрию маршрута всё ещё нужно сверить с Яндексом.</div>
 <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@turf/turf@7.2.0/turf.min.js"></script>
 <script>
 (()=>{
 const points=[
@@ -74,13 +75,19 @@ async function loadRoadRoute(){
  const data=await response.json();
  if(!data.routes||!data.routes.length)throw new Error('Дорожный маршрут не найден');
  const route=data.routes[0];
- map.addSource('route',{type:'geojson',data:{type:'Feature',properties:{},geometry:route.geometry}});
- map.addLayer({id:'route-casing',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#101a20','line-width':['interpolate',['linear'],['zoom'],11,7,16,17],'line-opacity':0.92}});
- map.addLayer({id:'route-road',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#e5e1d7','line-width':['interpolate',['linear'],['zoom'],11,4,16,12],'line-opacity':0.95}});
- map.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ef5138','line-width':['interpolate',['linear'],['zoom'],11,1.6,16,3.2],'line-opacity':1}});
+ const routeFeature={type:'Feature',properties:{},geometry:route.geometry};
+ // Широкая лента строится вокруг дорожной оси в метрах, а затем укладывается на 3D-рельеф карты.
+ const roadbed=turf.buffer(routeFeature,4.6,{units:'meters'});
+ const asphalt=turf.buffer(routeFeature,3.5,{units:'meters'});
+ map.addSource('route',{type:'geojson',data:routeFeature});
+ map.addSource('roadbed',{type:'geojson',data:roadbed});
+ map.addSource('asphalt',{type:'geojson',data:asphalt});
+ map.addLayer({id:'roadbed-fill',type:'fill',source:'roadbed',paint:{'fill-color':'#aeb5b2','fill-opacity':0.96,'fill-outline-color':'#747d7b'}});
+ map.addLayer({id:'asphalt-fill',type:'fill',source:'asphalt',paint:{'fill-color':'#343b3d','fill-opacity':0.98,'fill-outline-color':'#252c2e'}});
+ map.addLayer({id:'route-axis',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#d9c77a','line-width':['interpolate',['linear'],['zoom'],12,0.7,17,1.25],'line-opacity':0.88,'line-dasharray':[3,5]}});
  const km=(route.distance/1000).toFixed(2).replace('.',',');
  const min=Math.round(route.duration/60);
- status('Маршрут загружен · '+km+' км · расчётное время '+min+' мин. Порядок четырёх точек сохранён.');
+ status('3D-полотно построено · ширина около 7 м · '+km+' км · расчётное время '+min+' мин. Полотно повторяет изгибы дорожного маршрута и рельеф DEM.');
 }
 map.on('load',async()=>{
  try{
