@@ -141,9 +141,9 @@ function apartment(x,z,floors,idx,angle=-.6){
 }
 const mappedHomes=[
  {lat:42.784719,lon:132.848604,f:2}, // Дальняя, 9
- {lat:42.784594,lon:132.849727,f:3}, // Дальняя, 16
- {lat:42.786678,lon:132.847733,f:3}, // Дальняя, 30
- {lat:42.787684,lon:132.846547,f:4}  // Дальняя, 36
+ {lat:42.784594,lon:132.849727,f:1}, // Дальняя, 16 — нейтральный объём, этажность не подтверждена
+ {lat:42.786678,lon:132.847733,f:1}, // Дальняя, 30 — нейтральный объём, этажность не подтверждена
+ {lat:42.787684,lon:132.846547,f:1}  // Дальняя, 36 — нейтральный объём, этажность не подтверждена
 ];
 mappedHomes.forEach((a,i)=>{const p=geoPoint(a.lat,a.lon);apartment(p.x,p.z,a.f,i);});
 for(let i=0;i<54;i++){const f=frameAt(10+i*8);const side=i%2?1:-1;const off=new THREE.Vector3(-f.t.z,0,f.t.x).normalize().multiplyScalar(side*(22+(i%4)*4));addTree(f.p.x+off.x,f.p.y-1,f.p.z+off.z,.7+(i%3)*.12);}
