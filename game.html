@@ -103,8 +103,24 @@ async function addOsmBuildings(heightAt,minH){
   const geo=new THREE.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:1});geo.rotateX(-Math.PI/2);geo.computeVertexNormals();
   const building=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:col,roughness:.92}));building.position.y=base;building.castShadow=true;building.receiveShadow=true;group.add(building);
   const roofColor=parseColor(tags['roof:colour'],0x55504b);
-  const roof=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:roofColor,roughness:1,side:THREE.DoubleSide}));
-  roof.rotation.x=-Math.PI/2;roof.position.y=base+h+.04;roof.castShadow=true;group.add(roof);
+  const roofShape=String(tags['roof:shape']||'').toLowerCase();
+  if(roofShape==='gabled'||roofShape==='hipped'){
+   const contour=ring.map(p=>new THREE.Vector2(p[0],p[1]));
+   const triangles=THREE.ShapeUtils.triangulateShape(contour,[]);
+   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+   ring.forEach(p=>{minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[1]);maxZ=Math.max(maxZ,p[1])});
+   const spanX=maxX-minX,spanZ=maxZ-minZ,alongX=spanX>=spanZ;
+   const crossMin=alongX?minZ:minX,crossMax=alongX?maxZ:maxX,mid=(crossMin+crossMax)/2,half=Math.max(1,(crossMax-crossMin)/2);
+   const ridge=Math.min(2.8,Math.max(.65,(crossMax-crossMin)*.22));
+   const verts=[],indices=[];
+   triangles.forEach(tri=>tri.forEach(idx=>{const p=contour[idx],cross=alongX?p.y:p.x;let factor=1-Math.abs(cross-mid)/half;if(roofShape==='hipped')factor*=Math.max(.12,Math.min(1,alongX?Math.min((p.x-minX)/Math.max(1,spanX),(maxX-p.x)/Math.max(1,spanX))*3:Math.min((p.y-minZ)/Math.max(1,spanZ),(maxZ-p.y)/Math.max(1,spanZ))*3));verts.push(p.x,base+h+ridge*Math.max(0,factor),p.y)}));
+   for(let i=0;i<verts.length/3;i++)indices.push(i);
+   const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));rg.setIndex(indices);rg.computeVertexNormals();
+   const roof=new THREE.Mesh(rg,new THREE.MeshStandardMaterial({color:roofColor,roughness:1,side:THREE.DoubleSide}));roof.castShadow=true;group.add(roof);
+  }else{
+   const roof=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:roofColor,roughness:1,side:THREE.DoubleSide}));
+   roof.rotation.x=-Math.PI/2;roof.position.y=base+h+.04;roof.castShadow=true;group.add(roof);
+  }
   // Put a restrained pair of windows on the facade facing the nearest road.
   const road=nearestRoad(cx,cz),rv=road?new THREE.Vector2(road[0]-cx,road[1]-cz).normalize():new THREE.Vector2(0,1);
   let chosen=null,best=-Infinity;
@@ -139,11 +155,24 @@ async function addOsmStreetDetails(heightAt,minH){
    crown.position.set(p[0],y+3.2,p[1]);crown.scale.set(1.0,1.15,1.0);crown.castShadow=true;group.add(crown);trees++;
   }
   if(e.type==='way'&&e.geometry&&e.geometry.length>1&&e.tags?.barrier){
-   const pts=e.geometry.map(p=>{const xy=local([p.lon,p.lat]);return new THREE.Vector3(xy[0],sampleY([p.lon,p.lat],heightAt,minH)+.7,xy[1])});
-   const mat=e.tags.barrier==='hedge'?hedgeMat:fenceMat;
-   if(e.tags.barrier==='fence'||e.tags.barrier==='wall'||e.tags.barrier==='hedge'){
-    const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:e.tags.barrier==='hedge'?0x587348:0x756b5c}));
-    group.add(line);fences++;
+   const kind=e.tags.barrier,wallHeight=Math.max(.65,Math.min(2.8,parseFloat(e.tags.height)|| (kind==='wall'?1.6:kind==='hedge'?1.35:1.25)));
+   if(['fence','wall','hedge'].includes(kind)){
+    const wood=new THREE.MeshStandardMaterial({color:kind==='wall'?0x9b9588:kind==='hedge'?0x526b48:0x756653,roughness:1});
+    const postMat=new THREE.MeshStandardMaterial({color:kind==='wall'?0x8b8579:0x5b5145,roughness:1});
+    const pts=e.geometry.map(p=>{const xy=local([p.lon,p.lat]);return {x:xy[0],z:xy[1],y:sampleY([p.lon,p.lat],heightAt,minH)}});
+    for(let i=0;i<pts.length-1;i++){
+     const a=pts[i],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<.3)continue;
+     const angle=Math.atan2(dx,dz),midX=(a.x+b.x)/2,midZ=(a.z+b.z)/2,baseY=(a.y+b.y)/2;
+     if(kind==='hedge'||kind==='wall'){
+      const body=new THREE.Mesh(new THREE.BoxGeometry(kind==='wall'?.32:.65,wallHeight,len),wood);body.position.set(midX,baseY+wallHeight/2,midZ);body.rotation.y=angle;body.castShadow=true;body.receiveShadow=true;group.add(body);
+     }else{
+      const railCount=2;
+      for(let r=0;r<railCount;r++){const rail=new THREE.Mesh(new THREE.BoxGeometry(.10,.10,len),wood);rail.position.set(midX,.35+r*.48+baseY,midZ);rail.rotation.y=angle;rail.castShadow=true;group.add(rail)}
+      const postCount=Math.max(1,Math.floor(len/2));
+      for(let j=0;j<=postCount;j++){const t=j/postCount,x=a.x+dx*t,z=a.z+dz*t,y=a.y+(b.y-a.y)*t;const post=new THREE.Mesh(new THREE.BoxGeometry(.13,wallHeight,.13),postMat);post.position.set(x,y+wallHeight/2,z);post.castShadow=true;group.add(post)}
+     }
+    }
+    fences++;
    }
   }
  }
