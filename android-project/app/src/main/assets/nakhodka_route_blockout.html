@@ -79,7 +79,7 @@ for(let i=0;i<8;i++){const h=25+Math.random()*35;const m=new THREE.Mesh(new THRE
 // пляж Рица 42.780742,132.814776. Масштаб сцены условный.
 const pts=[
 [62,1,78],[52,3,66],[42,6,54],[32,9,42],[22,13,30],[13,18,20],[6,24,10],[0,31,0],
-[-18,27,7],[-38,21,15],[-58,15,25],[-78,10,36],[-98,6,48],[-118,3,60],[-137,1,72],[-151,0,78]
+[-18,27,7],[-38,21,15],[-58,15,25],[-78,10,36],[-98,6,48],[-118,3,60],[-137,1,80],[-151,0,87]
 ].map(p=>new THREE.Vector3(...p));
 const curve=new THREE.CatmullRomCurve3(pts,false,'centripetal');
 const samples=curve.getPoints(520);
@@ -150,7 +150,7 @@ for(let i=0;i<54;i++){const f=frameAt(10+i*8);const side=i%2?1:-1;const off=new 
 for(let i=55;i<samples.length-12;i+=18)addFence(i,-1);
 
 // industrial base beside the lower descent: yard, factory, aggregate stockpiles
-const yard=new THREE.Group();yard.position.set(-78,12,37);yard.rotation.y=-.85;scene.add(yard);
+const yard=new THREE.Group();yard.position.set(-88,12,20);yard.rotation.y=-1.05;scene.add(yard);
 box(yard,62,.6,48,mat(0x777c79),0,0,0);
 box(yard,20,11,15,mat(0x9b9d96),-13,.3,-9);
 box(yard,11,18,11,mat(0x858b87),2,.3,-12);
@@ -167,10 +167,10 @@ function label(text,pos){const c=document.createElement('canvas');c.width=512;c.
 label('СТАРТ · ДАЛЬНЯЯ × НАХОДКИНСКИЙ ПРОСПЕКТ',new THREE.Vector3(62,13,78));
 label('УЛИЦА ДАЛЬНЯЯ',new THREE.Vector3(26,28,39));
 label('ПОВОРОТ К РИЦЕ',new THREE.Vector3(0,43,0));
-label('ПРОМЫШЛЕННАЯ ЗОНА',new THREE.Vector3(-78,29,37));
+label('ПРОМЫШЛЕННАЯ ЗОНА',new THREE.Vector3(-88,29,20));
 label('ФИНИШ · ПЛЯЖ РИЦА',new THREE.Vector3(-151,12,78));
 
-function preset(name){const p={overview:[40,175,210,-35,18,42],start:[115,48,150,45,8,70],switch:[-75,105,85,0,28,0],plant:[-25,85,110,-78,15,37],coast:[-65,60,230,-151,5,78]}[name];camera.position.set(...p.slice(0,3));controls.target.set(...p.slice(3));controls.update();}
+function preset(name){const p={overview:[40,175,210,-35,18,42],start:[115,48,150,45,8,70],switch:[-75,105,85,0,28,0],plant:[-25,85,110,-78,15,37],coast:[-65,60,230,-151,5,87]}[name];camera.position.set(...p.slice(0,3));controls.target.set(...p.slice(3));controls.update();}
 window.preset=preset;
 function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);}animate();
 window.__routeStatus?.('3D-сцена загружена. Если виден этот статус, нажми «Общий вид».');
