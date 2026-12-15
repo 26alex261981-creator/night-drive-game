@@ -22,7 +22,7 @@ h1{font-size:18px;margin:0 0 5px}#sub{font-size:12px;color:#536b75;line-height:1
 <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
 <script>
 (()=>{
-const pts=[[132.851984,42.782227],[132.851290,42.783939],[132.840934,42.791706],[132.814776,42.780742]]; // финал: пляж Рица / бухта Прозрачная; не центр озера
+const pts=[[132.851984,42.782227],[132.851290,42.783939],[132.840934,42.791706],[132.813118,42.780337]]; // финиш: подтверждённая точка морского пляжа Рица в бухте Прозрачная; озеро не является финишем
 const center=[132.8348,42.7849];\nconst ritsaLake=[132.816481,42.777844]; // озеро — ориентир, не дорожная точка маршрута
 const style={version:8,sources:{
  imagery:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,attribution:'Tiles © Esri'},
@@ -46,7 +46,7 @@ function startDrive(){if(routeCoords.length<2)return;stopDrive();driving=true;dr
 function boundsOf(a){let b=new maplibregl.LngLatBounds();a.forEach(p=>b.extend(p));return b}
 function addMarkers(){
  if(map.getLayer('route-line'))return;
- pts.forEach((p,i)=>new maplibregl.Marker({color:i===0?'#24c879':i===pts.length-1?'#ff5838':'#ffd15c'}).setLngLat(p).setPopup(new maplibregl.Popup().setText(['Старт · ул. Дальняя','Контрольная точка · Дальняя','Верхний участок · серпантин','Финиш · пляж Рица / бухта Прозрачная'][i])).addTo(map));\n new maplibregl.Marker({color:'#2389c7'}).setLngLat(ritsaLake).setPopup(new maplibregl.Popup().setText('Озеро Рица — ориентир; маршрут идёт по дороге к пляжу и морю, не через ветку Тубдиспансера')).addTo(map);
+ pts.forEach((p,i)=>new maplibregl.Marker({color:i===0?'#24c879':i===pts.length-1?'#ff5838':'#ffd15c'}).setLngLat(p).setPopup(new maplibregl.Popup().setText(['Старт · ул. Дальняя','Контрольная точка · Дальняя','Верхний участок · серпантин','Финиш · морской пляж Рица за озером'][i])).addTo(map));\n new maplibregl.Marker({color:'#2389c7'}).setLngLat(ritsaLake).setPopup(new maplibregl.Popup().setText('Озеро Рица — ориентир, не финиш. Гоночный маршрут должен идти по правой дороге вокруг озера и далее за озеро к морскому пляжу; ветка Тубдиспансера не используется')).addTo(map);
 }
 function addRoute(coords){
  routeCoords=coords;
