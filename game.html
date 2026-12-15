@@ -13,7 +13,7 @@ h1{font-size:16px;margin:0 0 5px}#info{font-size:12px;line-height:1.45;color:#c4
 </head>
 <body><div id="view"></div>
 <div id="hud"><h1>ИГРОВАЯ 3D-ТРАССА · НАХОДКА</h1>
-<div id="info">Отдельная игровая сцена: цифровой рельеф, дорожное полотно и реальные контуры зданий OpenStreetMap вдоль маршрута. Положение и форма домов берутся из картографических данных.</div>
+<div id="info">Отдельная игровая сцена: цифровой рельеф, дорожное полотно и реальные контуры зданий, цвета фасадов и крыш из тегов карты, уличные окна, ограждения и отмеченные на карте деревья.</div>
 <div id="status">Загрузка маршрута и высот…</div>
 <div id="actions"><button class="btn" id="home">Общий вид</button><button class="btn" id="follow">Камера вдоль трассы</button><button class="btn" id="export">Экспорт модели GLB</button><button class="btn" id="map">Карта-основа</button></div></div>
 <div id="hint">Управление обзором: перетаскивай пальцем/мышью, масштаб — колесом или щипком. Дома размещаются по реальным картографическим контурам OSM; если конкретного здания нет в OSM, оно не появится автоматически. Экспорт GLB создаёт модель для Blender и игровых движков. Ось дороги пока рассчитана OSRM.</div>
@@ -78,9 +78,14 @@ async function addOsmBuildings(heightAt,minH){
  const q='[out:json][timeout:35];way["building"]('+bb.join(',')+');out geom;';
  const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));
  if(!res.ok)throw Error('OSM buildings '+res.status);
- const data=await res.json();let count=0;
+ const data=await res.json();let count=0,windowCount=0;
  const palettes=[0xc7bca7,0xb7b9b4,0xc9a98c,0xaaaeb0,0xd0c8b8,0x9fa9a2,0xbcae9c];
  const hash=n=>{let x=Number(n)||1;x=((x>>>0)*1664525+1013904223)>>>0;return x};
+ const parseColor=(v,fallback)=>{if(!v)return fallback;const s=String(v).toLowerCase().trim();const named={white:0xe8e5dc,red:0x9b5548,brown:0x765747,grey:0x92918b,gray:0x92918b,blue:0x718b9b,green:0x75836c,black:0x353535};if(named[s]!==undefined)return named[s];if(/^#[0-9a-f]{6}$/i.test(s))return parseInt(s.slice(1),16);return fallback};
+ const nearestRoad=(x,z)=>{let best=null,dist=Infinity;for(const p of roadCenter){const d=(p[0]-x)**2+(p[1]-z)**2;if(d<dist){dist=d;best=p}}return best};
+ const wallMat=new THREE.MeshStandardMaterial({color:0xe5e1d7,roughness:.75});
+ const glassMat=new THREE.MeshStandardMaterial({color:0x526d79,roughness:.28,metalness:.12});
+ const trimMat=new THREE.MeshStandardMaterial({color:0xeee9dc,roughness:.8});
  for(const way of data.elements||[]){
   if(!way.geometry||way.geometry.length<4)continue;
   let ring=way.geometry.map(p=>local([p.lon,p.lat]));
@@ -90,24 +95,63 @@ async function addOsmBuildings(heightAt,minH){
   for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];area+=a[0]*b[1]-b[0]*a[1];cx+=a[0];cz+=a[1]}
   area=Math.abs(area/2);if(area<12||area>12000)continue;
   cx/=ring.length;cz/=ring.length;
-  const tags=way.tags||{},levels=parseFloat(tags['building:levels']),tagHeight=parseFloat(String(tags.height||'').replace(/[^d.]/g,''));
+  const tags=way.tags||{},levels=parseFloat(tags['building:levels']),tagHeight=parseFloat(String(tags.height||'').replace(/[^0-9.]/g,''));
   const h=Math.max(2.8,Math.min(24,Number.isFinite(tagHeight)?tagHeight:(Number.isFinite(levels)?levels*2.8:5.8)));
   const shape=new THREE.Shape();shape.moveTo(ring[0][0],ring[0][1]);for(let i=1;i<ring.length;i++)shape.lineTo(ring[i][0],ring[i][1]);shape.closePath();
   const base=sampleY([centerLon+cx/(111320*cos),centerLat+cz/111320],heightAt,minH)+.25;
-  const col=palettes[hash(way.id)%palettes.length];
-  const material=new THREE.MeshStandardMaterial({color:col,roughness:.92});
-  const geo=new THREE.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:1});
-  geo.rotateX(-Math.PI/2);geo.computeVertexNormals();
-  const building=new THREE.Mesh(geo,material);building.position.y=base;building.castShadow=true;building.receiveShadow=true;group.add(building);
-  const roof=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:0x55504b,roughness:1,side:THREE.DoubleSide}));
+  const col=parseColor(tags['building:colour'],palettes[hash(way.id)%palettes.length]);
+  const geo=new THREE.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:1});geo.rotateX(-Math.PI/2);geo.computeVertexNormals();
+  const building=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:col,roughness:.92}));building.position.y=base;building.castShadow=true;building.receiveShadow=true;group.add(building);
+  const roofColor=parseColor(tags['roof:colour'],0x55504b);
+  const roof=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:roofColor,roughness:1,side:THREE.DoubleSide}));
   roof.rotation.x=-Math.PI/2;roof.position.y=base+h+.04;roof.castShadow=true;group.add(roof);
+  // Put a restrained pair of windows on the facade facing the nearest road.
+  const road=nearestRoad(cx,cz),rv=road?new THREE.Vector2(road[0]-cx,road[1]-cz).normalize():new THREE.Vector2(0,1);
+  let chosen=null,best=-Infinity;
+  for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<3)continue;const nx=-dz/len,nz=dx/len,dot=nx*rv.x+nz*rv.y;if(dot>best){best=dot;chosen={a,b,dx,dz,len,nx,nz}}}
+  if(chosen&&h>3.2){
+   const edge=chosen,angle=Math.atan2(-edge.dz,edge.dx),count=Math.max(1,Math.min(4,Math.floor(edge.len/3.4)));
+   for(let wi=0;wi<count;wi++){
+    const t=(wi+1)/(count+1),x=edge.a[0]+edge.dx*t+edge.nx*.08,z=edge.a[1]+edge.dz*t+edge.nz*.08;
+    const win=new THREE.Mesh(new THREE.BoxGeometry(.95,1.05,.10),glassMat);win.position.set(x,base+Math.min(2.25,h*.42),z);win.rotation.y=angle;group.add(win);
+    const sill=new THREE.Mesh(new THREE.BoxGeometry(1.12,.09,.16),trimMat);sill.position.set(x,win.position.y-.58,z);sill.rotation.y=angle;group.add(sill);windowCount++;
+   }
+   const door=new THREE.Mesh(new THREE.BoxGeometry(.9,1.95,.13),new THREE.MeshStandardMaterial({color:0x55483d,roughness:.85}));
+   door.position.set(edge.a[0]+edge.dx*.22+edge.nx*.12,base+.98,edge.a[1]+edge.dz*.22+edge.nz*.12);door.rotation.y=angle;group.add(door);
+  }
   count++;
  }
- status('Дома по контурам OpenStreetMap: '+count+' · рельеф и дорога загружены');
+ status('Дома: '+count+' · окна на уличных фасадах: '+windowCount);
  return count;
 }
+async function addOsmStreetDetails(heightAt,minH){
+ const bb=[bounds.minLat-.003,bounds.minLon-.004,bounds.maxLat+.003,bounds.maxLon+.004];
+ const q='[out:json][timeout:35];(way["barrier"~"fence|wall|hedge"]('+bb.join(',')+');node["natural"="tree"]('+bb.join(',')+'););out body geom;';
+ const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));if(!res.ok)throw Error('OSM details '+res.status);
+ const data=await res.json();let fences=0,trees=0;
+ const fenceMat=new THREE.MeshStandardMaterial({color:0x756b5c,roughness:1}),hedgeMat=new THREE.MeshStandardMaterial({color:0x526b48,roughness:1});
+ for(const e of data.elements||[]){
+  if(e.type==='node'&&e.lat&&e.lon){
+   const p=local([e.lon,e.lat]),y=sampleY([e.lon,e.lat],heightAt,minH);
+   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,2.1,6),new THREE.MeshStandardMaterial({color:0x65503b,roughness:1}));
+   trunk.position.set(p[0],y+1.05,p[1]);trunk.castShadow=true;group.add(trunk);
+   const crown=new THREE.Mesh(new THREE.SphereGeometry(1.6,7,6),new THREE.MeshStandardMaterial({color:0x496b45,roughness:1}));
+   crown.position.set(p[0],y+3.2,p[1]);crown.scale.set(1.0,1.15,1.0);crown.castShadow=true;group.add(crown);trees++;
+  }
+  if(e.type==='way'&&e.geometry&&e.geometry.length>1&&e.tags?.barrier){
+   const pts=e.geometry.map(p=>{const xy=local([p.lon,p.lat]);return new THREE.Vector3(xy[0],sampleY([p.lon,p.lat],heightAt,minH)+.7,xy[1])});
+   const mat=e.tags.barrier==='hedge'?hedgeMat:fenceMat;
+   if(e.tags.barrier==='fence'||e.tags.barrier==='wall'||e.tags.barrier==='hedge'){
+    const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:e.tags.barrier==='hedge'?0x587348:0x756b5c}));
+    group.add(line);fences++;
+   }
+  }
+ }
+ status('Дома, уличные фасады, ограждения: '+fences+' · деревья: '+trees);
+ return {fences,trees};
+}
 function addMarkers(){points.forEach((p,i)=>{const v=local(p),h=sampleY(p,window.heightAt,window.minH)+2;const m=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,4,10),new THREE.MeshStandardMaterial({color:i===0?0x29d58a:i===3?0xff6448:0xf0c84c}));m.position.set(v[0],h,v[1]);group.add(m)})}
-async function init(){try{status('Получаю маршрут по дорожному графу…');const route=await loadRoute();status('Загружаю цифровые высоты рельефа…');const heightAt=await loadHeightSampler(route);const info=buildTerrain(heightAt);window.heightAt=heightAt;window.minH=info.minY;status('Строю игровое полотно и разметку…');buildRoad(route.geometry.coordinates,heightAt,info.minY);routeLength=route.distance;try{await addOsmRoadNetwork(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить боковые дороги OSM',e)}try{await addOsmBuildings(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить здания OSM',e)}addMarkers();const p=local(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)]);controls.target.set(p[0],sampleY(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)],heightAt,info.minY),p[1]);camera.position.set(p[0]+350,260,p[1]+360);status('Модель готова · '+(route.distance/1000).toFixed(2)+' км · высоты DEM загружены · ось маршрута OSRM');document.getElementById('export').disabled=false;}catch(e){console.error(e);status('Не удалось собрать модель: '+e.message+'. Проверь подключение к источникам маршрута/рельефа.');}}
+async function init(){try{status('Получаю маршрут по дорожному графу…');const route=await loadRoute();status('Загружаю цифровые высоты рельефа…');const heightAt=await loadHeightSampler(route);const info=buildTerrain(heightAt);window.heightAt=heightAt;window.minH=info.minY;status('Строю игровое полотно и разметку…');buildRoad(route.geometry.coordinates,heightAt,info.minY);routeLength=route.distance;try{await addOsmRoadNetwork(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить боковые дороги OSM',e)}try{await addOsmBuildings(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить здания OSM',e)}try{await addOsmStreetDetails(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить ограждения и деревья OSM',e)}addMarkers();const p=local(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)]);controls.target.set(p[0],sampleY(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)],heightAt,info.minY),p[1]);camera.position.set(p[0]+350,260,p[1]+360);status('Модель готова · '+(route.distance/1000).toFixed(2)+' км · высоты DEM загружены · ось маршрута OSRM');document.getElementById('export').disabled=false;}catch(e){console.error(e);status('Не удалось собрать модель: '+e.message+'. Проверь подключение к источникам маршрута/рельефа.');}}
 document.getElementById('export').disabled=true;document.getElementById('home').onclick=()=>{camera.position.set(0,420,700);controls.target.set(0,0,0)};document.getElementById('follow').onclick=()=>{if(!roadCenter.length)return;const p=roadCenter[Math.floor(roadCenter.length*.45)];controls.target.set(p[0],100,p[1]);camera.position.set(p[0]+45,125,p[1]+80)};
 document.getElementById('export').onclick=()=>{status('Готовлю GLB…');new GLTFExporter().parse(group,result=>{const blob=new Blob([result],{type:'model/gltf-binary'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nakhodka-track.glb';a.click();URL.revokeObjectURL(url);status('Экспорт GLB готов. Модель можно открыть в Blender, Unity или Unreal Engine.');},e=>status('Ошибка экспорта: '+e.message),{binary:true})};
 document.getElementById('map').onclick=()=>location.href='./index.html';
