@@ -2,23 +2,23 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#101820"><title>3D — Дальняя · Рица, Находка</title>
+<meta name="theme-color" content="#9fc8df"><title>Дневная гонка — Дальняя · Рица, Находка</title>
 <link href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css" rel="stylesheet">
 <style>
-*{box-sizing:border-box}html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#18232b;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
-#panel{position:absolute;z-index:5;top:12px;left:12px;right:12px;max-width:470px;padding:14px 16px;border:1px solid #ffffff28;border-radius:17px;background:#101a22eF;color:#fff;box-shadow:0 8px 30px #0006;backdrop-filter:blur(9px)}
-h1{font-size:18px;margin:0 0 5px}#sub{font-size:12px;color:#b8c8d2;line-height:1.4}
-#status{font-size:12px;color:#ffd27b;margin-top:8px}
-#buttons{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.btn{border:1px solid #ffffff38;background:#243541;color:white;border-radius:10px;padding:8px 11px;font-weight:700;font-size:12px}.btn.active{background:#d94d2d;border-color:#ffad92}
-#legend{position:absolute;z-index:4;bottom:15px;left:12px;max-width:calc(100% - 24px);padding:10px 12px;background:#101a22df;color:#fff;border-radius:13px;font-size:11px;line-height:1.55}
+*{box-sizing:border-box}html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#b9d6e4;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+#panel{position:absolute;z-index:5;top:12px;left:12px;right:12px;max-width:470px;padding:14px 16px;border:1px solid #ffffff28;border-radius:17px;background:#f5f8f4ee;color:#172a32;box-shadow:0 8px 30px #0006;backdrop-filter:blur(9px)}
+h1{font-size:18px;margin:0 0 5px}#sub{font-size:12px;color:#536b75;line-height:1.4}
+#status{font-size:12px;color:#87551b;margin-top:8px}
+#buttons{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.btn{border:1px solid #ffffff38;background:#e1e9e8;color:#20343b;border-radius:10px;padding:8px 11px;font-weight:700;font-size:12px}.btn.active{background:#e46a3d;border-color:#f3a17f;color:white}
+#legend{position:absolute;z-index:4;bottom:15px;left:12px;max-width:calc(100% - 24px);padding:10px 12px;background:#f5f8f4ed;color:#20343b;border-radius:13px;font-size:11px;line-height:1.55}
 #north{position:absolute;z-index:4;right:16px;bottom:20px;color:white;background:#101a22cc;border-radius:50%;width:42px;height:42px;display:grid;place-items:center;font-weight:900}
 .maplibregl-ctrl-attrib{font-size:9px}
 @media(max-width:600px){#panel{top:8px;left:8px;right:8px;padding:11px 12px}h1{font-size:16px}#legend{bottom:8px;left:8px}}
 </style></head>
 <body>
 <div id="map"></div>
-<div id="panel"><h1>НАХОДКА · ДАЛЬНЯЯ — РИЦА</h1><div id="sub">3D-рельеф местности · спутниковая подложка · маршрут по дорожной сети</div><div id="status">Загружаю рельеф и прокладываю маршрут…</div><div id="buttons"><button class="btn active" id="tilt">3D-рельеф: вкл.</button><button class="btn" id="sat">Спутник</button><button class="btn" id="osm">Схема дорог</button><button class="btn" id="fit">Весь маршрут</button><button class="btn" id="drive" disabled>Проехать маршрут</button><button class="btn" id="stop" disabled>Стоп</button></div></div>
-<div id="legend">3D-макет местности Находки. Красная линия — только найденный маршрут по дорожному графу OSM/OSRM. Нажми «Проехать маршрут», чтобы посмотреть путь с движущейся камерой. Контрольные точки взяты из последней ссылки Яндекс Навигатора. Рельеф — DEM, спутник — Esri.</div><div id="north">N ↑</div>
+<div id="panel"><h1>ДНЕВНАЯ ГОНКА · НАХОДКА</h1><div id="sub">Дальняя → серпантин → дорога к Рице · 3D-рельеф и спутниковая подложка</div><div id="sub" style="margin-top:5px">SUBARU LEVORG VM4 · Р490ОК 125 &nbsp; | &nbsp; HONDA CR-Z · Т717 / СЕ 125</div><div id="status">Загружаю рельеф и прокладываю маршрут…</div><div id="buttons"><button class="btn active" id="tilt">3D-рельеф: вкл.</button><button class="btn" id="sat">Спутник</button><button class="btn" id="osm">Схема дорог</button><button class="btn" id="fit">Весь маршрут</button><button class="btn" id="drive" disabled>Проехать маршрут</button><button class="btn" id="stop" disabled>Стоп</button></div></div>
+<div id="legend">Дневной предварительный макет игровой трассы. Красная линия — маршрут, найденный по дорожному графу OSM/OSRM; это не окончательная ручная трассировка по Яндекс-карте. Используй спутник и 3D-рельеф для проверки изгибов. Машины и номера указаны как состав будущей игры; полноценные 3D-модели и физика ещё впереди.</div><div id="north">N ↑</div>
 <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
 <script>
 (()=>{
@@ -31,7 +31,7 @@ const style={version:8,sources:{
 },layers:[
 {id:'imagery',type:'raster',source:'imagery'},
 {id:'osm-overlay',type:'raster',source:'osm',paint:{'raster-opacity':0}}
-],terrain:{source:'dem',exaggeration:1.35},sky:{'sky-color':'#8eb6d0','horizon-color':'#d8e5e8','fog-color':'#dce6e8','sky-horizon-blend':0.6,'horizon-fog-blend':0.2,'fog-ground-blend':0.6}};
+],terrain:{source:'dem',exaggeration:1.35},sky:{'sky-color':'#a9d7ef','horizon-color':'#e7f1f2','fog-color':'#edf4f3','sky-horizon-blend':0.6,'horizon-fog-blend':0.2,'fog-ground-blend':0.6}};
 const map=new maplibregl.Map({container:'map',style,center,zoom:13.5,pitch:66,bearing:18,antialias:true,hash:false});
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
 const status=t=>document.getElementById('status').textContent=t;
@@ -70,11 +70,11 @@ async function loadRoute(){
   if(!coords||coords.length<2)throw Error('Нет геометрии дорожного маршрута');
   addRoute(coords);
   const km=(j.routes[0].distance/1000).toFixed(2).replace('.',',');
-  status('Дорожный маршрут загружен: '+km+' км. Линия следует дорожному графу OpenStreetMap/OSRM, а не соединяет точки напрямую. Сверьте спорные повороты по спутнику.');
+  status('Дневной макет загружен · '+km+' км по дорожному графу OSM/OSRM. Точные изгибы и развилки ещё сверяем по Яндекс-карте.');
  }catch(e){
   routeCoords=pts;
   map.fitBounds(boundsOf(pts),{padding:{top:120,bottom:95,left:35,right:35},duration:900});
-  status('Маршрут по дорогам сейчас не получен. Показаны только контрольные точки — прямая линия не рисуется, чтобы не искажать трассу. '+e.message);
+  status('Не удалось загрузить дорожную геометрию. Показаны только контрольные точки; прямые отрезки вместо дороги не подставляются. '+e.message);
  }
 }
 document.getElementById('stop').onclick=stopDrive;
