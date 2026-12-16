@@ -32,7 +32,7 @@ func _ready() -> void:
 	build_visual_rig()
 
 func build_visual_rig() -> void:
-	if get_node_or_null("CollisionShape3D") == null:
+	if get_node_or_null("ChassisCollision") == null:
 		_build_chassis()
 	if _wheel_nodes.is_empty():
 		_build_wheels()
@@ -96,6 +96,7 @@ func _physics_process(delta: float) -> void:
 
 func _build_chassis() -> void:
 	var collision := CollisionShape3D.new()
+	collision.name = "ChassisCollision"
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(1.82, 0.62, 4.45)
 	collision.shape = shape
@@ -103,6 +104,7 @@ func _build_chassis() -> void:
 	add_child(collision)
 
 	var body := MeshInstance3D.new()
+	body.name = "BodyMesh"
 	var body_mesh := BoxMesh.new()
 	body_mesh.size = Vector3(1.82, 0.62, 4.45)
 	body.mesh = body_mesh
@@ -115,6 +117,7 @@ func _build_chassis() -> void:
 	add_child(body)
 
 	var cabin := MeshInstance3D.new()
+	cabin.name = "CabinMesh"
 	var cabin_mesh := BoxMesh.new()
 	cabin_mesh.size = Vector3(1.48, 0.58, 2.05)
 	cabin.mesh = cabin_mesh
@@ -134,8 +137,10 @@ func _build_wheels() -> void:
 		Vector3(-WHEEL_X, -0.31, WHEEL_Z_REAR),
 		Vector3(WHEEL_X, -0.31, WHEEL_Z_REAR)
 	]
-	for anchor in _wheel_anchors:
+	for i in range(_wheel_anchors.size()):
+		var anchor: Vector3 = _wheel_anchors[i]
 		var wheel := MeshInstance3D.new()
+		wheel.name = "Wheel_%d" % i
 		var mesh := CylinderMesh.new()
 		mesh.top_radius = 0.34
 		mesh.bottom_radius = 0.34
