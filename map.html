@@ -19,7 +19,7 @@ h1{font-size:17px;margin:0 0 5px}#sub{font-size:12px;color:#526a72;line-height:1
 <div id="map"></div>
 <div id="panel">
 <h1>3D-ТРАССА ПО РЕАЛЬНЫМ ДОРОГАМ · НАХОДКА</h1>
-<div id="sub">Обзорная карта и отдельная игровая 3D-сцена. Открой игровую модель, чтобы осмотреть рельеф и экспортировать трассу в GLB.</div>
+<div id="sub">41 контрольная координата Яндекса в исходном порядке. Маршрут не перестраивается сторонним роутером; высоты отображаются по цифровой модели рельефа.</div>
 <div id="status">Загружаю рельеф и дорожную геометрию…</div>
 <div id="buttons">
 <button class="btn active" id="terrain">3D-рельеф: вкл.</button>
@@ -29,23 +29,176 @@ h1{font-size:17px;margin:0 0 5px}#sub{font-size:12px;color:#526a72;line-height:1
 <a class="btn" href="./game.html" style="text-decoration:none;display:inline-block">Игровая 3D-модель</a>
 </div>
 </div>
-<div id="legend">Асфальтовое полотно шириной около 7 м построено по оси дорожного маршрута и повторяет 3D-рельеф. Серый край показывает обочину. Перекрёстки и боковые дороги остаются на подложке; искусственные ответвления не добавляются. Геометрию маршрута всё ещё нужно сверить с Яндексом.</div>
+<div id="legend">Асфальтовое полотно шириной около 7 м построено по оси дорожного маршрута и повторяет 3D-рельеф. Серый край показывает обочину. Перекрёстки и боковые дороги остаются на подложке; искусственные ответвления не добавляются. Линия проходит строго через контрольные координаты; между соседними точками не выполняется автоматическая прокладка дороги.</div>
 <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@turf/turf@7.2.0/turf.min.js"></script>
 <script>
 (()=>{
 const points=[
- [132.851961,42.782177],
- [132.841229,42.791886],
- [132.839409,42.790433],
- [132.835456,42.789757],
- [132.832166,42.788147],
- [132.829390,42.783642],
- [132.829242,42.778484],
- [132.828136,42.778302],
- [132.822904,42.778579],
- [132.815220,42.780527],
- [132.813943,42.781223]
+ [
+  132.851921,
+  42.782296
+ ],
+ [
+  132.850895,
+  42.78323
+ ],
+ [
+  132.848186,
+  42.785915
+ ],
+ [
+  132.84486,
+  42.788996
+ ],
+ [
+  132.84379,
+  42.790035
+ ],
+ [
+  132.843402,
+  42.790418
+ ],
+ [
+  132.842425,
+  42.791388
+ ],
+ [
+  132.842156,
+  42.791524
+ ],
+ [
+  132.841829,
+  42.791355
+ ],
+ [
+  132.841967,
+  42.791003
+ ],
+ [
+  132.841984,
+  42.790701
+ ],
+ [
+  132.841713,
+  42.790558
+ ],
+ [
+  132.841452,
+  42.790781
+ ],
+ [
+  132.841428,
+  42.790937
+ ],
+ [
+  132.841378,
+  42.791344
+ ],
+ [
+  132.841332,
+  42.791598
+ ],
+ [
+  132.841305,
+  42.791824
+ ],
+ [
+  132.841287,
+  42.79196
+ ],
+ [
+  132.841084,
+  42.791833
+ ],
+ [
+  132.840559,
+  42.791296
+ ],
+ [
+  132.839654,
+  42.790596
+ ],
+ [
+  132.838784,
+  42.789985
+ ],
+ [
+  132.836366,
+  42.78978
+ ],
+ [
+  132.833907,
+  42.789804
+ ],
+ [
+  132.833291,
+  42.789022
+ ],
+ [
+  132.832853,
+  42.788361
+ ],
+ [
+  132.831517,
+  42.78807
+ ],
+ [
+  132.830493,
+  42.787436
+ ],
+ [
+  132.830677,
+  42.785933
+ ],
+ [
+  132.829253,
+  42.783319
+ ],
+ [
+  132.828591,
+  42.779801
+ ],
+ [
+  132.828831,
+  42.779065
+ ],
+ [
+  132.829295,
+  42.778439
+ ],
+ [
+  132.827712,
+  42.778426
+ ],
+ [
+  132.825088,
+  42.779142
+ ],
+ [
+  132.821166,
+  42.778443
+ ],
+ [
+  132.818654,
+  42.779641
+ ],
+ [
+  132.814919,
+  42.780523
+ ],
+ [
+  132.811842,
+  42.779664
+ ],
+ [
+  132.810722,
+  42.779123
+ ],
+ [
+  132.81058,
+  42.778983
+ ]
 ];
 const bounds=new maplibregl.LngLatBounds();
 points.forEach(p=>bounds.extend(p));
@@ -75,16 +228,8 @@ function addControlPoints(){
   new maplibregl.Marker({element:el}).setLngLat(p).setPopup(new maplibregl.Popup({offset:18}).setText('Контрольная точка '+(i+1)+' · '+p[1].toFixed(6)+', '+p[0].toFixed(6))).addTo(map);
  });
 }
-async function loadRoadRoute(){
- const coords=points.map(p=>p.join(',')).join(';');
- const url='https://router.project-osrm.org/route/v1/driving/'+coords+'?overview=full&geometries=geojson&steps=true';
- const response=await fetch(url);
- if(!response.ok)throw new Error('Сервис дорожного маршрута недоступен ('+response.status+')');
- const data=await response.json();
- if(!data.routes||!data.routes.length)throw new Error('Дорожный маршрут не найден');
- const route=data.routes[0];
- const routeFeature={type:'Feature',properties:{},geometry:route.geometry};
- // Широкая лента строится вокруг дорожной оси в метрах, а затем укладывается на 3D-рельеф карты.
+function loadRoadRoute(){
+ const routeFeature={type:'Feature',properties:{source:'41 exact Yandex control coordinates'},geometry:{type:'LineString',coordinates:points}};
  const roadbed=turf.buffer(routeFeature,4.6,{units:'meters'});
  const asphalt=turf.buffer(routeFeature,3.5,{units:'meters'});
  map.addSource('route',{type:'geojson',data:routeFeature});
@@ -93,9 +238,8 @@ async function loadRoadRoute(){
  map.addLayer({id:'roadbed-fill',type:'fill',source:'roadbed',paint:{'fill-color':'#aeb5b2','fill-opacity':0.96,'fill-outline-color':'#747d7b'}});
  map.addLayer({id:'asphalt-fill',type:'fill',source:'asphalt',paint:{'fill-color':'#343b3d','fill-opacity':0.98,'fill-outline-color':'#252c2e'}});
  map.addLayer({id:'route-axis',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#d9c77a','line-width':['interpolate',['linear'],['zoom'],12,0.7,17,1.25],'line-opacity':0.88,'line-dasharray':[3,5]}});
- const km=(route.distance/1000).toFixed(2).replace('.',',');
- const min=Math.round(route.duration/60);
- status('3D-полотно построено · ширина около 7 м · '+km+' км · расчётное время '+min+' мин. Полотно повторяет изгибы дорожного маршрута и рельеф DEM.');
+ const km=(turf.length(routeFeature,{units:'kilometers'})).toFixed(2).replace('.',',');
+ status('Точная ломаная через 41 координату Яндекса · '+km+' км · высоты берутся из того же DEM-рельефа. Без OSRM и автоматического изменения поворотов.');
 }
 map.on('load',async()=>{
  try{
