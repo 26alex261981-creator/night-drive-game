@@ -44,13 +44,13 @@ h1{font-size:16px;margin:0 0 5px}#info{font-size:12px;line-height:1.45;color:#c4
 <select id="carSelect"><option value="levorg">Subaru Levorg</option><option value="honda">Honda CR-Z</option></select>
 <div id="driveControls"><div class="pad"><button class="driveBtn" data-key="left">◀</button><button class="driveBtn" data-key="right">▶</button></div><div class="pad"><button class="driveBtn" data-key="brake">▼</button><button class="driveBtn" data-key="gas">▲</button></div></div>
 <div id="hint">Езда: W/↑ — газ, S/↓ — тормоз/назад, A/D или ←/→ — руль. На телефоне используй кнопки снизу. Камера следует за машиной. Модели автомобилей пока процедурные игровые макеты; геометрия улиц и домов загружается отдельно из картографических данных.</div>
-<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/"}}</script>
+
 <script>setTimeout(()=>{const s=document.getElementById("status");if(s&&s.textContent.includes("Загрузка маршрута и высот"))s.textContent="Не загрузился локальный 3D-движок. Проверь, что файлы игры загрузились, и обнови страницу.";},12000);</script>
 <script src="./route-builder.js"></script>
 <script type="module">
-import * as THREE from 'three';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import * as THREE from './vendor/three.module.js';
+import {OrbitControls} from './vendor/controls/OrbitControls.js';
+import {GLTFExporter} from './vendor/exporters/GLTFExporter.js';
 const el=document.getElementById('view'),status=t=>document.getElementById('status').textContent=t;
 const points=[[132.851921,42.782296],[132.850895,42.78323],[132.848186,42.785915],[132.84486,42.788996],[132.84379,42.790035],[132.843402,42.790418],[132.842425,42.791388],[132.842156,42.791524],[132.841829,42.791355],[132.841967,42.791003],[132.841984,42.790701],[132.841713,42.790558],[132.841452,42.790781],[132.841428,42.790937],[132.841378,42.791344],[132.841332,42.791598],[132.841305,42.791824],[132.841287,42.79196],[132.841084,42.791833],[132.840559,42.791296],[132.839654,42.790596],[132.838784,42.789985],[132.836366,42.78978],[132.833907,42.789804],[132.833291,42.789022],[132.832853,42.788361],[132.831517,42.78807],[132.830493,42.787436],[132.830677,42.785933],[132.829253,42.783319],[132.828591,42.779801],[132.828831,42.779065],[132.829295,42.778439],[132.827712,42.778426],[132.825088,42.779142],[132.821166,42.778443],[132.818654,42.779641],[132.814919,42.780523],[132.813118,42.780337]];
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x83b9e8);scene.fog=new THREE.Fog(0xb9d4e8,1200,4300);
