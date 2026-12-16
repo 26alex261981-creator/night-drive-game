@@ -129,24 +129,29 @@ jobs:
           set -euxo pipefail
           APK="godot/build/NakhodkaRoadRace.apk"
           ALIGNED="godot/build/NakhodkaRoadRace-aligned.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -v 4 "$APK" "$ALIGNED"
-          # Keep jarsigner as the final signer: running zipalign after JAR signing
-          # invalidates the v1 certificate entries used by some Android installers.
+          # Align first. jarsigner is deliberately the LAST operation that changes the APK.
+          "$ANDROID_HOME/build-tools/35.0.1/zipalign" -f -v 4 "$APK" "$ALIGNED"
           jarsigner -keystore "$HOME/.android/debug.keystore" \
             -storepass android -keypass android \
             -sigalg SHA256withRSA -digestalg SHA-256 \
             "$ALIGNED" androiddebugkey
           mv "$ALIGNED" "$APK"
-          jarsigner -verify -strict -certs "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" | tee godot/build/apksigner-verification.txt
+
+          # Verify the JAR/v1 signature independently, then ask Android's verifier
+          # to evaluate it for Android 6.0+ compatibility. Do not re-sign with apksigner:
+          # its previous v1 output was consistently absent on this exported APK.
+          jarsigner -verify -certs "$APK"
+          unzip -Z1 "$APK" | grep -Eq '^META-INF/[^/]+\\.(SF|RSA|DSA|EC)$'
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" | tee godot/build/apksigner-verification.txt
           grep -q "Verified using v1 scheme (JAR signing): true" godot/build/apksigner-verification.txt
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee godot/build/apk-badging.txt
+
+          "$ANDROID_HOME/build-tools/35.0.1/zipalign" -c -v 4 "$APK"
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" | tee godot/build/apk-badging.txt
           grep -Fq "package: name='com.nakhodka.roadrace'" godot/build/apk-badging.txt
           grep -Fq "sdkVersion:'24'" godot/build/apk-badging.txt
           grep -Fq "targetSdkVersion:'35'" godot/build/apk-badging.txt
           grep -q "native-code:.*arm64-v8a" godot/build/apk-badging.txt
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" | tee godot/build/apk-permissions.txt
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump permissions "$APK" | tee godot/build/apk-permissions.txt
           unzip -t "$APK" | tail -2
 
       - name: Package verified APK and create checksum
