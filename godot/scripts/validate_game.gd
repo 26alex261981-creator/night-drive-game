@@ -35,7 +35,9 @@ func _run_checks() -> void:
 	var car := VehicleController.new()
 	test_root.add_child(car)
 	# Use the same idempotent public setup entry point as the live game.
+	print("RIG DEBUG: script=", car.get_script(), " has_method=", car.has_method("build_visual_rig"), " children_before=", car.get_children().map(func(n): return n.name))
 	car.build_visual_rig()
+	print("RIG DEBUG: camera_ref=", car._camera, " children_after=", car.get_children().map(func(n): return n.name))
 
 	if car.get_node_or_null("CollisionShape3D") == null:
 		car._build_chassis()
