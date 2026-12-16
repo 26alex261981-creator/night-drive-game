@@ -5,7 +5,7 @@ class_name VehicleController
 @export var brake_force := 15000.0
 @export var max_steer_angle := 0.48
 @export var steering_response := 2.8
-@export var suspension_rest_length := 0.42
+@export var suspension_rest_length := 0.36
 @export var suspension_stiffness := 36000.0
 @export var suspension_damping := 4200.0
 @export var tire_grip := 7.5
@@ -60,7 +60,7 @@ func _physics_process(delta: float) -> void:
 		wheel_node.visible = true
 		var hit_position: Vector3 = hit.position
 		var distance := ray_start.distance_to(hit_position)
-		var compression := clampf((RAY_LENGTH - distance) / 0.45, 0.0, 1.5)
+		var compression := clampf(suspension_rest_length - distance, 0.0, 0.38)
 		var point_velocity := linear_velocity + angular_velocity.cross(hit_position - global_position)
 		var spring_velocity := point_velocity.dot(global_transform.basis.y)
 		var spring := maxf(0.0, compression * suspension_stiffness - spring_velocity * suspension_damping)
