@@ -34,17 +34,18 @@ func _run_checks() -> void:
 
 	var car := VehicleController.new()
 	test_root.add_child(car)
-	# Build each rig part explicitly: --script SceneTree mode does not reliably
-	# dispatch RigidBody3D._ready(), so the test must not depend on that lifecycle.
+	# Use the same idempotent public setup entry point as the live game.
+	car.build_visual_rig()
+
 	if car.get_node_or_null("CollisionShape3D") == null:
 		car._build_chassis()
 	if car._wheel_nodes.size() < 4:
 		car._build_wheels()
-	if car.get_node_or_null("Camera3D") == null:
+	if car.get_node_or_null("FollowCamera") == null:
 		car._build_camera()
 
 	if car.get_node_or_null("Camera3D") == null:
-		_fail("Vehicle camera builder did not create Camera3D.")
+		_fail("Vehicle visual rig did not create FollowCamera.")
 		return
 	if car.get_node_or_null("CollisionShape3D") == null:
 		_fail("Vehicle chassis collision is missing.")
