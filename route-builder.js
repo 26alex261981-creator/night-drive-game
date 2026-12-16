@@ -55,22 +55,19 @@
     data=candidate;break;
    }catch(e){lastError=(e&&e.message)||String(e)}
   }
-  if(!data){
-   // Last-resort mode: retain every supplied Yandex route control point so the scene
-   // can still be assembled when third-party OSM endpoints are blocked by the browser.
-   window.__nakhodkaOsmRoads=null;
-   return {coordinates:points.map(p=>p.slice()),snapped:0,maxSnap:0,roadWays:0,fallback:true,reason:lastError};
-  }
+  if(!data){window.__nakhodkaOsmRoads=null;throw Error('Не удалось загрузить локальную дорожную карту: '+lastError)}
   window.__nakhodkaOsmRoads=data;
   const lat0=(minLat+maxLat)/2,lon0=(minLon+maxLon)/2;
   const segments=[];
   const drivable=new Set(['motorway','trunk','primary','secondary','tertiary','unclassified','residential','living_street','service','road']);
+  let wayIndex=0;
   for(const way of data.elements||[]){
+   const wayId=way.id??('way-'+wayIndex);wayIndex++;
    if(!drivable.has(way.tags&&way.tags.highway))continue;
    const g=way.geometry;if(!g||g.length<2)continue;
    for(let i=1;i<g.length;i++){
     const a=project([g[i-1].lon,g[i-1].lat],lat0,lon0),b=project([g[i].lon,g[i].lat],lat0,lon0);
-    if(dist(a,b)>0.25)segments.push({a,b,splits:[]});
+    if(dist(a,b)>0.25)segments.push({a,b,splits:[],wayId});
    }
   }
   if(!segments.length)throw Error('В OSM не найдены линии автомобильных дорог');
@@ -87,15 +84,26 @@
    }
    const node={xy:best.q,control:p,d:best.d};best.segment.splits.push({t:best.t,xy:best.q});return node;
   });
-  const adj=new Map(),coords=new Map();
-  const ensure=p=>{const k=key(p);if(!adj.has(k)){adj.set(k,[]);coords.set(k,p)}return k};
-  const link=(a,b)=>{const ka=ensure(a),kb=ensure(b),w=dist(a,b);if(w<.001)return;adj.get(ka).push([kb,w]);adj.get(kb).push([ka,w])};
+  const adj=new Map(),coords=new Map(),nodeWays=new Map();
+  const ensure=(p,wayId)=>{const k=key(p);if(!adj.has(k)){adj.set(k,[]);coords.set(k,p);nodeWays.set(k,new Set())}if(wayId!==undefined)nodeWays.get(k).add(String(wayId));return k};
+  const link=(a,b,wayId)=>{const ka=ensure(a,wayId),kb=ensure(b,wayId),w=dist(a,b);if(w<.001)return;adj.get(ka).push([kb,w]);adj.get(kb).push([ka,w])};
   for(const s of segments){
    const all=[{t:0,xy:s.a},...s.splits,{t:1,xy:s.b}].sort((a,b)=>a.t-b.t);
    const unique=[];for(const x of all)if(!unique.length||dist(unique[unique.length-1].xy,x.xy)>.02)unique.push(x);
-   for(let i=1;i<unique.length;i++)link(unique[i-1].xy,unique[i].xy);
+   for(let i=1;i<unique.length;i++)link(unique[i-1].xy,unique[i].xy,s.wayId);
   }
-  const controlKeys=snaps.map((s,i)=>{const exact=controls[i],k=ensure(exact);link(exact,s.xy);return k});
+  const controlKeys=snaps.map((s,i)=>{const exact=controls[i],k=ensure(exact,s.segment.wayId);link(exact,s.q,s.segment.wayId);return k});
+  // Join near-coincident OSM junction vertices (different ways only).
+  const joinTolerance=1.0,buckets=new Map();
+  for(const [k,p] of coords){const cell=Math.floor(p[0]/joinTolerance)+','+Math.floor(p[1]/joinTolerance);if(!buckets.has(cell))buckets.set(cell,[]);buckets.get(cell).push(k)}
+  for(const [k,p] of coords){
+   const ax=Math.floor(p[0]/joinTolerance),ay=Math.floor(p[1]/joinTolerance),wa=nodeWays.get(k);if(!wa||!wa.size)continue;
+   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const otherKey of buckets.get((ax+dx)+','+(ay+dy))||[]){
+    if(otherKey<=k)continue;const wb=nodeWays.get(otherKey);if(!wb||!wb.size)continue;
+    let sharedWay=false;for(const id of wa)if(wb.has(id)){sharedWay=true;break}if(sharedWay)continue;
+    const q=coords.get(otherKey);if(dist(p,q)<=joinTolerance)link(p,q);
+   }
+  }
   const route=[];
   for(let i=0;i<controlKeys.length-1;i++){
    const start=controlKeys[i],goal=controlKeys[i+1],heap=new Heap(),d=new Map([[start,0]]),prev=new Map();heap.push([0,start]);
