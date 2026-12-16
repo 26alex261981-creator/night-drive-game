@@ -28,9 +28,8 @@ Elevation is fetched on first launch from AWS Terrain Tiles in Mapzen Terrarium 
 
 ## Planned milestones
 
-1. Confirm route and scale in the Godot runtime.
-2. Import terrain elevation and build a terrain mesh.
-3. Tune terrain alignment against the real route in a running Godot build.
-4. Build the custom vehicle physics controller and mobile controls.
-5. Import properly licensed Subaru Levorg VM4 (2014) and Honda CR-Z (2013) GLB assets.
-6. Add road furniture, buildings, vegetation, race UI, audio, and Android export.
+1. Run the scene on Android and tune suspension, steering, and camera from real gameplay.
+2. Verify terrain alignment and road/terrain collision in the running build.
+3. Import properly licensed Subaru Levorg VM4 (2014) and Honda CR-Z (2013) GLB assets.
+4. Add buildings, vegetation, roadside details, race UI, and audio.
+5. Configure Android export and produce a test APK.
