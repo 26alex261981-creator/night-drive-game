@@ -59,7 +59,7 @@ func _geo_to_global_pixel(lon_deg: float, lat_deg: float) -> Vector2:
 	var lon := deg_to_rad(lon_deg)
 	var lat := deg_to_rad(clampf(lat_deg, -85.0, 85.0))
 	var x := (lon + PI) / (2.0 * PI) * n * TILE_SIZE
-	var y := (1.0 - asinh(tan(lat)) / PI) * 0.5 * n * TILE_SIZE
+	var y := (1.0 - log(tan(PI * 0.25 + lat * 0.5)) / PI) * 0.5 * n * TILE_SIZE
 	return Vector2(x, y)
 
 func _download_tile(tile_x: int, tile_y: int, parent: Node) -> Image:
@@ -118,7 +118,7 @@ func _create_mesh() -> MeshInstance3D:
 			var b := a + 1
 			var c := a + columns
 			var d := c + 1
-			indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
+			indices.append_array(PackedInt32Array([a, b, c, b, d, c]))
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
