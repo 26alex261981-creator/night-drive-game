@@ -5,6 +5,7 @@ const ROAD_WIDTH := 6.5
 
 func _ready() -> void:
 	_setup_environment()
+	_build_touch_controls()
 	var route_points := RouteLoader.load_route(ROUTE_PATH)
 	if route_points.size() < 2:
 		return
@@ -95,3 +96,43 @@ func _add_start_car(start: Vector3, next_point: Vector3) -> void:
 	car.global_position = start + Vector3.UP * 1.0
 	var forward := (next_point - start).normalized()
 	car.global_basis = Basis.looking_at(forward, Vector3.UP)
+
+func _build_touch_controls() -> void:
+	if not OS.has_feature("mobile"):
+		return
+	var layer := CanvasLayer.new()
+	layer.name = "TouchControls"
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_PASS
+	layer.add_child(root)
+	_add_hold_button(root, "◀", "steer_left", Vector2(24, -112), Vector2(82, 82), false)
+	_add_hold_button(root, "▶", "steer_right", Vector2(116, -112), Vector2(82, 82), false)
+	_add_hold_button(root, "ГАЗ", "accelerate", Vector2(-112, -208), Vector2(94, 94), true)
+	_add_hold_button(root, "ТОРМОЗ", "brake", Vector2(-216, -112), Vector2(94, 82), true)
+	_add_hold_button(root, "РУЧНИК", "handbrake", Vector2(-112, -104), Vector2(94, 72), true)
+
+func _add_hold_button(root: Control, caption: String, action: String, offset: Vector2, button_size: Vector2, right_side: bool) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = button_size
+	button.size = button_size
+	button.add_theme_font_size_override("font_size", 18)
+	button.modulate = Color(1.0, 1.0, 1.0, 0.78)
+	if right_side:
+		button.anchor_left = 1.0
+		button.anchor_right = 1.0
+	else:
+		button.anchor_left = 0.0
+		button.anchor_right = 0.0
+	button.anchor_top = 1.0
+	button.anchor_bottom = 1.0
+	button.offset_left = offset.x
+	button.offset_right = offset.x + button_size.x
+	button.offset_top = offset.y
+	button.offset_bottom = offset.y + button_size.y
+	button.button_down.connect(func(): Input.action_press(action))
+	button.button_up.connect(func(): Input.action_release(action))
+	root.add_child(button)
