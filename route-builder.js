@@ -36,7 +36,7 @@
   if(!data){
    // Last-resort mode: retain every supplied Yandex route control point so the scene
    // can still be assembled when third-party OSM endpoints are blocked by the browser.
-   window.__nakhodkaOsmRoads={elements:[]};
+   window.__nakhodkaOsmRoads=null;
    return {coordinates:points.map(p=>p.slice()),snapped:0,maxSnap:0,roadWays:0,fallback:true,reason:lastError};
   }
   window.__nakhodkaOsmRoads=data;
