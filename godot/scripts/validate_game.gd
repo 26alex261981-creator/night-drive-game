@@ -35,6 +35,7 @@ func _run_checks() -> void:
 	var car := VehicleController.new()
 	test_root.add_child(car)
 	await process_frame
+	await process_frame
 	if car.get_node_or_null("Camera3D") == null:
 		_fail("Vehicle camera is missing.")
 		return
