@@ -134,6 +134,7 @@ async function addOsmBuildings(heightAt,minH){
  const hash=n=>{let x=Number(n)||1;x=((x>>>0)*1664525+1013904223)>>>0;return x};
  const parseColor=(v,fallback)=>{if(!v)return fallback;const s=String(v).toLowerCase().trim();const named={white:0xe8e5dc,red:0x9b5548,brown:0x765747,grey:0x92918b,gray:0x92918b,blue:0x718b9b,green:0x75836c,black:0x353535};if(named[s]!==undefined)return named[s];if(/^#[0-9a-f]{6}$/i.test(s))return parseInt(s.slice(1),16);return fallback};
  const nearestRoad=(x,z)=>{let best=null,dist=Infinity;for(const p of roadCenter){const d=(p[0]-x)**2+(p[1]-z)**2;if(d<dist){dist=d;best=p}}return best};
+ const distanceToRoute=(x,z)=>{let best=Infinity;for(let i=1;i<roadCenter.length;i++){const a=roadCenter[i-1],b=roadCenter[i],dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz,t=l2?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l2)):0,px=a[0]+t*dx,pz=a[1]+t*dz,d=Math.hypot(x-px,z-pz);if(d<best)best=d}return best};
  const wallMat=new THREE.MeshStandardMaterial({color:0xe5e1d7,roughness:.75});
  const glassMat=new THREE.MeshStandardMaterial({color:0x526d79,roughness:.28,metalness:.12});
  const trimMat=new THREE.MeshStandardMaterial({color:0xeee9dc,roughness:.8});
@@ -146,6 +147,7 @@ async function addOsmBuildings(heightAt,minH){
   for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];area+=a[0]*b[1]-b[0]*a[1];cx+=a[0];cz+=a[1]}
   area=Math.abs(area/2);if(area<12||area>12000)continue;
   cx/=ring.length;cz/=ring.length;
+  if(distanceToRoute(cx,cz)>110)continue;
   const tags=way.tags||{},levels=parseFloat(tags['building:levels']),tagHeight=parseFloat(String(tags.height||'').replace(/[^0-9.]/g,''));
   const h=Math.max(2.8,Math.min(24,Number.isFinite(tagHeight)?tagHeight:(Number.isFinite(levels)?levels*2.8:5.8)));
   const shape=new THREE.Shape();shape.moveTo(ring[0][0],ring[0][1]);for(let i=1;i<ring.length;i++)shape.lineTo(ring[i][0],ring[i][1]);shape.closePath();
@@ -203,7 +205,7 @@ async function addOsmBuildings(heightAt,minH){
   }
   count++;
  }
- status('Дома: '+count+' · окна на уличных фасадах: '+windowCount);
+ status('Дома вдоль трассы (коридор 110 м): '+count+' · окна на уличных фасадах: '+windowCount);
  return count;
 }
 async function addOsmStreetDetails(heightAt,minH){
