@@ -44,7 +44,8 @@ h1{font-size:16px;margin:0 0 5px}#info{font-size:12px;line-height:1.45;color:#c4
 <select id="carSelect"><option value="levorg">Subaru Levorg</option><option value="honda">Honda CR-Z</option></select>
 <div id="driveControls"><div class="pad"><button class="driveBtn" data-key="left">◀</button><button class="driveBtn" data-key="right">▶</button></div><div class="pad"><button class="driveBtn" data-key="brake">▼</button><button class="driveBtn" data-key="gas">▲</button></div></div>
 <div id="hint">Езда: W/↑ — газ, S/↓ — тормоз/назад, A/D или ←/→ — руль. На телефоне используй кнопки снизу. Камера следует за машиной. Модели автомобилей пока процедурные игровые макеты; геометрия улиц и домов загружается отдельно из картографических данных.</div>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script>setTimeout(()=>{const s=document.getElementById("status");if(s&&s.textContent.includes("Загрузка маршрута и высот"))s.textContent="Не загрузился 3D-движок. Проверь доступ к CDN и обнови страницу.";},12000);</script>
 <script src="./route-builder.js"></script>
 <script type="module">
 import * as THREE from 'three';
