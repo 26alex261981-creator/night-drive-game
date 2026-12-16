@@ -165,85 +165,47 @@ async function addOsmRoadNetwork(heightAt,minH){
 async function addOsmBuildings(heightAt,minH){
  const bb=[bounds.minLat-.003,bounds.minLon-.004,bounds.maxLat+.003,bounds.maxLon+.004];
  const q='[out:json][timeout:35];way["building"]('+bb.join(',')+');out geom;';
- const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));
- if(!res.ok)throw Error('OSM buildings '+res.status);
- const data=await res.json();let count=0,windowCount=0;
- const palettes=[0xc7bca7,0xb7b9b4,0xc9a98c,0xaaaeb0,0xd0c8b8,0x9fa9a2,0xbcae9c];
+ let data=null,lastError='';
+ for(const host of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.nchc.org.tw/api/interpreter']){
+  try{const res=await fetch(host+'?data='+encodeURIComponent(q));if(!res.ok)throw Error('HTTP '+res.status);const candidate=await res.json();if(candidate.elements){data=candidate;break}}catch(e){lastError=e.message||String(e)}
+ }
+ if(!data)throw Error('Не удалось загрузить контуры зданий OSM: '+lastError);
+ const distanceToRoute=(x,z)=>{
+  let best=Infinity;
+  for(let i=1;i<roadCenter.length;i++){
+   const a=roadCenter[i-1],b=roadCenter[i],dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz;
+   const t=l2?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l2)):0;
+   best=Math.min(best,Math.hypot(x-(a[0]+t*dx),z-(a[1]+t*dz)));
+  }
+  return best;
+ };
+ const palettes=[0xc9c1b2,0xb7b9b4,0xc9a98c,0xaeb4b6,0xd0c8b8,0x9fa99f,0xbcae9c,0xaaa18f];
+ const materialCache=palettes.map(color=>new THREE.MeshStandardMaterial({color,roughness:.96}));
  const hash=n=>{let x=Number(n)||1;x=((x>>>0)*1664525+1013904223)>>>0;return x};
- const parseColor=(v,fallback)=>{if(!v)return fallback;const s=String(v).toLowerCase().trim();const named={white:0xe8e5dc,red:0x9b5548,brown:0x765747,grey:0x92918b,gray:0x92918b,blue:0x718b9b,green:0x75836c,black:0x353535};if(named[s]!==undefined)return named[s];if(/^#[0-9a-f]{6}$/i.test(s))return parseInt(s.slice(1),16);return fallback};
- const nearestRoad=(x,z)=>{let best=null,dist=Infinity;for(const p of roadCenter){const d=(p[0]-x)**2+(p[1]-z)**2;if(d<dist){dist=d;best=p}}return best};
- const distanceToRoute=(x,z)=>{let best=Infinity;for(let i=1;i<roadCenter.length;i++){const a=roadCenter[i-1],b=roadCenter[i],dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz,t=l2?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l2)):0,px=a[0]+t*dx,pz=a[1]+t*dz,d=Math.hypot(x-px,z-pz);if(d<best)best=d}return best};
- const wallMat=new THREE.MeshStandardMaterial({color:0xe5e1d7,roughness:.75});
- const glassMat=new THREE.MeshStandardMaterial({color:0x526d79,roughness:.28,metalness:.12});
- const trimMat=new THREE.MeshStandardMaterial({color:0xeee9dc,roughness:.8});
+ let count=0;
  for(const way of data.elements||[]){
   if(!way.geometry||way.geometry.length<4)continue;
-  let ring=way.geometry.map(p=>local([p.lon,p.lat]));
+  const ring=way.geometry.map(p=>local([p.lon,p.lat]));
   if(Math.hypot(ring[0][0]-ring[ring.length-1][0],ring[0][1]-ring[ring.length-1][1])<.5)ring.pop();
   if(ring.length<3)continue;
   let area=0,cx=0,cz=0;
   for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];area+=a[0]*b[1]-b[0]*a[1];cx+=a[0];cz+=a[1]}
   area=Math.abs(area/2);if(area<12||area>12000)continue;
   cx/=ring.length;cz/=ring.length;
-  if(distanceToRoute(cx,cz)>110)continue;
+  if(distanceToRoute(cx,cz)>100)continue;
+  let longest=0,angle=0;
+  for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len>longest){longest=len;angle=Math.atan2(dz,dx)}}
+  const ux=Math.cos(angle),uz=Math.sin(angle),vx=-uz,vz=ux;
+  let minU=Infinity,maxU=-Infinity,minV=Infinity,maxV=-Infinity;
+  for(const p of ring){const x=p[0]-cx,z=p[1]-cz,u=x*ux+z*uz,v=x*vx+z*vz;minU=Math.min(minU,u);maxU=Math.max(maxU,u);minV=Math.min(minV,v);maxV=Math.max(maxV,v)}
+  const width=Math.max(3.2,Math.min(48,maxU-minU)),depth=Math.max(3.2,Math.min(42,maxV-minV));
   const tags=way.tags||{},levels=parseFloat(tags['building:levels']),tagHeight=parseFloat(String(tags.height||'').replace(/[^0-9.]/g,''));
-  const h=Math.max(2.8,Math.min(24,Number.isFinite(tagHeight)?tagHeight:(Number.isFinite(levels)?levels*2.8:5.8)));
-  const shape=new THREE.Shape();shape.moveTo(ring[0][0],ring[0][1]);for(let i=1;i<ring.length;i++)shape.lineTo(ring[i][0],ring[i][1]);shape.closePath();
-  const base=sampleY([centerLon+cx/(111320*cos),centerLat+cz/111320],heightAt,minH)+.25;
-  const facadeMaterial=String(tags['building:facade:material']||tags['building:material']||'').toLowerCase();
-  const materialPalette={brick:0x985f4c,plaster:0xc9c1ae,concrete:0x999b98,wood:0x9a7958,metal:0x7d8587,glass:0x71858a,stone:0x9c9587};
-  const fallbackColor=tags.building==='garage'?0x858783:tags.building==='shed'?0x8c826f:palettes[hash(way.id)%palettes.length];
-  const col=parseColor(tags['building:facade:colour']||tags['building:colour'],materialPalette[facadeMaterial]||fallbackColor);
-  const geo=new THREE.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:1});geo.rotateX(-Math.PI/2);geo.computeVertexNormals();
-  const wallRoughness=facadeMaterial==='metal'?.58:facadeMaterial==='glass'?.24:.92;
-  const building=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:col,roughness:wallRoughness,metalness:facadeMaterial==='metal'?.22:0}));building.position.y=base;building.castShadow=true;building.receiveShadow=true;group.add(building);
-  const roofMaterial=String(tags['roof:material']||'').toLowerCase();
-  const roofPalette={metal:0x62696b,metal_sheet:0x62696b,roof_tiles:0x985c48,concrete:0x777976,wood:0x80694f,thatch:0x99865b};
-  const roofColor=parseColor(tags['roof:colour'],roofPalette[roofMaterial]||0x55504b);
-  const roofShape=String(tags['roof:shape']||'').toLowerCase();
-  const taggedRoofHeight=parseFloat(String(tags['roof:height']||'').replace(/[^0-9.]/g,''));
-  const roofRise=Number.isFinite(taggedRoofHeight)?Math.max(.3,Math.min(4,taggedRoofHeight)):Math.min(2.8,Math.max(.65,(Math.max(...ring.map(p=>p[0]))-Math.min(...ring.map(p=>p[0])))*.22));
-  if(roofShape==='gabled'||roofShape==='hipped'){
-   const contour=ring.map(p=>new THREE.Vector2(p[0],p[1]));
-   const triangles=THREE.ShapeUtils.triangulateShape(contour,[]);
-   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
-   ring.forEach(p=>{minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[1]);maxZ=Math.max(maxZ,p[1])});
-   const spanX=maxX-minX,spanZ=maxZ-minZ,alongX=spanX>=spanZ;
-   const crossMin=alongX?minZ:minX,crossMax=alongX?maxZ:maxX,mid=(crossMin+crossMax)/2,half=Math.max(1,(crossMax-crossMin)/2);
-   const ridge=roofRise;
-   const verts=[],indices=[];
-   triangles.forEach(tri=>tri.forEach(idx=>{const p=contour[idx],cross=alongX?p.y:p.x;let factor=1-Math.abs(cross-mid)/half;if(roofShape==='hipped')factor*=Math.max(.12,Math.min(1,alongX?Math.min((p.x-minX)/Math.max(1,spanX),(maxX-p.x)/Math.max(1,spanX))*3:Math.min((p.y-minZ)/Math.max(1,spanZ),(maxZ-p.y)/Math.max(1,spanZ))*3));verts.push(p.x,base+h+ridge*Math.max(0,factor),p.y)}));
-   for(let i=0;i<verts.length/3;i++)indices.push(i);
-   const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));rg.setIndex(indices);rg.computeVertexNormals();
-   const roof=new THREE.Mesh(rg,new THREE.MeshStandardMaterial({color:roofColor,roughness:1,side:THREE.DoubleSide}));roof.castShadow=true;group.add(roof);
-  }else{
-   const roof=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:roofColor,roughness:1,side:THREE.DoubleSide}));
-   roof.rotation.x=-Math.PI/2;roof.position.y=base+h+.04;roof.castShadow=true;group.add(roof);
-  }
-  // Put a restrained pair of windows on the facade facing the nearest road.
-  const road=nearestRoad(cx,cz),rv=road?new THREE.Vector2(road[0]-cx,road[1]-cz).normalize():new THREE.Vector2(0,1);
-  let chosen=null,best=-Infinity;
-  for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<3)continue;const nx=-dz/len,nz=dx/len,dot=nx*rv.x+nz*rv.y;if(dot>best){best=dot;chosen={a,b,dx,dz,len,nx,nz}}}
-  if(chosen&&h>3.2){
-   const edge=chosen,angle=Math.atan2(-edge.dz,edge.dx),count=Math.max(1,Math.min(5,Math.floor(edge.len/3.1)));
-   const floors=Math.max(1,Math.min(6,Number.isFinite(levels)?Math.round(levels):Math.max(1,Math.round(h/2.9))));
-   const floorStep=h/floors;
-   for(let floor=0;floor<floors;floor++){
-    const y=base+floorStep*(floor+.53);
-    for(let wi=0;wi<count;wi++){
-     const t=(wi+1)/(count+1),x=edge.a[0]+edge.dx*t+edge.nx*.08,z=edge.a[1]+edge.dz*t+edge.nz*.08;
-     const win=new THREE.Mesh(new THREE.BoxGeometry(.88,Math.min(1.05,floorStep*.48),.10),glassMat);win.position.set(x,y,z);win.rotation.y=angle;group.add(win);
-     const sill=new THREE.Mesh(new THREE.BoxGeometry(1.02,.08,.16),trimMat);sill.position.set(x,y-Math.min(.57,floorStep*.27),z);sill.rotation.y=angle;group.add(sill);windowCount++;
-    }
-   }
-   if(!['garage','shed','roof','carport'].includes(String(tags.building||''))){
-    const door=new THREE.Mesh(new THREE.BoxGeometry(.9,1.95,.13),new THREE.MeshStandardMaterial({color:0x55483d,roughness:.85}));
-    door.position.set(edge.a[0]+edge.dx*.22+edge.nx*.12,base+.98,edge.a[1]+edge.dz*.22+edge.nz*.12);door.rotation.y=angle;group.add(door);
-   }
-  }
-  count++;
+  const h=Math.max(2.8,Math.min(18,Number.isFinite(tagHeight)?tagHeight:(Number.isFinite(levels)?levels*2.8:4.8)));
+  const lon=centerLon+cx/(111320*cos),lat=centerLat+cz/111320,base=sampleY([lon,lat],heightAt,minH)+.2;
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,h,depth),materialCache[hash(way.id)%materialCache.length]);
+  mesh.position.set(cx,base+h/2,cz);mesh.rotation.y=-angle;mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);count++;
  }
- status('Дома вдоль трассы (коридор 110 м): '+count+' · окна на уличных фасадах: '+windowCount);
+ status('Простые дома-кубы вдоль трассы: '+count+' · коридор 100 м');
  return count;
 }
 async function addOsmStreetDetails(heightAt,minH){
