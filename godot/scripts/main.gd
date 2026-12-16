@@ -89,7 +89,7 @@ func _add_flat_fallback(points: PackedVector3Array) -> void:
 	RoadBuilder.add_flat_ground_collision(self, plane_mesh.size, 0.0)
 	var road_material := StandardMaterial3D.new()
 	road_material.albedo_color = Color(0.105, 0.115, 0.125)
-	var road := RoadBuilder.build_road(points, ROAD_WIDTH, 0.1, road_material)
+	var road := RoadBuilder.build_road(points, ROAD_WIDTH, 0.0, road_material)
 	add_child(road)
 	RoadBuilder.add_mesh_collision(road, self)
 	RoadBuilder.add_mesh_collision(road, self)
