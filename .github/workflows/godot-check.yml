@@ -1,0 +1,30 @@
+name: Godot project validation
+
+on:
+  push:
+    branches: [godot-dev]
+    paths:
+      - "godot/**"
+      - ".github/workflows/godot-check.yml"
+  pull_request:
+    paths:
+      - "godot/**"
+      - ".github/workflows/godot-check.yml"
+  workflow_dispatch:
+
+jobs:
+  headless-import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.5.1
+          use-dotnet: false
+          cache: true
+      - name: Import project and parse resources
+        run: godot --headless --editor --path godot --quit
+      - name: Run project headlessly
+        run: timeout 20s godot --headless --path godot --quit-after 3
