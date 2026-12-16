@@ -84,9 +84,18 @@ jobs:
 
       - name: Install Godot Gradle Android build template
         run: |
-          godot --headless --editor --path godot --install-android-build-template --quit
+          TEMPLATE="$HOME/.local/share/godot/export_templates/4.5.1.stable/android_source.zip"
+          mkdir -p godot/android/build
+          unzip -q "$TEMPLATE" -d godot/android/build
+          chmod +x godot/android/build/gradlew
+          # Godot checks this marker in the parent directory before starting Gradle.
+          printf '%s\\n' '4.5.1.stable' > godot/android/.build_version
+          touch godot/android/build/.gdignore
+          test -f godot/android/.build_version
           test -f godot/android/build/gradlew
           test -f godot/android/build/build.gradle
+          echo "Installed Gradle template version:"
+          cat godot/android/.build_version
           find godot/android/build -maxdepth 3 -type f | head -60
 
       - name: Validate route
