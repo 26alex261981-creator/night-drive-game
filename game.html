@@ -46,6 +46,17 @@ h1{font-size:16px;margin:0 0 5px}#info{font-size:12px;line-height:1.45;color:#c4
 <div id="hint">Езда: W/↑ — газ, S/↓ — тормоз/назад, A/D или ←/→ — руль. На телефоне используй кнопки снизу. Камера следует за машиной. Модели автомобилей пока процедурные игровые макеты; геометрия улиц и домов загружается отдельно из картографических данных.</div>
 
 <script>setTimeout(()=>{const s=document.getElementById("status");if(s&&s.textContent.includes("Загрузка маршрута и высот"))s.textContent="Не загрузился локальный 3D-движок. Проверь, что файлы игры загрузились, и обнови страницу.";},12000);</script>
+<script>
+window.addEventListener('error',function(e){
+ const s=document.getElementById('status'); if(!s)return;
+ const t=e.target;
+ if(t&&t!==window){s.textContent='Ошибка загрузки файла: '+(t.src||t.href||t.tagName);return;}
+ if(e.message){s.textContent='Ошибка JavaScript: '+e.message+(e.filename?' ('+e.filename+':'+e.lineno+')':'');}
+},true);
+window.addEventListener('unhandledrejection',function(e){
+ const s=document.getElementById('status'); if(s)s.textContent='Ошибка модуля: '+String(e.reason&&e.reason.message||e.reason||'неизвестная ошибка');
+});
+</script>
 <script src="./route-builder.js"></script>
 <script type="module">
 import * as THREE from './vendor/three.module.js';
