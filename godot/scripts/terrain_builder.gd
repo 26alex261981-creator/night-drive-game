@@ -41,6 +41,13 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Di
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
 
+	var terrain_body := StaticBody3D.new()
+	terrain_body.name = "DEM_Terrain_Collision"
+	var collision := CollisionShape3D.new()
+	collision.shape = mesh_instance.mesh.create_trimesh_shape()
+	terrain_body.add_child(collision)
+	parent.add_child(terrain_body)
+
 	return {
 		"ok": true,
 		"mesh": mesh_instance,
@@ -63,6 +70,17 @@ func _geo_to_global_pixel(lon_deg: float, lat_deg: float) -> Vector2:
 	return Vector2(x, y)
 
 func _download_tile(tile_x: int, tile_y: int, parent: Node) -> Image:
+	var cache_directory := "user://dem_cache"
+	var cache_path := "%s/%d_%d_%d.png" % [cache_directory, TILE_ZOOM, tile_x, tile_y]
+	if FileAccess.file_exists(cache_path):
+		var cached := Image.new()
+		if cached.load(cache_path) == OK:
+			return cached
+
+	var directory := DirAccess.open("user://")
+	if directory != null and not directory.dir_exists("dem_cache"):
+		directory.make_dir("dem_cache")
+
 	var request := HTTPRequest.new()
 	request.timeout = 25.0
 	parent.add_child(request)
@@ -78,6 +96,9 @@ func _download_tile(tile_x: int, tile_y: int, parent: Node) -> Image:
 	var image := Image.new()
 	if image.load_png_from_buffer(response[3]) != OK:
 		return null
+	var cache_file := FileAccess.open(cache_path, FileAccess.WRITE)
+	if cache_file != null:
+		cache_file.store_buffer(response[3])
 	return image
 
 func _height_at_global_pixel(global_px: int, global_py: int) -> float:
