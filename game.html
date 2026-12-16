@@ -13,7 +13,7 @@ h1{font-size:16px;margin:0 0 5px}#info{font-size:12px;line-height:1.45;color:#c4
 #driveHud{position:absolute;z-index:5;left:12px;bottom:88px;background:#101c22eF;color:#fff;padding:10px 13px;border-radius:12px;min-width:185px;border:1px solid #ffffff35}
 #driveHud strong{font-size:15px}#speed{font-size:27px;font-weight:800;line-height:1.15}#driveControls{position:absolute;z-index:6;left:12px;right:12px;bottom:12px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
 .pad{display:flex;gap:8px;pointer-events:auto}.driveBtn{width:58px;height:58px;border:1px solid #ffffff70;border-radius:15px;background:#14262dcc;color:white;font-size:22px;font-weight:800;touch-action:none;user-select:none}.driveBtn:active,.driveBtn.on{background:#26778b}
-#carSelect{position:absolute;z-index:6;right:12px;top:12px;background:#14262deF;color:white;border:1px solid #ffffff55;border-radius:10px;padding:9px;font-weight:700}
+#carSelect{position:absolute;z-index:8;right:12px;top:62px;background:#14262deF;color:white;border:1px solid #ffffff55;border-radius:10px;padding:9px;font-weight:700}
 #racePanel{position:absolute;z-index:7;top:12px;right:12px;display:flex;gap:8px;color:#fff;pointer-events:none}.raceBox{background:#142536e8;border:1px solid #ffffff55;border-radius:10px;padding:8px 12px;min-width:88px;text-align:center;text-shadow:0 1px 3px #000}.raceBox b{display:block;font-size:22px;line-height:1.15}.raceBox span{font-size:10px;letter-spacing:1px;color:#d5e4ef}@media(max-width:600px){#hud{max-width:calc(100% - 20px);padding:8px 10px}#hud h1{font-size:13px}#info{font-size:10px}#actions{margin-top:5px}#actions .btn{padding:6px 7px;font-size:10px}#racePanel{top:auto;right:8px;bottom:86px}.raceBox{min-width:66px;padding:6px 8px}.raceBox b{font-size:17px}#driveHud{bottom:160px;min-width:130px;padding:7px 9px}#driveHud strong{font-size:11px}#speed{font-size:22px}#hint{display:none}.driveBtn{width:62px;height:62px}}</style>
 </head>
 <body><div id="view"></div>
@@ -216,7 +216,7 @@ function plateTexture(lines,wide=true){
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
 }
 function makeCar(type){
- const root=new THREE.Group(),body=new THREE.Group();root.add(body);
+ const root=new THREE.Group(),body=new THREE.Group();root.add(body);body.rotation.y=Math.PI;
  const isHonda=type==='honda',paint=new THREE.MeshStandardMaterial({color:isHonda?0x315f91:0x071d52,metalness:.72,roughness:.27});
  const glass=new THREE.MeshStandardMaterial({color:0x182d3a,metalness:.35,roughness:.18});
  const rubber=new THREE.MeshStandardMaterial({color:0x111315,roughness:.95}),rim=new THREE.MeshStandardMaterial({color:0x9ba4aa,metalness:.8,roughness:.25});
@@ -235,8 +235,8 @@ function makeCar(type){
  }
  for(const x of [-.59,.59]){const head=new THREE.Mesh(new THREE.BoxGeometry(.42,.17,.08),lamp);head.position.set(x,.85,-length/2-.015);body.add(head);const rear=new THREE.Mesh(new THREE.BoxGeometry(.38,.16,.08),tail);rear.position.set(x,.83,length/2+.015);body.add(rear)}
  const plateMat=new THREE.MeshBasicMaterial({map:plateTexture(isHonda?['Т717','СЕ 125']:['Р490ОК 125'],!isHonda)});
- const plate=new THREE.Mesh(new THREE.PlaneGeometry(isHonda?.56:1.05,isHonda?.85:.23),plateMat);plate.position.set(0,.65,-length/2-.045);body.add(plate);
- const rearPlate=plate.clone();rearPlate.position.z=length/2+.045;rearPlate.rotation.y=Math.PI;body.add(rearPlate);
+ const plate=new THREE.Mesh(new THREE.PlaneGeometry(isHonda?.85:1.05,isHonda?.56:.23),plateMat);plate.position.set(0,.65,-length/2-.045);plate.rotation.y=Math.PI;body.add(plate);
+ const rearPlate=plate.clone();rearPlate.position.z=length/2+.045;rearPlate.rotation.y=0;body.add(rearPlate);
  root.userData={body,type,length,width};return root;
 }
 function makeStartArch(position,heading,heightAt,minH){
