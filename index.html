@@ -1,23 +1,321 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="0;url=./game.html">
-<meta name="theme-color" content="#83b9e8">
-<title>Night Drive · Находка</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Игровая 3D-трасса · Находка</title>
 <style>
-html,body{margin:0;min-height:100%;background:#83b9e8;color:#10232b;font:16px system-ui,Arial}
-main{min-height:100vh;display:grid;place-content:center;text-align:center;padding:24px;box-sizing:border-box}
-a{display:inline-block;margin-top:16px;padding:13px 20px;border-radius:12px;background:#102b38;color:white;text-decoration:none;font-weight:700}
-</style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9db0b5;font-family:system-ui,Arial}
+/* Stable full-screen scene with game controls pinned above it */
+#view{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;z-index:0!important;pointer-events:none!important}
+#view canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;display:block!important;z-index:0!important;pointer-events:auto!important}
+#hud,#racePanel,#driveHud,#carSelect,#driveControls,#hint{position:fixed!important;visibility:visible!important;opacity:1!important}
+#hud{display:block!important;z-index:1000!important;pointer-events:auto!important}
+#racePanel{display:flex!important;z-index:1001!important;pointer-events:none!important}
+#driveHud{display:block!important;z-index:1002!important;pointer-events:auto!important}
+#carSelect{display:block!important;z-index:1003!important;pointer-events:auto!important}
+#driveControls{display:flex!important;z-index:1004!important;pointer-events:none!important}
+#hint{display:block!important;z-index:999!important;pointer-events:none!important}
+@media(max-width:600px){
+ #hud{top:8px!important;left:8px!important;right:8px!important;max-width:none!important}
+ #racePanel{top:auto!important;right:8px!important;bottom:158px!important;left:8px;justify-content:flex-end}
+ #carSelect{top:auto!important;right:8px!important;bottom:230px!important;max-width:48vw}
+ #driveHud{left:8px!important;bottom:84px!important;min-width:122px}
+ #driveControls{left:8px!important;right:8px!important;bottom:8px!important}
+ #hint{display:none!important}
+}
+#view{position:absolute;inset:0}#hud{position:absolute;z-index:4;top:10px;left:10px;right:10px;max-width:520px;background:#101c22eF;color:#edf5f5;border:1px solid #ffffff30;border-radius:14px;padding:12px 14px;backdrop-filter:blur(8px)}
+h1{font-size:16px;margin:0 0 5px}#info{font-size:12px;line-height:1.45;color:#c4d2d4}#status{font-size:12px;margin-top:7px;color:#f0d58a}
+#actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}.btn{border:1px solid #667980;background:#263940;color:#fff;border-radius:8px;padding:8px 10px;font-weight:700;font-size:12px}.btn:active{background:#47717d}
+#hint{position:absolute;bottom:12px;left:12px;right:12px;max-width:520px;background:#101c22d9;color:#e7eeee;border-radius:10px;padding:9px 11px;font-size:11px;line-height:1.4}
+
+#driveHud{position:absolute;z-index:5;left:12px;bottom:88px;background:#101c22eF;color:#fff;padding:10px 13px;border-radius:12px;min-width:185px;border:1px solid #ffffff35}
+#driveHud strong{font-size:15px}#speed{font-size:27px;font-weight:800;line-height:1.15}#driveControls{position:absolute;z-index:6;left:12px;right:12px;bottom:12px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+.pad{display:flex;gap:8px;pointer-events:auto}.driveBtn{width:58px;height:58px;border:1px solid #ffffff70;border-radius:15px;background:#14262dcc;color:white;font-size:22px;font-weight:800;touch-action:none;user-select:none}.driveBtn:active,.driveBtn.on{background:#26778b}
+#carSelect{position:absolute;z-index:8;right:12px;top:62px;background:#14262deF;color:white;border:1px solid #ffffff55;border-radius:10px;padding:9px;font-weight:700}
+#racePanel{position:absolute;z-index:7;top:12px;right:12px;display:flex;gap:8px;color:#fff;pointer-events:none}.raceBox{background:#142536e8;border:1px solid #ffffff55;border-radius:10px;padding:8px 12px;min-width:88px;text-align:center;text-shadow:0 1px 3px #000}.raceBox b{display:block;font-size:22px;line-height:1.15}.raceBox span{font-size:10px;letter-spacing:1px;color:#d5e4ef}@media(max-width:600px){#hud{max-width:calc(100% - 20px);padding:8px 10px}#hud h1{font-size:13px}#info{font-size:10px}#actions{margin-top:5px}#actions .btn{padding:6px 7px;font-size:10px}#racePanel{top:auto;right:8px;bottom:86px}.raceBox{min-width:66px;padding:6px 8px}.raceBox b{font-size:17px}#driveHud{bottom:160px;min-width:130px;padding:7px 9px}#driveHud strong{font-size:11px}#speed{font-size:22px}#hint{display:none}.driveBtn{width:62px;height:62px}}</style>
 </head>
-<body>
-<main>
-<h1>Night Drive · Находка</h1>
-<p>Запускаю игровую 3D-сцену…</p>
-<a href="./game.html">Открыть игру</a>
-</main>
-<script>location.replace("./game.html");</script>
-</body>
-</html>
+<body><div id="view"></div>
+<div id="hud"><h1>ИГРОВАЯ 3D-ТРАССА · НАХОДКА</h1>
+<div id="info">Игровая сцена Находки. Выбирай Subaru Levorg VM4 или Honda CR-Z, садись за руль и проезжай маршрут. Управление: WASD / стрелки или экранные кнопки.</div>
+<div id="status">Загрузка маршрута и высот…</div>
+<div id="actions"><button class="btn" id="home">Общий вид</button><button class="btn" id="follow">Камера вдоль трассы</button><button class="btn" id="export">Экспорт модели GLB</button><button class="btn" id="map">Карта-основа</button></div></div>
+<div id="racePanel"><div class="raceBox"><span>ПОЗИЦИЯ</span><b>1 / 2</b></div><div class="raceBox"><span>КРУГ</span><b>1 / 1</b></div><div class="raceBox"><span>ВРЕМЯ</span><b id="raceTime">00:00.00</b></div></div>
+<div id="driveHud"><strong id="carName">SUBARU LEVORG VM4</strong><div id="speed">0 <small>км/ч</small></div><div id="gear" style="font-size:11px;color:#cbd8dc">N · готов к старту</div></div>
+<select id="carSelect"><option value="levorg">Subaru Levorg</option><option value="honda">Honda CR-Z</option></select>
+<div id="driveControls"><div class="pad"><button class="driveBtn" data-key="left">◀</button><button class="driveBtn" data-key="right">▶</button></div><div class="pad"><button class="driveBtn" data-key="brake">▼</button><button class="driveBtn" data-key="gas">▲</button></div></div>
+<div id="hint">Езда: W/↑ — газ, S/↓ — тормоз/назад, A/D или ←/→ — руль. На телефоне используй кнопки снизу. Камера следует за машиной. Модели автомобилей пока процедурные игровые макеты; геометрия улиц и домов загружается отдельно из картографических данных.</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+const el=document.getElementById('view'),status=t=>document.getElementById('status').textContent=t;
+const points=[[132.852038,42.782153],[132.840571,42.791308],[132.821501,42.778445],[132.812297,42.779916]];
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x83b9e8);scene.fog=new THREE.Fog(0xb9d4e8,1200,4300);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,10000);camera.position.set(0,420,700);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;el.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.target.set(0,0,0);controls.maxPolarAngle=Math.PI*.49;
+scene.add(new THREE.HemisphereLight(0xeaf5ff,0x71805e,2.35));const sun=new THREE.DirectionalLight(0xfff4d9,3.0);sun.position.set(-350,900,250);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+const group=new THREE.Group();scene.add(group);let roadCenter=[],terrainMesh,routeLength=0;
+const toTile=(lon,lat,z)=>{const n=2**z,x=(lon+180)/360*n,rad=lat*Math.PI/180,y=(1-Math.asinh(Math.tan(rad))/Math.PI)/2*n;return{x,y}};
+const bounds=points.reduce((b,p)=>({minLon:Math.min(b.minLon,p[0]),maxLon:Math.max(b.maxLon,p[0]),minLat:Math.min(b.minLat,p[1]),maxLat:Math.max(b.maxLat,p[1])}),{minLon:180,maxLon:-180,minLat:90,maxLat:-90});
+const centerLon=(bounds.minLon+bounds.maxLon)/2,centerLat=(bounds.minLat+bounds.maxLat)/2,cos=Math.cos(centerLat*Math.PI/180);
+const local=p=>[(p[0]-centerLon)*111320*cos,(p[1]-centerLat)*111320];
+const routeUrl='https://router.project-osrm.org/route/v1/driving/'+points.map(p=>p.join(',')).join(';')+'?overview=full&geometries=geojson&steps=true';
+async function loadRoute(){const r=await fetch(routeUrl);if(!r.ok)throw Error('OSRM '+r.status);const j=await r.json();if(!j.routes?.length)throw Error('Маршрут не найден');return j.routes[0]}
+async function loadHeightSampler(route){
+ const coords=route.geometry.coordinates;let minLon=Infinity,maxLon=-Infinity,minLat=Infinity,maxLat=-Infinity;
+ coords.forEach(p=>{minLon=Math.min(minLon,p[0]);maxLon=Math.max(maxLon,p[0]);minLat=Math.min(minLat,p[1]);maxLat=Math.max(maxLat,p[1])});
+ const midLat=(minLat+maxLat)/2,latPad=.003,lonPad=.004;minLat-=latPad;maxLat+=latPad;minLon-=lonPad;maxLon+=lonPad;
+ const z=13,a=toTile(minLon,maxLat,z),b=toTile(maxLon,minLat,z),x0=Math.floor(a.x),x1=Math.floor(b.x),y0=Math.floor(a.y),y1=Math.floor(b.y);
+ const canvas=document.createElement('canvas');canvas.width=(x1-x0+1)*256;canvas.height=(y1-y0+1)*256;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ await Promise.all(Array.from({length:(x1-x0+1)*(y1-y0+1)},async(_,i)=>{const tx=x0+i%(x1-x0+1),ty=y0+Math.floor(i/(x1-x0+1));const img=new Image();img.crossOrigin='anonymous';img.src='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+z+'/'+tx+'/'+ty+'.png';await new Promise((ok,fail)=>{img.onload=ok;img.onerror=fail});ctx.drawImage(img,(tx-x0)*256,(ty-y0)*256)}));
+ const image=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+ return (lon,lat)=>{const t=toTile(lon,lat,z),px=(t.x-x0)*256,py=(t.y-y0)*256,ix=Math.max(0,Math.min(canvas.width-1,Math.floor(px))),iy=Math.max(0,Math.min(canvas.height-1,Math.floor(py))),k=(iy*canvas.width+ix)*4;return image[k]*256+image[k+1]+image[k+2]/256-32768};
+}
+function buildTerrain(heightAt){
+ const w=(bounds.maxLon-bounds.minLon)*111320*cos+700,d=(bounds.maxLat-bounds.minLat)*111320+700,seg=190,geo=new THREE.PlaneGeometry(w,d,seg,Math.max(100,Math.round(seg*d/w)));geo.rotateX(-Math.PI/2);const pos=geo.attributes.position;
+ let minH=Infinity,maxH=-Infinity,hs=[];
+ for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i),lon=centerLon+x/(111320*cos),lat=centerLat+z/111320,h=heightAt(lon,lat);hs.push(h);minH=Math.min(minH,h);maxH=Math.max(maxH,h)}
+ for(let i=0;i<pos.count;i++)pos.setY(i,(hs[i]-minH)*1.15);geo.computeVertexNormals();
+ const colors=[];for(const h of hs){const t=(h-minH)/Math.max(1,maxH-minH);const c=new THREE.Color().setHSL(.27-t*.08,.22,.28+t*.17);colors.push(c.r,c.g,c.b)}geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ terrainMesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));terrainMesh.receiveShadow=true;terrainMesh.position.y=0;group.add(terrainMesh);return {minH,maxH,minY:minH};
+}
+function sampleY(p,heightAt,minH){return (heightAt(p[0],p[1])-minH)*1.15}
+function resample(coords,step=5){const out=[];for(let i=1;i<coords.length;i++){const a=local(coords[i-1]),b=local(coords[i]),len=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(len/step));for(let j=0;j<n;j++){const t=j/n;out.push([coords[i-1][0]+(coords[i][0]-coords[i-1][0])*t,coords[i-1][1]+(coords[i][1]-coords[i-1][1])*t])}}out.push(coords[coords.length-1]);return out}
+function ribbon(path,width,heightAt,minH,material,yOffset=.3){const verts=[],idx=[];for(let i=0;i<path.length;i++){const p=local(path[i]),prev=local(path[Math.max(0,i-1)]),next=local(path[Math.min(path.length-1,i+1)]),dx=next[0]-prev[0],dz=next[1]-prev[1],l=Math.hypot(dx,dz)||1,nx=-dz/l,nz=dx/l,y=sampleY(path[i],heightAt,minH)+yOffset;verts.push(p[0]+nx*width/2,y,p[1]+nz*width/2,p[0]-nx*width/2,y,p[1]-nz*width/2)}for(let i=0;i<path.length-1;i++){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();const m=new THREE.Mesh(g,material);m.receiveShadow=true;m.castShadow=true;group.add(m);return m}
+function buildRoad(coords,heightAt,minH){const path=resample(coords,5);roadCenter=path.map(p=>local(p));ribbon(path,9.2,heightAt,minH,new THREE.MeshStandardMaterial({color:0x777d79,roughness:1,side:THREE.DoubleSide}),.35);ribbon(path,7.0,heightAt,minH,new THREE.MeshStandardMaterial({color:0x252a2d,roughness:.94,side:THREE.DoubleSide}),.48);
+ // dashed centerline, short raised strips along the road
+ const mat=new THREE.MeshStandardMaterial({color:0xd9d2a6,roughness:.8});
+ for(let i=0;i<path.length-1;i+=9){const a=local(path[i]),b=local(path[Math.min(i+3,path.length-1)]),mid=new THREE.Vector3((a[0]+b[0])/2,sampleY(path[i],heightAt,minH)+.57,(a[1]+b[1])/2),dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);const dash=new THREE.Mesh(new THREE.BoxGeometry(.13,.035,Math.max(1,len)),mat);dash.position.copy(mid);dash.rotation.y=Math.atan2(dx,dz);group.add(dash)}
+}
+async function addOsmRoadNetwork(heightAt,minH){
+ const bb=[bounds.minLat-.003,bounds.minLon-.004,bounds.maxLat+.003,bounds.maxLon+.004];
+ const q='[out:json][timeout:25];way[highway]('+bb.join(',')+');out geom;';
+ const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));
+ if(!res.ok)throw Error('OSM road network '+res.status);
+ const data=await res.json();const mat=new THREE.LineBasicMaterial({color:0x929b99,transparent:true,opacity:.8});
+ for(const way of data.elements||[]){if(!way.geometry||way.geometry.length<2)continue;const pts=[];for(const p of way.geometry){const xy=local([p.lon,p.lat]);pts.push(new THREE.Vector3(xy[0],sampleY([p.lon,p.lat],heightAt,minH)+.65,xy[1]))}
+ const g=new THREE.BufferGeometry().setFromPoints(pts);group.add(new THREE.Line(g,mat))}
+ status('Игровое полотно готово · добавлена сеть перекрёстков OSM · '+(routeLength/1000).toFixed(2)+' км');
+}
+
+async function addOsmBuildings(heightAt,minH){
+ const bb=[bounds.minLat-.003,bounds.minLon-.004,bounds.maxLat+.003,bounds.maxLon+.004];
+ const q='[out:json][timeout:35];way["building"]('+bb.join(',')+');out geom;';
+ const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));
+ if(!res.ok)throw Error('OSM buildings '+res.status);
+ const data=await res.json();let count=0,windowCount=0;
+ const palettes=[0xc7bca7,0xb7b9b4,0xc9a98c,0xaaaeb0,0xd0c8b8,0x9fa9a2,0xbcae9c];
+ const hash=n=>{let x=Number(n)||1;x=((x>>>0)*1664525+1013904223)>>>0;return x};
+ const parseColor=(v,fallback)=>{if(!v)return fallback;const s=String(v).toLowerCase().trim();const named={white:0xe8e5dc,red:0x9b5548,brown:0x765747,grey:0x92918b,gray:0x92918b,blue:0x718b9b,green:0x75836c,black:0x353535};if(named[s]!==undefined)return named[s];if(/^#[0-9a-f]{6}$/i.test(s))return parseInt(s.slice(1),16);return fallback};
+ const nearestRoad=(x,z)=>{let best=null,dist=Infinity;for(const p of roadCenter){const d=(p[0]-x)**2+(p[1]-z)**2;if(d<dist){dist=d;best=p}}return best};
+ const wallMat=new THREE.MeshStandardMaterial({color:0xe5e1d7,roughness:.75});
+ const glassMat=new THREE.MeshStandardMaterial({color:0x526d79,roughness:.28,metalness:.12});
+ const trimMat=new THREE.MeshStandardMaterial({color:0xeee9dc,roughness:.8});
+ for(const way of data.elements||[]){
+  if(!way.geometry||way.geometry.length<4)continue;
+  let ring=way.geometry.map(p=>local([p.lon,p.lat]));
+  if(Math.hypot(ring[0][0]-ring[ring.length-1][0],ring[0][1]-ring[ring.length-1][1])<.5)ring.pop();
+  if(ring.length<3)continue;
+  let area=0,cx=0,cz=0;
+  for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];area+=a[0]*b[1]-b[0]*a[1];cx+=a[0];cz+=a[1]}
+  area=Math.abs(area/2);if(area<12||area>12000)continue;
+  cx/=ring.length;cz/=ring.length;
+  const tags=way.tags||{},levels=parseFloat(tags['building:levels']),tagHeight=parseFloat(String(tags.height||'').replace(/[^0-9.]/g,''));
+  const h=Math.max(2.8,Math.min(24,Number.isFinite(tagHeight)?tagHeight:(Number.isFinite(levels)?levels*2.8:5.8)));
+  const shape=new THREE.Shape();shape.moveTo(ring[0][0],ring[0][1]);for(let i=1;i<ring.length;i++)shape.lineTo(ring[i][0],ring[i][1]);shape.closePath();
+  const base=sampleY([centerLon+cx/(111320*cos),centerLat+cz/111320],heightAt,minH)+.25;
+  const facadeMaterial=String(tags['building:facade:material']||tags['building:material']||'').toLowerCase();
+  const materialPalette={brick:0x985f4c,plaster:0xc9c1ae,concrete:0x999b98,wood:0x9a7958,metal:0x7d8587,glass:0x71858a,stone:0x9c9587};
+  const fallbackColor=tags.building==='garage'?0x858783:tags.building==='shed'?0x8c826f:palettes[hash(way.id)%palettes.length];
+  const col=parseColor(tags['building:facade:colour']||tags['building:colour'],materialPalette[facadeMaterial]||fallbackColor);
+  const geo=new THREE.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:1});geo.rotateX(-Math.PI/2);geo.computeVertexNormals();
+  const wallRoughness=facadeMaterial==='metal'?.58:facadeMaterial==='glass'?.24:.92;
+  const building=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:col,roughness:wallRoughness,metalness:facadeMaterial==='metal'?.22:0}));building.position.y=base;building.castShadow=true;building.receiveShadow=true;group.add(building);
+  const roofMaterial=String(tags['roof:material']||'').toLowerCase();
+  const roofPalette={metal:0x62696b,metal_sheet:0x62696b,roof_tiles:0x985c48,concrete:0x777976,wood:0x80694f,thatch:0x99865b};
+  const roofColor=parseColor(tags['roof:colour'],roofPalette[roofMaterial]||0x55504b);
+  const roofShape=String(tags['roof:shape']||'').toLowerCase();
+  const taggedRoofHeight=parseFloat(String(tags['roof:height']||'').replace(/[^0-9.]/g,''));
+  const roofRise=Number.isFinite(taggedRoofHeight)?Math.max(.3,Math.min(4,taggedRoofHeight)):Math.min(2.8,Math.max(.65,(Math.max(...ring.map(p=>p[0]))-Math.min(...ring.map(p=>p[0])))*.22));
+  if(roofShape==='gabled'||roofShape==='hipped'){
+   const contour=ring.map(p=>new THREE.Vector2(p[0],p[1]));
+   const triangles=THREE.ShapeUtils.triangulateShape(contour,[]);
+   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+   ring.forEach(p=>{minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[1]);maxZ=Math.max(maxZ,p[1])});
+   const spanX=maxX-minX,spanZ=maxZ-minZ,alongX=spanX>=spanZ;
+   const crossMin=alongX?minZ:minX,crossMax=alongX?maxZ:maxX,mid=(crossMin+crossMax)/2,half=Math.max(1,(crossMax-crossMin)/2);
+   const ridge=roofRise;
+   const verts=[],indices=[];
+   triangles.forEach(tri=>tri.forEach(idx=>{const p=contour[idx],cross=alongX?p.y:p.x;let factor=1-Math.abs(cross-mid)/half;if(roofShape==='hipped')factor*=Math.max(.12,Math.min(1,alongX?Math.min((p.x-minX)/Math.max(1,spanX),(maxX-p.x)/Math.max(1,spanX))*3:Math.min((p.y-minZ)/Math.max(1,spanZ),(maxZ-p.y)/Math.max(1,spanZ))*3));verts.push(p.x,base+h+ridge*Math.max(0,factor),p.y)}));
+   for(let i=0;i<verts.length/3;i++)indices.push(i);
+   const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));rg.setIndex(indices);rg.computeVertexNormals();
+   const roof=new THREE.Mesh(rg,new THREE.MeshStandardMaterial({color:roofColor,roughness:1,side:THREE.DoubleSide}));roof.castShadow=true;group.add(roof);
+  }else{
+   const roof=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:roofColor,roughness:1,side:THREE.DoubleSide}));
+   roof.rotation.x=-Math.PI/2;roof.position.y=base+h+.04;roof.castShadow=true;group.add(roof);
+  }
+  // Put a restrained pair of windows on the facade facing the nearest road.
+  const road=nearestRoad(cx,cz),rv=road?new THREE.Vector2(road[0]-cx,road[1]-cz).normalize():new THREE.Vector2(0,1);
+  let chosen=null,best=-Infinity;
+  for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<3)continue;const nx=-dz/len,nz=dx/len,dot=nx*rv.x+nz*rv.y;if(dot>best){best=dot;chosen={a,b,dx,dz,len,nx,nz}}}
+  if(chosen&&h>3.2){
+   const edge=chosen,angle=Math.atan2(-edge.dz,edge.dx),count=Math.max(1,Math.min(5,Math.floor(edge.len/3.1)));
+   const floors=Math.max(1,Math.min(6,Number.isFinite(levels)?Math.round(levels):Math.max(1,Math.round(h/2.9))));
+   const floorStep=h/floors;
+   for(let floor=0;floor<floors;floor++){
+    const y=base+floorStep*(floor+.53);
+    for(let wi=0;wi<count;wi++){
+     const t=(wi+1)/(count+1),x=edge.a[0]+edge.dx*t+edge.nx*.08,z=edge.a[1]+edge.dz*t+edge.nz*.08;
+     const win=new THREE.Mesh(new THREE.BoxGeometry(.88,Math.min(1.05,floorStep*.48),.10),glassMat);win.position.set(x,y,z);win.rotation.y=angle;group.add(win);
+     const sill=new THREE.Mesh(new THREE.BoxGeometry(1.02,.08,.16),trimMat);sill.position.set(x,y-Math.min(.57,floorStep*.27),z);sill.rotation.y=angle;group.add(sill);windowCount++;
+    }
+   }
+   if(!['garage','shed','roof','carport'].includes(String(tags.building||''))){
+    const door=new THREE.Mesh(new THREE.BoxGeometry(.9,1.95,.13),new THREE.MeshStandardMaterial({color:0x55483d,roughness:.85}));
+    door.position.set(edge.a[0]+edge.dx*.22+edge.nx*.12,base+.98,edge.a[1]+edge.dz*.22+edge.nz*.12);door.rotation.y=angle;group.add(door);
+   }
+  }
+  count++;
+ }
+ status('Дома: '+count+' · окна на уличных фасадах: '+windowCount);
+ return count;
+}
+async function addOsmStreetDetails(heightAt,minH){
+ const bb=[bounds.minLat-.003,bounds.minLon-.004,bounds.maxLat+.003,bounds.maxLon+.004];
+ const q='[out:json][timeout:35];(way["barrier"~"fence|wall|hedge"]('+bb.join(',')+');node["natural"="tree"]('+bb.join(',')+'););out body geom;';
+ const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));if(!res.ok)throw Error('OSM details '+res.status);
+ const data=await res.json();let fences=0,trees=0;
+ const fenceMat=new THREE.MeshStandardMaterial({color:0x756b5c,roughness:1}),hedgeMat=new THREE.MeshStandardMaterial({color:0x526b48,roughness:1});
+ for(const e of data.elements||[]){
+  if(e.type==='node'&&e.lat&&e.lon){
+   const p=local([e.lon,e.lat]),y=sampleY([e.lon,e.lat],heightAt,minH);
+   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,2.1,6),new THREE.MeshStandardMaterial({color:0x65503b,roughness:1}));
+   trunk.position.set(p[0],y+1.05,p[1]);trunk.castShadow=true;group.add(trunk);
+   const crown=new THREE.Mesh(new THREE.SphereGeometry(1.6,7,6),new THREE.MeshStandardMaterial({color:0x496b45,roughness:1}));
+   crown.position.set(p[0],y+3.2,p[1]);crown.scale.set(1.0,1.15,1.0);crown.castShadow=true;group.add(crown);trees++;
+  }
+  if(e.type==='way'&&e.geometry&&e.geometry.length>1&&e.tags?.barrier){
+   const kind=e.tags.barrier,wallHeight=Math.max(.65,Math.min(2.8,parseFloat(e.tags.height)|| (kind==='wall'?1.6:kind==='hedge'?1.35:1.25)));
+   if(['fence','wall','hedge'].includes(kind)){
+    const wood=new THREE.MeshStandardMaterial({color:kind==='wall'?0x9b9588:kind==='hedge'?0x526b48:0x756653,roughness:1});
+    const postMat=new THREE.MeshStandardMaterial({color:kind==='wall'?0x8b8579:0x5b5145,roughness:1});
+    const pts=e.geometry.map(p=>{const xy=local([p.lon,p.lat]);return {x:xy[0],z:xy[1],y:sampleY([p.lon,p.lat],heightAt,minH)}});
+    for(let i=0;i<pts.length-1;i++){
+     const a=pts[i],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<.3)continue;
+     const angle=Math.atan2(dx,dz),midX=(a.x+b.x)/2,midZ=(a.z+b.z)/2,baseY=(a.y+b.y)/2;
+     if(kind==='hedge'||kind==='wall'){
+      const body=new THREE.Mesh(new THREE.BoxGeometry(kind==='wall'?.32:.65,wallHeight,len),wood);body.position.set(midX,baseY+wallHeight/2,midZ);body.rotation.y=angle;body.castShadow=true;body.receiveShadow=true;group.add(body);
+     }else{
+      const railCount=2;
+      for(let r=0;r<railCount;r++){const rail=new THREE.Mesh(new THREE.BoxGeometry(.10,.10,len),wood);rail.position.set(midX,.35+r*.48+baseY,midZ);rail.rotation.y=angle;rail.castShadow=true;group.add(rail)}
+      const postCount=Math.max(1,Math.floor(len/2));
+      for(let j=0;j<=postCount;j++){const t=j/postCount,x=a.x+dx*t,z=a.z+dz*t,y=a.y+(b.y-a.y)*t;const post=new THREE.Mesh(new THREE.BoxGeometry(.13,wallHeight,.13),postMat);post.position.set(x,y+wallHeight/2,z);post.castShadow=true;group.add(post)}
+     }
+    }
+    fences++;
+   }
+  }
+ }
+ status('Дома, уличные фасады, ограждения: '+fences+' · деревья: '+trees);
+ return {fences,trees};
+}
+function addMarkers(){points.forEach((p,i)=>{const v=local(p),h=sampleY(p,window.heightAt,window.minH)+2;const m=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,4,10),new THREE.MeshStandardMaterial({color:i===0?0x29d58a:i===3?0xff6448:0xf0c84c}));m.position.set(v[0],h,v[1]);group.add(m)})}
+
+let activeCar=null, rivalCar=null, activeCarType='levorg', carSpeed=0, steerInput=0, throttleInput=0, brakeInput=0, carHeading=0, lastDriveTime=0, raceStartedAt=0, raceStarted=false;
+const keyState={};
+function plateTexture(lines,wide=true){
+ const c=document.createElement('canvas');c.width=wide?512:320;c.height=wide?112:220;const x=c.getContext('2d');
+ x.fillStyle='#f4f4ed';x.fillRect(0,0,c.width,c.height);x.strokeStyle='#111';x.lineWidth=7;x.strokeRect(4,4,c.width-8,c.height-8);
+ x.fillStyle='#101010';x.textAlign='center';x.textBaseline='middle';
+ if(wide){x.font='bold 58px Arial';x.fillText(lines[0],c.width*.48,c.height*.52);x.fillStyle='#164d8c';x.fillRect(c.width-67,5,62,c.height-10);x.fillStyle='white';x.font='bold 21px Arial';x.fillText('RUS',c.width-36,43);x.font='26px Arial';x.fillText('🇷🇺',c.width-36,79)}
+ else{x.font='bold 67px Arial';x.fillText(lines[0],c.width*.43,69);x.font='bold 62px Arial';x.fillText(lines[1],c.width*.39,151);x.fillStyle='#164d8c';x.fillRect(c.width-61,5,55,c.height-10);x.fillStyle='white';x.font='bold 17px Arial';x.fillText('RUS',c.width-33,82);x.font='21px Arial';x.fillText('125',c.width-33,122)}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+}
+function makeCar(type){
+ const root=new THREE.Group(),body=new THREE.Group();root.add(body);body.rotation.y=Math.PI;
+ const isHonda=type==='honda',paint=new THREE.MeshStandardMaterial({color:isHonda?0x315f91:0x071d52,metalness:.72,roughness:.27});
+ const glass=new THREE.MeshStandardMaterial({color:0x182d3a,metalness:.35,roughness:.18});
+ const rubber=new THREE.MeshStandardMaterial({color:0x111315,roughness:.95}),rim=new THREE.MeshStandardMaterial({color:0x9ba4aa,metalness:.8,roughness:.25});
+ const lamp=new THREE.MeshStandardMaterial({color:0xe8f0e8,emissive:0x64706c,roughness:.2});
+ const tail=new THREE.MeshStandardMaterial({color:0x9b1717,emissive:0x310000});
+ const length=isHonda?4.15:4.75,width=isHonda?1.78:1.82;
+ const lower=new THREE.Mesh(new THREE.BoxGeometry(width,.48,length),paint);lower.position.y=.72;lower.castShadow=true;body.add(lower);
+ const hood=new THREE.Mesh(new THREE.BoxGeometry(width*.97,.27,length*.29),paint);hood.position.set(0,.99,-length*.34);body.add(hood);
+ const cabin=new THREE.Mesh(new THREE.BoxGeometry(width*.83,.78,length*.43),glass);cabin.position.set(0,1.42,isHonda?.05:.13);cabin.castShadow=true;body.add(cabin);
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(width*.77,.13,length*.28),paint);roof.position.set(0,1.84,isHonda?.12:.1);body.add(roof);
+ const bump=new THREE.Mesh(new THREE.BoxGeometry(width*1.01,.22,.22),new THREE.MeshStandardMaterial({color:0x202326}));bump.position.set(0,.55,-length/2);body.add(bump);
+ const rearBump=bump.clone();rearBump.position.z=length/2;body.add(rearBump);
+ for(const z of [-length*.34,length*.34])for(const x of [-width*.52,width*.52]){
+  const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.37,.37,.22,20),rubber);wheel.rotation.z=Math.PI/2;wheel.position.set(x,.48,z);wheel.castShadow=true;body.add(wheel);
+  const hub=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.235,16),rim);hub.rotation.z=Math.PI/2;hub.position.copy(wheel.position);body.add(hub);
+ }
+ for(const x of [-.59,.59]){const head=new THREE.Mesh(new THREE.BoxGeometry(.42,.17,.08),lamp);head.position.set(x,.85,-length/2-.015);body.add(head);const rear=new THREE.Mesh(new THREE.BoxGeometry(.38,.16,.08),tail);rear.position.set(x,.83,length/2+.015);body.add(rear)}
+ const plateMat=new THREE.MeshBasicMaterial({map:plateTexture(isHonda?['Т717','СЕ 125']:['Р490ОК 125'],!isHonda)});
+ const plate=new THREE.Mesh(new THREE.PlaneGeometry(isHonda?.85:1.05,isHonda?.56:.23),plateMat);plate.position.set(0,.65,-length/2-.045);plate.rotation.y=Math.PI;body.add(plate);
+ const rearPlate=plate.clone();rearPlate.position.z=length/2+.045;rearPlate.rotation.y=0;body.add(rearPlate);
+ root.userData={body,type,length,width};return root;
+}
+function makeStartArch(position,heading,heightAt,minH){
+ const arch=new THREE.Group(),black=new THREE.MeshStandardMaterial({color:0x171c24,roughness:.78}),white=new THREE.MeshStandardMaterial({color:0xf1f2ed,roughness:.85});
+ for(const side of [-1,1]){const post=new THREE.Mesh(new THREE.BoxGeometry(.72,5.2,.72),black);post.position.set(side*5.1,2.6,0);post.castShadow=true;arch.add(post);const foot=new THREE.Mesh(new THREE.BoxGeometry(1.15,.35,1.15),white);foot.position.set(side*5.1,.18,0);arch.add(foot)}
+ const beam=new THREE.Mesh(new THREE.BoxGeometry(11,1.5,.85),black);beam.position.set(0,5.15,0);beam.castShadow=true;arch.add(beam);
+ const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=160;const ctx=canvas.getContext('2d');ctx.fillStyle='#101820';ctx.fillRect(0,0,1024,160);
+ for(let x=-100;x<1100;x+=100){ctx.fillStyle='#f3f3ef';ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+52,0);ctx.lineTo(x+152,160);ctx.lineTo(x+100,160);ctx.closePath();ctx.fill()}
+ ctx.fillStyle='#fff';ctx.font='italic 900 112px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor='#000';ctx.shadowBlur=7;ctx.fillText('СТАРТ',512,85);
+ const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;const sign=new THREE.Mesh(new THREE.PlaneGeometry(10.6,1.38),new THREE.MeshBasicMaterial({map:tex}));sign.position.set(0,5.15,.44);arch.add(sign);
+ const lon=centerLon+position[0]/(111320*cos),lat=centerLat+position[1]/111320;arch.position.set(position[0],(heightAt(lon,lat)-minH)*1.15,position[1]);arch.rotation.y=heading;group.add(arch);
+}
+function placeGridCars(){
+ if(!roadCenter.length)return;
+ const a=roadCenter[2]||roadCenter[0],b=roadCenter[8]||roadCenter[1]||[a[0],a[1]+1];carHeading=Math.atan2(b[0]-a[0],b[1]-a[1]);
+ const rx=Math.cos(carHeading),rz=-Math.sin(carHeading),lon=centerLon+a[0]/(111320*cos),lat=centerLat+a[1]/111320;
+ const y=window.heightAt?((window.heightAt(lon,lat)-window.minH)*1.15):0;
+ if(!rivalCar){rivalCar=makeCar('honda');group.add(rivalCar)}
+ if(!activeCar){activeCar=makeCar(activeCarType);group.add(activeCar)}
+ const left=new THREE.Vector3(a[0]-rx*1.35,y+.05,a[1]-rz*1.35),right=new THREE.Vector3(a[0]+rx*1.35,y+.05,a[1]+rz*1.35);
+ if(activeCarType==='levorg'){activeCar.position.copy(left);rivalCar.position.copy(right)}else{activeCar.position.copy(right);rivalCar.position.copy(left)}
+ activeCar.rotation.y=carHeading;rivalCar.rotation.y=carHeading;
+ camera.position.set(a[0]-Math.sin(carHeading)*13,y+7,a[1]-Math.cos(carHeading)*13);controls.target.set(a[0],y+1.1,a[1]);
+}
+
+function selectCar(type){
+ activeCarType=type;carSpeed=0;raceStarted=false;raceStartedAt=0;
+ if(activeCar)group.remove(activeCar);activeCar=makeCar(type);group.add(activeCar);
+ if(rivalCar)group.remove(rivalCar);rivalCar=makeCar(type==='levorg'?'honda':'levorg');group.add(rivalCar)
+ placeGridCars();
+ document.getElementById('carName').textContent=type==='honda'?'HONDA CR-Z':'SUBARU LEVORG VM4';
+}
+function setControl(k,v){keyState[k]=v}
+document.querySelectorAll('.driveBtn').forEach(b=>{const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();b.classList.add('on');setControl(k,true)});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>{b.classList.remove('on');setControl(k,false)}))});
+addEventListener('keydown',e=>{keyState[e.key.toLowerCase()]=true;if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase()))e.preventDefault()});
+addEventListener('keyup',e=>keyState[e.key.toLowerCase()]=false);
+document.getElementById('carSelect').addEventListener('change',e=>selectCar(e.target.value));
+function driveUpdate(dt){
+ if(!activeCar||!roadCenter.length)return;
+ const gas=keyState.w||keyState.arrowup||keyState.gas,brake=keyState.s||keyState.arrowdown||keyState.brake,left=keyState.a||keyState.arrowleft||keyState.left,right=keyState.d||keyState.arrowright||keyState.right;
+ const maxForward=activeCarType==='honda'?47:52;
+ if(gas){if(!raceStarted){raceStarted=true;raceStartedAt=performance.now()}carSpeed=Math.min(maxForward,carSpeed+19*dt);}else carSpeed*=Math.pow(.985,dt*60);
+ if(brake){if(carSpeed>1)carSpeed=Math.max(0,carSpeed-34*dt);else carSpeed=Math.max(-12,carSpeed-10*dt)}
+ const steer=(right?1:0)-(left?1:0),factor=Math.min(1,Math.abs(carSpeed)/8);
+ carHeading+=steer*1.65*factor*dt*(carSpeed>=0?1:-1);
+ const distance=carSpeed*dt,dx=Math.sin(carHeading)*distance,dz=Math.cos(carHeading)*distance;
+ activeCar.position.x+=dx;activeCar.position.z+=dz;activeCar.rotation.y=carHeading;
+ const lon=centerLon+activeCar.position.x/(111320*cos),lat=centerLat+activeCar.position.z/111320;
+ const ground=window.heightAt?((window.heightAt(lon,lat)-window.minH)*1.15):0;
+ activeCar.position.y=ground+.05;
+ const camDist=activeCarType==='honda'?10:11,behind=new THREE.Vector3(-Math.sin(carHeading)*camDist,5.1,-Math.cos(carHeading)*camDist);
+ const desired=activeCar.position.clone().add(behind);camera.position.lerp(desired,Math.min(1,dt*3.2));
+ controls.target.lerp(activeCar.position.clone().add(new THREE.Vector3(0,1.15,0)),Math.min(1,dt*5));controls.enabled=false;
+ document.getElementById('speed').innerHTML=Math.round(Math.abs(carSpeed)*3.6)+' <small>км/ч</small>';
+ document.getElementById('gear').textContent=carSpeed<-.5?'R · задний ход':Math.abs(carSpeed)<.5?'N · старт':'D · движение';if(raceStarted){const sec=(performance.now()-raceStartedAt)/1000;document.getElementById('raceTime').textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(Math.floor(sec%60)).padStart(2,'0')+'.'+String(Math.floor((sec%1)*100)).padStart(2,'0')}
+}
+
+async function init(){try{status('Получаю маршрут по дорожному графу…');const route=await loadRoute();status('Загружаю цифровые высоты рельефа…');const heightAt=await loadHeightSampler(route);const info=buildTerrain(heightAt);window.heightAt=heightAt;window.minH=info.minY;status('Строю игровое полотно и разметку…');buildRoad(route.geometry.coordinates,heightAt,info.minY);routeLength=route.distance;try{await addOsmRoadNetwork(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить боковые дороги OSM',e)}try{await addOsmBuildings(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить здания OSM',e)}try{await addOsmStreetDetails(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить ограждения и деревья OSM',e)}addMarkers();const start=roadCenter[2]||[0,0],ahead=roadCenter[8]||[0,1],heading=Math.atan2(ahead[0]-start[0],ahead[1]-start[1]);makeStartArch(start,heading,heightAt,info.minY);selectCar(activeCarType);const p=local(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)]);status('Дневная гонка готова · две машины на стартовой линии · '+(route.distance/1000).toFixed(2)+' км');document.getElementById('info').textContent='ДНЕВНАЯ ГОНКА · НАХОДКА. Две машины на стартовой линии. Выбирай автомобиль и нажимай газ.';document.getElementById('export').disabled=false;}catch(e){console.error(e);status('Не удалось собрать модель: '+e.message+'. Проверь подключение к источникам маршрута/рельефа.');}}
+document.getElementById('export').disabled=true;document.getElementById('home').onclick=()=>{camera.position.set(0,420,700);controls.target.set(0,0,0)};document.getElementById('follow').onclick=()=>{if(!roadCenter.length)return;const p=roadCenter[Math.floor(roadCenter.length*.45)];controls.target.set(p[0],100,p[1]);camera.position.set(p[0]+45,125,p[1]+80)};
+document.getElementById('export').onclick=()=>{status('Готовлю GLB…');new GLTFExporter().parse(group,result=>{const blob=new Blob([result],{type:'model/gltf-binary'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nakhodka-track.glb';a.click();URL.revokeObjectURL(url);status('Экспорт GLB готов. Модель можно открыть в Blender, Unity или Unreal Engine.');},e=>status('Ошибка экспорта: '+e.message),{binary:true})};
+document.getElementById('map').onclick=()=>location.href='./index.html';
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+function animate(t){requestAnimationFrame(animate);const dt=Math.min(.05,lastDriveTime?(t-lastDriveTime)/1000:0);lastDriveTime=t;if(activeCar)driveUpdate(dt);else controls.update();renderer.render(scene,camera)}animate();init();
+</script></body></html>
