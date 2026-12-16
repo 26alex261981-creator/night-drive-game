@@ -15,7 +15,7 @@ class_name VehicleController
 const WHEEL_X := 0.79
 const WHEEL_Z_FRONT := -1.38
 const WHEEL_Z_REAR := 1.38
-const RAY_LENGTH := 0.78
+const RAY_LENGTH := 1.25
 
 var _steer_angle := 0.0
 var _wheel_nodes: Array[Node3D] = []
@@ -60,7 +60,7 @@ func _physics_process(delta: float) -> void:
 		wheel_node.visible = true
 		var hit_position: Vector3 = hit.position
 		var distance := ray_start.distance_to(hit_position)
-		var compression := clampf((suspension_rest_length + 0.20 - distance) / suspension_rest_length, 0.0, 1.5)
+		var compression := clampf((RAY_LENGTH - distance) / 0.45, 0.0, 1.5)
 		var point_velocity := linear_velocity + angular_velocity.cross(hit_position - global_position)
 		var spring_velocity := point_velocity.dot(global_transform.basis.y)
 		var spring := maxf(0.0, compression * suspension_stiffness - spring_velocity * suspension_damping)
@@ -73,7 +73,7 @@ func _physics_process(delta: float) -> void:
 		var wheel_right := wheel_basis.x.normalized()
 		var lateral_speed := point_velocity.dot(wheel_right)
 		var longitudinal_speed := point_velocity.dot(wheel_forward)
-		var grip := handbrake and i >= 2 ? handbrake_grip : tire_grip
+		var grip := handbrake_grip if handbrake and i >= 2 else tire_grip
 		var lateral_force := -lateral_speed * mass * grip * 0.25
 		var longitudinal_force := 0.0
 		if i < 2:
@@ -85,7 +85,7 @@ func _physics_process(delta: float) -> void:
 			longitudinal_force -= signf(longitudinal_speed) * minf(brake_force * 0.8, absf(longitudinal_speed) * mass * 2.0)
 		var tire_force := wheel_right * lateral_force + wheel_forward * longitudinal_force
 		apply_force(tire_force, hit_position - global_position)
-		wheel_node.global_position = hit_position + global_transform.basis.y * 0.05
+		wheel_node.global_position = hit_position + global_transform.basis.y * 0.34
 		wheel_node.rotation.y = _steer_angle if i < 2 else 0.0
 
 func _build_chassis() -> void:
@@ -123,10 +123,10 @@ func _build_chassis() -> void:
 
 func _build_wheels() -> void:
 	_wheel_anchors = [
-		Vector3(-WHEEL_X, 0.42, WHEEL_Z_FRONT),
-		Vector3(WHEEL_X, 0.42, WHEEL_Z_FRONT),
-		Vector3(-WHEEL_X, 0.42, WHEEL_Z_REAR),
-		Vector3(WHEEL_X, 0.42, WHEEL_Z_REAR)
+		Vector3(-WHEEL_X, -0.31, WHEEL_Z_FRONT),
+		Vector3(WHEEL_X, -0.31, WHEEL_Z_FRONT),
+		Vector3(-WHEEL_X, -0.31, WHEEL_Z_REAR),
+		Vector3(WHEEL_X, -0.31, WHEEL_Z_REAR)
 	]
 	for anchor in _wheel_anchors:
 		var wheel := MeshInstance3D.new()
