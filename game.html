@@ -5,16 +5,16 @@
 <title>Игровая 3D-трасса · Находка</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9db0b5;font-family:system-ui,Arial}
-/* Keep the game interface above the 3D canvas on desktop and mobile */
-#view{z-index:0!important}
-#view canvas{position:absolute!important;inset:0;display:block;z-index:0}
-#hud,#racePanel,#driveHud,#carSelect,#driveControls,#hint{visibility:visible!important;opacity:1!important}
-#hud{display:block!important;z-index:100!important;pointer-events:auto}
-#racePanel{display:flex!important;z-index:101!important}
-#driveHud{display:block!important;z-index:102!important}
-#carSelect{display:block!important;z-index:103!important}
-#driveControls{display:flex!important;z-index:104!important}
-#hint{display:block;z-index:99!important}
+/* Stable full-screen scene with game controls pinned above it */
+#view{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;z-index:0!important;pointer-events:none!important}
+#view canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;display:block!important;z-index:0!important;pointer-events:auto!important}
+#hud,#racePanel,#driveHud,#carSelect,#driveControls,#hint{position:fixed!important;visibility:visible!important;opacity:1!important}
+#hud{display:block!important;z-index:1000!important;pointer-events:auto!important}
+#racePanel{display:flex!important;z-index:1001!important;pointer-events:none!important}
+#driveHud{display:block!important;z-index:1002!important;pointer-events:auto!important}
+#carSelect{display:block!important;z-index:1003!important;pointer-events:auto!important}
+#driveControls{display:flex!important;z-index:1004!important;pointer-events:none!important}
+#hint{display:block!important;z-index:999!important;pointer-events:none!important}
 @media(max-width:600px){
  #hud{top:8px!important;left:8px!important;right:8px!important;max-width:none!important}
  #racePanel{top:auto!important;right:8px!important;bottom:158px!important;left:8px;justify-content:flex-end}
