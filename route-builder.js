@@ -43,14 +43,14 @@
   }
   if(!segments.length)throw Error('В OSM не найдены линии автомобильных дорог');
   const controls=points.map(p=>project(p,lat0,lon0));
-  const snaps=controls.map(p=>{
+  const snaps=controls.map((p,pointIndex)=>{
    let best=null;
    for(const s of segments){const hit=nearestOnSegment(p,s.a,s.b);if(!best||hit.d<best.d)best={...hit,segment:s}}
    const limit=65;
-   const isFinish=points.indexOf(points.find(x=>x[0]===p[0]&&x[1]===p[1]))===points.length-1;
+   const isFinish=pointIndex===points.length-1;
    const allowed=isFinish?180:limit;
    if(!best||best.d>allowed){
-    const idx=controls.indexOf(p)+1,src=points[idx-1];
+    const idx=pointIndex+1,src=points[pointIndex];
     throw Error('Контрольная точка №'+idx+' ('+src[1].toFixed(6)+', '+src[0].toFixed(6)+') в '+(best?best.d.toFixed(1):'∞')+' м от автомобильной дороги OSM; предел '+allowed+' м');
    }
    const node={xy:best.q,control:p,d:best.d};best.segment.splits.push({t:best.t,xy:best.q});return node;
