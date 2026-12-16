@@ -14,7 +14,7 @@ permissions:
 jobs:
   android-debug-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -70,16 +70,23 @@ jobs:
           test -x "$JAVA_HOME/bin/java"
           test -f "$HOME/.android/debug.keystore"
           test -f "$HOME/.local/share/godot/export_templates/4.5.1.stable/android_debug.apk"
+          test -f "$HOME/.local/share/godot/export_templates/4.5.1.stable/android_source.zip"
           ls -la "$HOME/.local/share/godot/export_templates/4.5.1.stable"
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android
 
       - name: Import project
         run: godot --headless --editor --path godot --quit
 
+      - name: Install Godot Gradle Android build template
+        run: |
+          godot --headless --editor --path godot --install-android-build-template --quit
+          test -x godot/android/build/gradlew
+          ls -la godot/android/build
+
       - name: Validate route
         run: godot --headless --path godot --script res://scripts/validate_route.gd
 
-      - name: Export Android APK
+      - name: Export Android APK with Gradle
         run: |
           mkdir -p godot/build
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore" \
