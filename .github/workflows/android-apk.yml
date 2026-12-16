@@ -141,7 +141,7 @@ jobs:
           # to evaluate it for Android 6.0+ compatibility. Do not re-sign with apksigner:
           # its previous v1 output was consistently absent on this exported APK.
           jarsigner -verify -certs "$APK"
-          unzip -Z1 "$APK" | grep -Eq '^META-INF/[^/]+\\.(SF|RSA|DSA|EC)$'
+          unzip -Z1 "$APK" | grep -Eq '^META-INF/[^/]+\.(SF|RSA|DSA|EC)$'
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" | tee godot/build/apksigner-verification.txt
           grep -q "Verified using v1 scheme (JAR signing): true" godot/build/apksigner-verification.txt
 
