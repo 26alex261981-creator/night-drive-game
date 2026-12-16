@@ -29,9 +29,15 @@ func _ready() -> void:
 	angular_damp = 1.4
 	can_sleep = false
 	continuous_cd = true
-	_build_chassis()
-	_build_wheels()
-	_build_camera()
+	build_visual_rig()
+
+func build_visual_rig() -> void:
+	if get_node_or_null("CollisionShape3D") == null:
+		_build_chassis()
+	if _wheel_nodes.is_empty():
+		_build_wheels()
+	if not is_instance_valid(_camera):
+		_build_camera()
 
 func _physics_process(delta: float) -> void:
 	var steer_input := Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
@@ -145,6 +151,7 @@ func _build_wheels() -> void:
 
 func _build_camera() -> void:
 	_camera = Camera3D.new()
+	_camera.name = "FollowCamera"
 	_camera.position = Vector3(0.0, 4.3, 8.8)
 	_camera.rotation_degrees = Vector3(-17.0, 180.0, 0.0)
 	_camera.current = true
