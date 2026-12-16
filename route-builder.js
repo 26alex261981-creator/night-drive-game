@@ -19,9 +19,19 @@
   const minLon=Math.min(...points.map(p=>p[0]))-.002,maxLon=Math.max(...points.map(p=>p[0]))+.002,minLat=Math.min(...points.map(p=>p[1]))-.002,maxLat=Math.max(...points.map(p=>p[1]))+.002;
   const bbox=[minLat,minLon,maxLat,maxLon].join(',');
   const q='[out:json][timeout:35];way[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road)$"]('+bbox+');out geom;';
-  const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));
-  if(!res.ok)throw Error('OSM roads HTTP '+res.status);
-  const data=await res.json();window.__nakhodkaOsmRoads=data;
+  let data=null,lastError='';
+  const endpoints=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.nchc.org.tw/api/interpreter'];
+  for(const endpoint of endpoints){
+   try{
+    const res=await fetch(endpoint+'?data='+encodeURIComponent(q));
+    if(!res.ok){lastError='HTTP '+res.status+' от '+endpoint;continue}
+    const candidate=await res.json();
+    if(!candidate.elements||!candidate.elements.length){lastError='Пустой ответ OSM от '+endpoint;continue}
+    data=candidate;break;
+   }catch(e){lastError=(e&&e.message)||String(e)}
+  }
+  if(!data)throw Error('Не удалось получить дорожные данные OSM. '+lastError);
+  window.__nakhodkaOsmRoads=data;
   const lat0=(minLat+maxLat)/2,lon0=(minLon+maxLon)/2;
   const segments=[];
   for(const way of data.elements||[]){
@@ -36,7 +46,13 @@
   const snaps=controls.map(p=>{
    let best=null;
    for(const s of segments){const hit=nearestOnSegment(p,s.a,s.b);if(!best||hit.d<best.d)best={...hit,segment:s}}
-   if(!best||best.d>65)throw Error('Контрольная точка дальше 65 м от дорожной линии OSM');
+   const limit=65;
+   const isFinish=points.indexOf(points.find(x=>x[0]===p[0]&&x[1]===p[1]))===points.length-1;
+   const allowed=isFinish?180:limit;
+   if(!best||best.d>allowed){
+    const idx=controls.indexOf(p)+1,src=points[idx-1];
+    throw Error('Контрольная точка №'+idx+' ('+src[1].toFixed(6)+', '+src[0].toFixed(6)+') в '+(best?best.d.toFixed(1):'∞')+' м от автомобильной дороги OSM; предел '+allowed+' м');
+   }
    const node={xy:best.q,control:p,d:best.d};best.segment.splits.push({t:best.t,xy:best.q});return node;
   });
   const adj=new Map(),coords=new Map();
