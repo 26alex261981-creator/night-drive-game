@@ -36,7 +36,7 @@ h1{font-size:16px;margin:0 0 5px}#info{font-size:12px;line-height:1.45;color:#c4
 </head>
 <body><div id="view"></div>
 <div id="hud"><h1>ИГРОВАЯ 3D-ТРАССА · НАХОДКА</h1>
-<div id="info">Точная трассировка по 42 опорным координатам Яндекс Навигатора. Выбирай Subaru Levorg VM4 или Honda CR-Z и проезжай маршрут без выдуманных ответвлений. Управление: WASD / стрелки или экранные кнопки.</div>
+<div id="info">Точная трассировка по 41 контрольной координате Яндекс Навигатора. Выбирай Subaru Levorg VM4 или Honda CR-Z и проезжай маршрут без выдуманных ответвлений. Управление: WASD / стрелки или экранные кнопки.</div>
 <div id="status">Загрузка маршрута и высот…</div>
 <div id="actions"><button class="btn" id="home">Общий вид</button><button class="btn" id="follow">Камера вдоль трассы</button><button class="btn" id="export">Экспорт модели GLB</button><button class="btn" id="map">Карта-основа</button></div></div>
 <div id="racePanel"><div class="raceBox"><span>ПОЗИЦИЯ</span><b>1 / 2</b></div><div class="raceBox"><span>КРУГ</span><b>1 / 1</b></div><div class="raceBox"><span>ВРЕМЯ</span><b id="raceTime">00:00.00</b></div></div>
@@ -45,6 +45,7 @@ h1{font-size:16px;margin:0 0 5px}#info{font-size:12px;line-height:1.45;color:#c4
 <div id="driveControls"><div class="pad"><button class="driveBtn" data-key="left">◀</button><button class="driveBtn" data-key="right">▶</button></div><div class="pad"><button class="driveBtn" data-key="brake">▼</button><button class="driveBtn" data-key="gas">▲</button></div></div>
 <div id="hint">Езда: W/↑ — газ, S/↓ — тормоз/назад, A/D или ←/→ — руль. На телефоне используй кнопки снизу. Камера следует за машиной. Модели автомобилей пока процедурные игровые макеты; геометрия улиц и домов загружается отдельно из картографических данных.</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script src="./route-builder.js"></script>
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -61,8 +62,9 @@ const toTile=(lon,lat,z)=>{const n=2**z,x=(lon+180)/360*n,rad=lat*Math.PI/180,y=
 const bounds=points.reduce((b,p)=>({minLon:Math.min(b.minLon,p[0]),maxLon:Math.max(b.maxLon,p[0]),minLat:Math.min(b.minLat,p[1]),maxLat:Math.max(b.maxLat,p[1])}),{minLon:180,maxLon:-180,minLat:90,maxLat:-90});
 const centerLon=(bounds.minLon+bounds.maxLon)/2,centerLat=(bounds.minLat+bounds.maxLat)/2,cos=Math.cos(centerLat*Math.PI/180);
 const local=p=>[(p[0]-centerLon)*111320*cos,(p[1]-centerLat)*111320];
-function loadRoute(){
- const coordinates=points.map(p=>[p[0],p[1]]);
+async function loadRoute(){
+ const built=await window.buildRoadRouteFromOSM(points);
+ const coordinates=built.coordinates;
  const R=6371000,toRad=v=>v*Math.PI/180;
  let distance=0;
  for(let i=1;i<coordinates.length;i++){
@@ -70,7 +72,7 @@ function loadRoute(){
   const h=Math.sin(dLat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2;
   distance+=2*R*Math.asin(Math.sqrt(h));
  }
- return {geometry:{type:'LineString',coordinates},distance,duration:distance/11.11};
+ return {geometry:{type:'LineString',coordinates},distance,duration:distance/11.11,roadWays:built.roadWays,snapped:built.snapped,maxSnap:built.maxSnap};
 }
 async function loadHeightSampler(route){
  const coords=route.geometry.coordinates;
@@ -116,10 +118,7 @@ function buildRoad(coords,heightAt,minH){const path=resample(coords,5);roadCente
 }
 async function addOsmRoadNetwork(heightAt,minH){
  const bb=[bounds.minLat-.003,bounds.minLon-.004,bounds.maxLat+.003,bounds.maxLon+.004];
- const q='[out:json][timeout:25];way[highway]('+bb.join(',')+');out geom;';
- const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));
- if(!res.ok)throw Error('OSM road network '+res.status);
- const data=await res.json();const mat=new THREE.LineBasicMaterial({color:0x929b99,transparent:true,opacity:.8});
+ const data=window.__nakhodkaOsmRoads||await (async()=>{const q='[out:json][timeout:25];way[highway]('+bb.join(',')+');out geom;';const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));if(!res.ok)throw Error('OSM road network '+res.status);return await res.json()})();const mat=new THREE.LineBasicMaterial({color:0x929b99,transparent:true,opacity:.8});
  for(const way of data.elements||[]){if(!way.geometry||way.geometry.length<2)continue;const pts=[];for(const p of way.geometry){const xy=local([p.lon,p.lat]);pts.push(new THREE.Vector3(xy[0],sampleY([p.lon,p.lat],heightAt,minH)+.65,xy[1]))}
  const g=new THREE.BufferGeometry().setFromPoints(pts);group.add(new THREE.Line(g,mat))}
  status('Игровое полотно готово · добавлена сеть перекрёстков OSM · '+(routeLength/1000).toFixed(2)+' км');
@@ -337,7 +336,7 @@ function driveUpdate(dt){
  document.getElementById('gear').textContent=carSpeed<-.5?'R · задний ход':Math.abs(carSpeed)<.5?'N · старт':'D · движение';if(raceStarted){const sec=(performance.now()-raceStartedAt)/1000;document.getElementById('raceTime').textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(Math.floor(sec%60)).padStart(2,'0')+'.'+String(Math.floor((sec%1)*100)).padStart(2,'0')}
 }
 
-async function init(){try{status('Фиксирую 41 контрольную точку Яндекса без автопрокладки…');const route=await loadRoute();status('Загружаю цифровые высоты рельефа…');const heightAt=await loadHeightSampler(route);const info=buildTerrain(heightAt);window.heightAt=heightAt;window.minH=info.minY;status('Строю игровое полотно и разметку…');buildRoad(route.geometry.coordinates,heightAt,info.minY);routeLength=route.distance;try{await addOsmRoadNetwork(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить боковые дороги OSM',e)}try{await addOsmBuildings(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить здания OSM',e)}try{await addOsmStreetDetails(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить ограждения и деревья OSM',e)}addMarkers();const start=roadCenter[2]||[0,0],ahead=roadCenter[8]||[0,1],heading=Math.atan2(ahead[0]-start[0],ahead[1]-start[1]);makeStartArch(start,heading,heightAt,info.minY);selectCar(activeCarType);const p=local(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)]);status('Точная линия по 41 координате Яндекса · две машины на стартовой линии · '+(route.distance/1000).toFixed(2)+' км');document.getElementById('info').textContent='ДНЕВНАЯ ГОНКА · НАХОДКА. Две машины на стартовой линии. Выбирай автомобиль и нажимай газ.';document.getElementById('export').disabled=false;}catch(e){console.error(e);status('Не удалось собрать модель: '+e.message+'. Проверь подключение к источникам маршрута/рельефа.');}}
+async function init(){try{status('Фиксирую 41 контрольную точку Яндекса без автопрокладки…');const route=await loadRoute();status('Загружаю цифровые высоты рельефа…');const heightAt=await loadHeightSampler(route);const info=buildTerrain(heightAt);window.heightAt=heightAt;window.minH=info.minY;status('Строю игровое полотно и разметку…');buildRoad(route.geometry.coordinates,heightAt,info.minY);routeLength=route.distance;try{await addOsmRoadNetwork(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить боковые дороги OSM',e)}try{await addOsmBuildings(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить здания OSM',e)}try{await addOsmStreetDetails(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить ограждения и деревья OSM',e)}addMarkers();const start=roadCenter[2]||[0,0],ahead=roadCenter[8]||[0,1],heading=Math.atan2(ahead[0]-start[0],ahead[1]-start[1]);makeStartArch(start,heading,heightAt,info.minY);selectCar(activeCarType);const p=local(route.geometry.coordinates[Math.floor(route.geometry.coordinates.length/2)]);status('Дорожная геометрия OSM · '+route.roadWays+' дорог · привязано '+route.snapped+'/41 точек · макс. отступ '+route.maxSnap.toFixed(1)+' м · '+(route.distance/1000).toFixed(2)+' км');document.getElementById('info').textContent='ДНЕВНАЯ ГОНКА · НАХОДКА. Две машины на стартовой линии. Выбирай автомобиль и нажимай газ.';document.getElementById('export').disabled=false;}catch(e){console.error(e);status('Не удалось собрать модель: '+e.message+'. Проверь подключение к источникам маршрута/рельефа.');}}
 document.getElementById('export').disabled=true;document.getElementById('home').onclick=()=>{camera.position.set(0,420,700);controls.target.set(0,0,0)};document.getElementById('follow').onclick=()=>{if(!roadCenter.length)return;const p=roadCenter[Math.floor(roadCenter.length*.45)];controls.target.set(p[0],100,p[1]);camera.position.set(p[0]+45,125,p[1]+80)};
 document.getElementById('export').onclick=()=>{status('Готовлю GLB…');new GLTFExporter().parse(group,result=>{const blob=new Blob([result],{type:'model/gltf-binary'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nakhodka-track.glb';a.click();URL.revokeObjectURL(url);status('Экспорт GLB готов. Модель можно открыть в Blender, Unity или Unreal Engine.');},e=>status('Ошибка экспорта: '+e.message),{binary:true})};
 document.getElementById('map').onclick=()=>location.href='./index.html';
