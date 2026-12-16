@@ -82,7 +82,7 @@
     const idx=pointIndex+1,src=points[pointIndex];
     throw Error('Контрольная точка №'+idx+' ('+src[1].toFixed(6)+', '+src[0].toFixed(6)+') в '+(best?best.d.toFixed(1):'∞')+' м от автомобильной дороги OSM; предел '+allowed+' м');
    }
-   const node={xy:best.q,control:p,d:best.d};best.segment.splits.push({t:best.t,xy:best.q});return node;
+   const node={xy:best.q,control:p,d:best.d,segment:best.segment};best.segment.splits.push({t:best.t,xy:best.q});return node;
   });
   const adj=new Map(),coords=new Map(),nodeWays=new Map();
   const ensure=(p,wayId)=>{const k=key(p);if(!adj.has(k)){adj.set(k,[]);coords.set(k,p);nodeWays.set(k,new Set())}if(wayId!==undefined)nodeWays.get(k).add(String(wayId));return k};
@@ -92,7 +92,7 @@
    const unique=[];for(const x of all)if(!unique.length||dist(unique[unique.length-1].xy,x.xy)>.02)unique.push(x);
    for(let i=1;i<unique.length;i++)link(unique[i-1].xy,unique[i].xy,s.wayId);
   }
-  const controlKeys=snaps.map((s,i)=>{const exact=controls[i],k=ensure(exact,s.segment.wayId);link(exact,s.q,s.segment.wayId);return k});
+  const controlKeys=snaps.map((s,i)=>{const exact=controls[i],k=ensure(exact,s.segment.wayId);link(exact,s.xy,s.segment.wayId);return k});
   // Join near-coincident OSM junction vertices (different ways only).
   const joinTolerance=1.0,buckets=new Map();
   for(const [k,p] of coords){const cell=Math.floor(p[0]/joinTolerance)+','+Math.floor(p[1]/joinTolerance);if(!buckets.has(cell))buckets.set(cell,[]);buckets.get(cell).push(k)}
