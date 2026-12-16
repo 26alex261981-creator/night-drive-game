@@ -113,7 +113,19 @@ jobs:
         run: |
           set -euxo pipefail
           APK="godot/build/NakhodkaRoadRace.apk"
+          # Re-sign with both legacy JAR/v1 and modern APK/v2 schemes.
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          jarsigner -verify -certs "$APK" | tee godot/build/jarsigner-verification.txt
+          grep -qi "jar verified" godot/build/jarsigner-verification.txt
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee godot/build/apk-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" | tee godot/build/apk-permissions.txt
