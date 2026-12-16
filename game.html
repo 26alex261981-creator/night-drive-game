@@ -202,27 +202,39 @@ function makeCar(type){
  }
  // Российский двухстрочный номер формата 290×170: символы не зеркалятся.
  const plateText=h?'Т717СЕ 125':'Р490ОК 125';
- function plate(z,rotY){
+ function plate(z,isFront){
   const c=document.createElement('canvas');c.width=290;c.height=170;const q=c.getContext('2d');
   q.fillStyle='#f8f8f4';q.fillRect(0,0,290,170);
   q.strokeStyle='#111';q.lineWidth=7;q.strokeRect(4,4,282,162);
   q.fillStyle='#111';q.textAlign='center';q.textBaseline='middle';
-  q.font='bold 69px Arial';q.fillText(plateText.slice(0,6),145,73);
-  q.font='bold 48px Arial';q.fillText('125',190,137);
-  q.fillStyle='#24518a';q.fillRect(34,112,58,43);
-  q.fillStyle='#fff';q.font='bold 17px Arial';q.fillText('RUS',63,136);
-  q.fillStyle='#fff';q.fillRect(40,117,15,7);q.fillStyle='#24518a';q.fillRect(40,124,15,7);q.fillStyle='#c33';q.fillRect(40,131,15,7);
+  q.font='bold 62px Arial';q.fillText(plateText.slice(0,6),140,68);
+  q.font='bold 44px Arial';q.fillText('125',210,132);
+  q.fillStyle='#24518a';q.fillRect(12,110,58,48);
+  q.fillStyle='#fff';q.font='bold 16px Arial';q.fillText('RUS',41,144);
+  q.fillStyle='#fff';q.fillRect(18,115,15,7);q.fillStyle='#24518a';q.fillRect(18,122,15,7);q.fillStyle='#c33';q.fillRect(18,129,15,7);
   const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
   const mat=new THREE.MeshBasicMaterial({map:tex,side:THREE.FrontSide});
   const m=new THREE.Mesh(new THREE.PlaneGeometry(.58,.34),mat);
-  m.position.set(0,.57,z);m.rotation.y=rotY;body.add(m);
+  m.position.set(0,.57,z);
+  // Передняя табличка обращена к носу (-Z), задняя — к корме (+Z).
+  m.rotation.y=isFront?Math.PI:0;body.add(m);
  }
- plate(-len*.505,0);plate(len*.505,Math.PI);
+ plate(-len*.505,true);plate(len*.505,false);
  root.userData={type:type,len:len,plate:plateText,model:h?'Honda CR-Z ZF2 2013':'Subaru Levorg VM4'};
  return root;
 }
 function nearestRouteIndex(p){let best=0,bd=Infinity;for(let i=0;i<routeXY.length;i++){const d=(routeXY[i][0]-p.x)**2+(routeXY[i][1]-p.z)**2;if(d<bd){bd=d;best=i}}return best}
-function placeCars(){const a=routeXY[3],b=routeXY[12],dx=b[0]-a[0],dz=b[1]-a[1];heading=Math.atan2(-dx,-dz);const perpX=Math.cos(heading),perpZ=-Math.sin(heading);cars.forEach((c,i)=>{c.position.set(a[0]+(i?1.35:-1.35)*perpX,terrainHeightAt(a[0]+(i?1.35:-1.35)*perpX,a[1]+(i?1.35:-1.35)*perpZ)+.25,a[1]+(i?1.35:-1.35)*perpZ);c.rotation.y=heading});activeCar=cars[0];}
+function placeCars(){
+ const a=routeXY[3],b=routeXY[12],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1;
+ heading=Math.atan2(-dx,-dz);
+ const perpX=Math.cos(heading),perpZ=-Math.sin(heading),dirX=dx/l,dirZ=dz/l;
+ cars.forEach((c,i)=>{
+  const side=i===0?-2.25:2.25,along=i===0?-.75:.75;
+  const x=a[0]+side*perpX+along*dirX,z=a[1]+side*perpZ+along*dirZ;
+  c.position.set(x,terrainHeightAt(x,z)+.25,z);c.rotation.y=heading;c.visible=true;
+ });
+ activeCar=cars[0];
+}
 function buildFactory(){
  // ТСМ-Бетон: площадка привязана к опубликованным координатам 42.782643, 132.827183.
  // Геометрия упрощённая, силуэт собран по официальной фотогалерее предприятия.
