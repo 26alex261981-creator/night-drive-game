@@ -28,3 +28,5 @@ jobs:
         run: godot --headless --editor --path godot --quit
       - name: Validate canonical route data
         run: godot --headless --path godot --script res://scripts/validate_route.gd
+      - name: Smoke-test road collision, fallback ground, and vehicle rig
+        run: godot --headless --path godot --script res://scripts/validate_game.gd
