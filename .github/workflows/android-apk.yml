@@ -147,9 +147,9 @@ jobs:
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" godot/build/apksigner-verification.txt
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee godot/build/apk-badging.txt
-          grep -q "package: name=\x27com.nakhodka.roadrace\x27" godot/build/apk-badging.txt
-          grep -q "sdkVersion:\x2724\x27" godot/build/apk-badging.txt
-          grep -q "targetSdkVersion:\x2735\x27" godot/build/apk-badging.txt
+          grep -Fq "package: name='com.nakhodka.roadrace'" godot/build/apk-badging.txt
+          grep -Fq "sdkVersion:'24'" godot/build/apk-badging.txt
+          grep -Fq "targetSdkVersion:'35'" godot/build/apk-badging.txt
           grep -q "native-code:.*arm64-v8a" godot/build/apk-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" | tee godot/build/apk-permissions.txt
           unzip -t "$APK" | tail -2
