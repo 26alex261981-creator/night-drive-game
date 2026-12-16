@@ -122,24 +122,26 @@ jobs:
           test "$success" -eq 1
           test -s godot/build/NakhodkaRoadRace.apk
 
-      - name: Sign APK with legacy Android-compatible certificate and verify
+      - name: Sign APK with v1, v2 and v3 schemes and verify
         run: |
           set -euxo pipefail
           APK="godot/build/NakhodkaRoadRace.apk"
-          # Remove stale signature metadata from the Gradle-produced APK.
-          zip -q -d "$APK" 'META-INF/MANIFEST.MF' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' || true
-          # Create a clean JAR/v1 signature that Android Package Installer can parse.
-          jarsigner \
-            -keystore "$HOME/.android/debug.keystore" \
-            -storepass android \
-            -keypass android \
-            -sigalg SHA256withRSA \
-            -digestalg SHA-256 \
-            "$APK" androiddebugkey
-          jarsigner -verify -verbose -certs "$APK" | tee godot/build/jarsigner-verification.txt
-          grep -qi "jar verified" godot/build/jarsigner-verification.txt
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs --min-sdk-version 24 "$APK" | tee godot/build/apksigner-verification.txt
+          # Use an explicit API 23 signing floor so the legacy JAR certificate
+          # is emitted alongside modern APK Signature Schemes v2 and v3.
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --min-sdk-version 23 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" | tee godot/build/apksigner-verification.txt
           grep -q "Verified using v1 scheme (JAR signing): true" godot/build/apksigner-verification.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" godot/build/apksigner-verification.txt
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" godot/build/apksigner-verification.txt
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee godot/build/apk-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" | tee godot/build/apk-permissions.txt
