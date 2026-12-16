@@ -122,24 +122,13 @@ jobs:
           test "$success" -eq 1
           test -s godot/build/NakhodkaRoadRace.apk
 
-      - name: Sign APK with v1, v2 and v3 schemes and verify
+      - name: Verify Android APK signatures and package
         run: |
           set -euxo pipefail
           APK="godot/build/NakhodkaRoadRace.apk"
-          # Use an explicit API 23 signing floor so the legacy JAR certificate
-          # is emitted alongside modern APK Signature Schemes v2 and v3.
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
-            --ks "$HOME/.android/debug.keystore" \
-            --ks-key-alias androiddebugkey \
-            --ks-pass pass:android \
-            --key-pass pass:android \
-            --min-sdk-version 23 \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --v3-signing-enabled true \
-            "$APK"
+          # Gradle/Godot already signs the APK with the configured debug keystore.
+          # Do not re-sign it: rewriting an APK after Gradle can invalidate signatures.
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" | tee godot/build/apksigner-verification.txt
-          grep -q "Verified using v1 scheme (JAR signing): true" godot/build/apksigner-verification.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" godot/build/apksigner-verification.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" godot/build/apksigner-verification.txt
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
