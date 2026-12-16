@@ -213,10 +213,12 @@ async function addOsmStreetDetails(heightAt,minH){
  const q='[out:json][timeout:35];(way["barrier"~"fence|wall|hedge"]('+bb.join(',')+');node["natural"="tree"]('+bb.join(',')+'););out body geom;';
  const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));if(!res.ok)throw Error('OSM details '+res.status);
  const data=await res.json();let fences=0,trees=0;
+ const distanceToRoute=(x,z)=>{let best=Infinity;for(let i=1;i<roadCenter.length;i++){const a=roadCenter[i-1],b=roadCenter[i],dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz,t=l2?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/l2)):0,px=a[0]+t*dx,pz=a[1]+t*dz,d=Math.hypot(x-px,z-pz);if(d<best)best=d}return best};
  const fenceMat=new THREE.MeshStandardMaterial({color:0x756b5c,roughness:1}),hedgeMat=new THREE.MeshStandardMaterial({color:0x526b48,roughness:1});
  for(const e of data.elements||[]){
   if(e.type==='node'&&e.lat&&e.lon){
-   const p=local([e.lon,e.lat]),y=sampleY([e.lon,e.lat],heightAt,minH);
+   const p=local([e.lon,e.lat]);if(distanceToRoute(p[0],p[1])>110)continue;
+   const y=sampleY([e.lon,e.lat],heightAt,minH);
    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,2.1,6),new THREE.MeshStandardMaterial({color:0x65503b,roughness:1}));
    trunk.position.set(p[0],y+1.05,p[1]);trunk.castShadow=true;group.add(trunk);
    const crown=new THREE.Mesh(new THREE.SphereGeometry(1.6,7,6),new THREE.MeshStandardMaterial({color:0x496b45,roughness:1}));
@@ -230,6 +232,7 @@ async function addOsmStreetDetails(heightAt,minH){
     const pts=e.geometry.map(p=>{const xy=local([p.lon,p.lat]);return {x:xy[0],z:xy[1],y:sampleY([p.lon,p.lat],heightAt,minH)}});
     for(let i=0;i<pts.length-1;i++){
      const a=pts[i],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<.3)continue;
+     if(distanceToRoute((a.x+b.x)/2,(a.z+b.z)/2)>110)continue;
      const angle=Math.atan2(dx,dz),midX=(a.x+b.x)/2,midZ=(a.z+b.z)/2,baseY=(a.y+b.y)/2;
      if(kind==='hedge'||kind==='wall'){
       const body=new THREE.Mesh(new THREE.BoxGeometry(kind==='wall'?.32:.65,wallHeight,len),wood);body.position.set(midX,baseY+wallHeight/2,midZ);body.rotation.y=angle;body.castShadow=true;body.receiveShadow=true;group.add(body);
