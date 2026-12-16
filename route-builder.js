@@ -37,7 +37,7 @@
    let best=null;
    for(const s of segments){const hit=nearestOnSegment(p,s.a,s.b);if(!best||hit.d<best.d)best={...hit,segment:s}}
    if(!best||best.d>65)throw Error('Контрольная точка дальше 65 м от дорожной линии OSM');
-   const node={xy:best.q,control:p};best.segment.splits.push({t:best.t,xy:best.q});return node;
+   const node={xy:best.q,control:p,d:best.d};best.segment.splits.push({t:best.t,xy:best.q});return node;
   });
   const adj=new Map(),coords=new Map();
   const ensure=p=>{const k=key(p);if(!adj.has(k)){adj.set(k,[]);coords.set(k,p)}return k};
