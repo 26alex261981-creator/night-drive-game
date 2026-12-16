@@ -93,7 +93,7 @@ func _add_start_car(start: Vector3, next_point: Vector3) -> void:
 	var car := VehicleController.new()
 	car.name = "Levorg_Player"
 	add_child(car)
-	car.global_position = start + Vector3.UP * 1.0
+	car.global_position = start + Vector3.UP * 0.37
 	var forward := (next_point - start).normalized()
 	car.global_basis = Basis.looking_at(forward, Vector3.UP)
 
