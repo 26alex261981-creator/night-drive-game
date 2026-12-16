@@ -13,6 +13,7 @@ This is the separate Godot 4 project. The legacy browser game is intentionally l
 - Adds a temporary blue vehicle proxy driven by a custom `RigidBody3D` controller with raycast suspension, tire forces, steering, braking, and handbrake.
 - Adds on-screen touch controls for Android and keyboard controls for desktop.
 - The current car is a physics test proxy, not a licensed or photorealistic Subaru Levorg model.
+- An Android ARM64 debug export preset and GitHub Actions APK build workflow are configured. Successful builds are published as a 14-day workflow artifact.
 
 ## Open
 
