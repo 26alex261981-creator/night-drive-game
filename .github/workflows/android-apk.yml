@@ -100,6 +100,9 @@ jobs:
       - name: Validate route
         run: godot --headless --path godot --script res://scripts/validate_route.gd
 
+      - name: Smoke-test game systems
+        run: godot --headless --path godot --script res://scripts/validate_game.gd
+
       - name: Export Android APK with Gradle (retry on repository throttling)
         run: |
           set -euo pipefail
@@ -141,8 +144,13 @@ jobs:
           rm -f "$ALIGNED"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" | tee godot/build/apksigner-verification.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" godot/build/apksigner-verification.txt
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" godot/build/apksigner-verification.txt
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee godot/build/apk-badging.txt
+          grep -q "package: name=\x27com.nakhodka.roadrace\x27" godot/build/apk-badging.txt
+          grep -q "sdkVersion:\x2724\x27" godot/build/apk-badging.txt
+          grep -q "targetSdkVersion:\x2735\x27" godot/build/apk-badging.txt
+          grep -q "native-code:.*arm64-v8a" godot/build/apk-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" | tee godot/build/apk-permissions.txt
           unzip -t "$APK" | tail -2
 
@@ -175,7 +183,7 @@ jobs:
         with:
           tag_name: android-latest
           name: NakhodkaRoadRace Android APK
-          body: Автоматическая Android-сборка игры Nakhodka Road Race. APK подписан debug-ключом, схемы v1/v2/v3.
+          body: Автоматическая Android-сборка Nakhodka Road Race. APK подписан debug-ключом; проверены схемы Android APK v2 и v3. Минимальный Android 7.0; ARM64 и ARMv7.
           files: |
             godot/build/NakhodkaRoadRace.apk
             godot/build/NakhodkaRoadRace.zip
