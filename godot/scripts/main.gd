@@ -29,8 +29,7 @@ func _ready() -> void:
 	road.name = "CanonicalRoadCenterline"
 	add_child(road)
 
-	_add_start_car(route_points[0])
-	_add_preview_camera(route_points)
+	_add_start_car(route_points[0], route_points[1])
 	print("Loaded canonical route: %d vertices. DEM elevation range: %.1f–%.1f m." % [
 		route_points.size(),
 		float(terrain_result.min_height),
@@ -87,29 +86,12 @@ func _add_flat_fallback(points: PackedVector3Array) -> void:
 	road_material.albedo_color = Color(0.105, 0.115, 0.125)
 	var road := RoadBuilder.build_road(points, ROAD_WIDTH, 0.1, road_material)
 	add_child(road)
-	_add_start_car(points[0])
-	_add_preview_camera(points)
+	_add_start_car(points[0], points[1])
 
-func _add_start_car(start: Vector3) -> void:
-	var car := MeshInstance3D.new()
-	car.name = "TemporaryCarPlaceholder"
-	var body := BoxMesh.new()
-	body.size = Vector3(1.85, 0.62, 4.5)
-	car.mesh = body
-	car.position = start + Vector3(0.0, 0.72, 0.0)
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(0.015, 0.055, 0.22)
-	paint.metallic = 0.72
-	paint.roughness = 0.24
-	car.material_override = paint
+func _add_start_car(start: Vector3, next_point: Vector3) -> void:
+	var car := VehicleController.new()
+	car.name = "Levorg_Player"
 	add_child(car)
-
-func _add_preview_camera(points: PackedVector3Array) -> void:
-	var direction := (points[1] - points[0]).normalized()
-	var camera := Camera3D.new()
-	camera.name = "PreviewCamera"
-	camera.position = points[0] - direction * 18.0 + Vector3.UP * 8.0
-	camera.look_at(points[0] + direction * 12.0, Vector3.UP)
-	camera.current = true
-	camera.fov = 70.0
-	add_child(camera)
+	car.global_position = start + Vector3.UP * 1.0
+	var forward := (next_point - start).normalized()
+	car.global_basis = Basis.looking_at(forward, Vector3.UP)
