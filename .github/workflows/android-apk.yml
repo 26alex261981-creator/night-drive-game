@@ -32,7 +32,7 @@ jobs:
 
       - name: Install Android platform packages
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.1" "cmdline-tools;latest" "cmake;3.10.2.4988404" "ndk;28.1.13356709"
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "build-tools;35.0.1" "cmdline-tools;latest" "cmake;3.10.2.4988404" "ndk;28.1.13356709"
           yes | sdkmanager --licenses
 
       - name: Install Godot and Android export templates
@@ -63,7 +63,14 @@ jobs:
           EOF
           echo "Android SDK: $ANDROID_HOME"
           echo "Java SDK: $JAVA_HOME"
-          ls -l "$ANDROID_HOME/platform-tools/adb" "$ANDROID_HOME/build-tools/35.0.1/apksigner" "$ANDROID_HOME/build-tools/35.0.1/zipalign"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -d "$ANDROID_HOME/platforms/android-35"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/zipalign"
+          test -x "$JAVA_HOME/bin/java"
+          test -f "$HOME/.android/debug.keystore"
+          test -f "$HOME/.local/share/godot/export_templates/4.5.1.stable/android_debug.apk"
+          ls -la "$HOME/.local/share/godot/export_templates/4.5.1.stable"
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android
 
       - name: Import project
@@ -75,6 +82,9 @@ jobs:
       - name: Export Android APK
         run: |
           mkdir -p godot/build
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore" \
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey" \
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android" \
           godot --headless --path godot --export-debug "Android" build/NakhodkaRoadRace.apk --verbose
 
       - name: Upload APK
