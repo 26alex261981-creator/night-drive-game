@@ -89,7 +89,7 @@ jobs:
           unzip -q "$TEMPLATE" -d godot/android/build
           chmod +x godot/android/build/gradlew
           # Godot checks this marker in the parent directory before starting Gradle.
-          printf '%s\\n' '4.5.1.stable' > godot/android/.build_version
+          echo '4.5.1.stable' > godot/android/.build_version
           touch godot/android/build/.gdignore
           test -f godot/android/.build_version
           test -f godot/android/build/gradlew
