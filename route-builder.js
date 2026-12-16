@@ -20,17 +20,25 @@
   const bbox=[minLat,minLon,maxLat,maxLon].join(',');
   const q='[out:json][timeout:35];way[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road)$"]('+bbox+');out geom;';
   let data=null,lastError='';
-  const endpoints=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.nchc.org.tw/api/interpreter'];
-  for(const endpoint of endpoints){
+  const direct=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.nchc.org.tw/api/interpreter'];
+  const urls=[...direct.map(u=>u+'?data='+encodeURIComponent(q)),
+   'https://corsproxy.io/?url='+encodeURIComponent(direct[0]+'?data='+encodeURIComponent(q)),
+   'https://api.allorigins.win/raw?url='+encodeURIComponent(direct[0]+'?data='+encodeURIComponent(q))];
+  for(const url of urls){
    try{
-    const res=await fetch(endpoint+'?data='+encodeURIComponent(q));
-    if(!res.ok){lastError='HTTP '+res.status+' от '+endpoint;continue}
+    const res=await fetch(url);
+    if(!res.ok){lastError='HTTP '+res.status+' при запросе дорожных данных';continue}
     const candidate=await res.json();
-    if(!candidate.elements||!candidate.elements.length){lastError='Пустой ответ OSM от '+endpoint;continue}
+    if(!candidate.elements||!candidate.elements.length){lastError='Пустой ответ дорожного сервера';continue}
     data=candidate;break;
    }catch(e){lastError=(e&&e.message)||String(e)}
   }
-  if(!data)throw Error('Не удалось получить дорожные данные OSM. '+lastError);
+  if(!data){
+   // Last-resort mode: retain every supplied Yandex route control point so the scene
+   // can still be assembled when third-party OSM endpoints are blocked by the browser.
+   window.__nakhodkaOsmRoads={elements:[]};
+   return {coordinates:points.map(p=>p.slice()),snapped:0,maxSnap:0,roadWays:0,fallback:true,reason:lastError};
+  }
   window.__nakhodkaOsmRoads=data;
   const lat0=(minLat+maxLat)/2,lon0=(minLon+maxLon)/2;
   const segments=[];
