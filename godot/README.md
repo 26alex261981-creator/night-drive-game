@@ -8,11 +8,17 @@ This is the separate Godot 4 project. The legacy browser game is intentionally l
 - Preserves the 261-point road centerline and the 41 ordered Yandex control points in the source file.
 - Projects geographic coordinates into a local metric coordinate system.
 - Generates a continuous asphalt ribbon and a daytime preview scene.
+- Builds a terrain mesh from Terrarium elevation tiles (zoom 15), with static collision.
+- Caches downloaded elevation tiles in `user://dem_cache` after the first successful download.
 - Adds a temporary vehicle placeholder; production vehicle physics and licensed vehicle assets are next.
 
 ## Open
 
 Open this `godot/` directory in Godot 4.5 or later and run the main scene.
+
+## Terrain source
+
+Elevation is fetched on first launch from AWS Terrain Tiles in Mapzen Terrarium PNG encoding. The 15 required zoom-15 tiles are cached locally so subsequent launches do not need to download them again. An internet connection is required for the initial terrain download on a fresh install.
 
 ## Route source
 
@@ -22,6 +28,7 @@ Open this `godot/` directory in Godot 4.5 or later and run the main scene.
 
 1. Confirm route and scale in the Godot runtime.
 2. Import terrain elevation and build a terrain mesh.
-3. Build the custom vehicle physics controller and mobile controls.
-4. Import properly licensed Subaru Levorg VM4 (2014) and Honda CR-Z (2013) GLB assets.
-5. Add road furniture, buildings, vegetation, race UI, audio, and Android export.
+3. Tune terrain alignment against the real route in a running Godot build.
+4. Build the custom vehicle physics controller and mobile controls.
+5. Import properly licensed Subaru Levorg VM4 (2014) and Honda CR-Z (2013) GLB assets.
+6. Add road furniture, buildings, vegetation, race UI, audio, and Android export.
