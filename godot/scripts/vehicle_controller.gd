@@ -1,33 +1,152 @@
-extends CharacterBody3D
+extends RigidBody3D
 class_name VehicleController
 
-@export var acceleration := 18.0
-@export var reverse_acceleration := 8.0
-@export var steering_speed := 1.45
-@export var max_speed := 48.0
-@export var braking := 28.0
+@export var engine_force := 10500.0
+@export var brake_force := 15000.0
+@export var max_steer_angle := 0.48
+@export var steering_response := 2.8
+@export var suspension_rest_length := 0.42
+@export var suspension_stiffness := 36000.0
+@export var suspension_damping := 4200.0
+@export var tire_grip := 7.5
+@export var handbrake_grip := 2.2
+@export var max_speed_kmh := 190.0
 
-var _speed := 0.0
+const WHEEL_X := 0.79
+const WHEEL_Z_FRONT := -1.38
+const WHEEL_Z_REAR := 1.38
+const RAY_LENGTH := 0.78
+
+var _steer_angle := 0.0
+var _wheel_nodes: Array[Node3D] = []
+var _wheel_anchors: Array[Vector3] = []
+var _camera: Camera3D
+
+func _ready() -> void:
+	mass = 1450.0
+	gravity_scale = 1.0
+	linear_damp = 0.04
+	angular_damp = 1.4
+	can_sleep = false
+	continuous_cd = true
+	_build_chassis()
+	_build_wheels()
+	_build_camera()
 
 func _physics_process(delta: float) -> void:
+	var steer_input := Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
+	_steer_angle = move_toward(_steer_angle, steer_input * max_steer_angle, steering_response * delta)
 	var throttle := Input.get_action_strength("accelerate") - Input.get_action_strength("reverse")
-	var steer := Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
+	var braking_input := Input.get_action_strength("brake")
 	var handbrake := Input.is_action_pressed("handbrake")
+	var speed_kmh := linear_velocity.length() * 3.6
+	var drive := throttle
+	if speed_kmh >= max_speed_kmh and drive > 0.0:
+		drive = 0.0
 
-	if throttle > 0.0:
-		_speed = move_toward(_speed, max_speed, acceleration * throttle * delta)
-	elif throttle < 0.0:
-		if _speed > 0.5:
-			_speed = move_toward(_speed, 0.0, braking * delta)
-		else:
-			_speed = move_toward(_speed, -max_speed * 0.25, reverse_acceleration * -throttle * delta)
-	else:
-		_speed = move_toward(_speed, 0.0, (braking * 0.22) * delta)
+	var space := get_world_3d().direct_space_state
+	for i in range(_wheel_anchors.size()):
+		var anchor: Vector3 = _wheel_anchors[i]
+		var wheel_world := global_transform * anchor
+		var ray_start := wheel_world + global_transform.basis.y * 0.20
+		var ray_end := wheel_world - global_transform.basis.y * RAY_LENGTH
+		var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end)
+		query.exclude = [get_rid()]
+		var hit := space.intersect_ray(query)
+		var wheel_node := _wheel_nodes[i]
+		if hit.is_empty():
+			wheel_node.visible = false
+			continue
+		wheel_node.visible = true
+		var hit_position: Vector3 = hit.position
+		var distance := ray_start.distance_to(hit_position)
+		var compression := clampf((suspension_rest_length + 0.20 - distance) / suspension_rest_length, 0.0, 1.5)
+		var point_velocity := linear_velocity + angular_velocity.cross(hit_position - global_position)
+		var spring_velocity := point_velocity.dot(global_transform.basis.y)
+		var spring := maxf(0.0, compression * suspension_stiffness - spring_velocity * suspension_damping)
+		apply_force(global_transform.basis.y * spring, hit_position - global_position)
 
-	var steering_factor := clampf(absf(_speed) / 8.0, 0.0, 1.0)
-	rotate_y(-steer * steering_speed * steering_factor * delta * signf(_speed if absf(_speed) > 0.01 else 1.0))
-	var forward := -global_transform.basis.z
-	velocity = forward * _speed
-	if handbrake:
-		_speed = move_toward(_speed, 0.0, braking * 0.7 * delta)
-	move_and_slide()
+		var wheel_basis := global_transform.basis
+		if i < 2:
+			wheel_basis = wheel_basis * Basis(Vector3.UP, _steer_angle)
+		var wheel_forward := -wheel_basis.z.normalized()
+		var wheel_right := wheel_basis.x.normalized()
+		var lateral_speed := point_velocity.dot(wheel_right)
+		var longitudinal_speed := point_velocity.dot(wheel_forward)
+		var grip := handbrake and i >= 2 ? handbrake_grip : tire_grip
+		var lateral_force := -lateral_speed * mass * grip * 0.25
+		var longitudinal_force := 0.0
+		if i < 2:
+			longitudinal_force += drive * engine_force * 0.5
+		if braking_input > 0.0 or (absf(throttle) < 0.05 and absf(longitudinal_speed) > 0.4):
+			var brake := brake_force * maxf(braking_input, 0.18)
+			longitudinal_force -= signf(longitudinal_speed) * minf(brake, absf(longitudinal_speed) * mass * 2.0) * (1.0 if braking_input > 0.0 else 0.35)
+		if handbrake and i >= 2:
+			longitudinal_force -= signf(longitudinal_speed) * minf(brake_force * 0.8, absf(longitudinal_speed) * mass * 2.0)
+		var tire_force := wheel_right * lateral_force + wheel_forward * longitudinal_force
+		apply_force(tire_force, hit_position - global_position)
+		wheel_node.global_position = hit_position + global_transform.basis.y * 0.05
+		wheel_node.rotation.y = _steer_angle if i < 2 else 0.0
+
+func _build_chassis() -> void:
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.82, 0.62, 4.45)
+	collision.shape = shape
+	collision.position.y = 0.62
+	add_child(collision)
+
+	var body := MeshInstance3D.new()
+	var body_mesh := BoxMesh.new()
+	body_mesh.size = Vector3(1.82, 0.62, 4.45)
+	body.mesh = body_mesh
+	body.position.y = 0.62
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.012, 0.045, 0.19)
+	paint.metallic = 0.72
+	paint.roughness = 0.24
+	body.material_override = paint
+	add_child(body)
+
+	var cabin := MeshInstance3D.new()
+	var cabin_mesh := BoxMesh.new()
+	cabin_mesh.size = Vector3(1.48, 0.58, 2.05)
+	cabin.mesh = cabin_mesh
+	cabin.position = Vector3(0.0, 1.18, 0.18)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.035, 0.075, 0.10, 0.82)
+	glass.metallic = 0.25
+	glass.roughness = 0.16
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cabin.material_override = glass
+	add_child(cabin)
+
+func _build_wheels() -> void:
+	_wheel_anchors = [
+		Vector3(-WHEEL_X, 0.42, WHEEL_Z_FRONT),
+		Vector3(WHEEL_X, 0.42, WHEEL_Z_FRONT),
+		Vector3(-WHEEL_X, 0.42, WHEEL_Z_REAR),
+		Vector3(WHEEL_X, 0.42, WHEEL_Z_REAR)
+	]
+	for anchor in _wheel_anchors:
+		var wheel := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.34
+		mesh.bottom_radius = 0.34
+		mesh.height = 0.22
+		wheel.mesh = mesh
+		wheel.rotation.z = PI * 0.5
+		var rubber := StandardMaterial3D.new()
+		rubber.albedo_color = Color(0.025, 0.025, 0.028)
+		rubber.roughness = 0.95
+		wheel.material_override = rubber
+		add_child(wheel)
+		_wheel_nodes.append(wheel)
+
+func _build_camera() -> void:
+	_camera = Camera3D.new()
+	_camera.position = Vector3(0.0, 4.3, 8.8)
+	_camera.rotation_degrees = Vector3(-17.0, 180.0, 0.0)
+	_camera.current = true
+	_camera.fov = 72.0
+	add_child(_camera)
