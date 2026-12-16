@@ -183,6 +183,7 @@ async function addOsmBuildings(heightAt,minH){
   for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];area+=a[0]*b[1]-b[0]*a[1];cx+=a[0];cz+=a[1]}
   area=Math.abs(area/2);if(area<12||area>12000)continue;
   cx/=ring.length;cz/=ring.length;
+  const road=nearestRoad(cx,cz);if(!road||Math.hypot(road[0]-cx,road[1]-cz)>180)continue;
   const tags=way.tags||{},levels=parseFloat(tags['building:levels']),tagHeight=parseFloat(String(tags.height||'').replace(/[^0-9.]/g,''));
   const h=Math.max(2.8,Math.min(24,Number.isFinite(tagHeight)?tagHeight:(Number.isFinite(levels)?levels*2.8:5.8)));
   const shape=new THREE.Shape();shape.moveTo(ring[0][0],ring[0][1]);for(let i=1;i<ring.length;i++)shape.lineTo(ring[i][0],ring[i][1]);shape.closePath();
@@ -218,7 +219,7 @@ async function addOsmBuildings(heightAt,minH){
    roof.rotation.x=-Math.PI/2;roof.position.y=base+h+.04;roof.castShadow=true;group.add(roof);
   }
   // Put a restrained pair of windows on the facade facing the nearest road.
-  const road=nearestRoad(cx,cz),rv=road?new THREE.Vector2(road[0]-cx,road[1]-cz).normalize():new THREE.Vector2(0,1);
+  const rv=new THREE.Vector2(road[0]-cx,road[1]-cz).normalize();
   let chosen=null,best=-Infinity;
   for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<3)continue;const nx=-dz/len,nz=dx/len,dot=nx*rv.x+nz*rv.y;if(dot>best){best=dot;chosen={a,b,dx,dz,len,nx,nz}}}
   if(chosen&&h>3.2){
@@ -248,16 +249,17 @@ async function addOsmStreetDetails(heightAt,minH){
  const q='[out:json][timeout:35];(way["barrier"~"fence|wall|hedge"]('+bb.join(',')+');node["natural"="tree"]('+bb.join(',')+'););out body geom;';
  const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));if(!res.ok)throw Error('OSM details '+res.status);
  const data=await res.json();let fences=0,trees=0;
+ const nearRoute=(lon,lat,max=140)=>{const p=local([lon,lat]);let best=Infinity;for(const r of roadCenter){const d=Math.hypot(r[0]-p[0],r[1]-p[1]);if(d<best)best=d}return best<=max};
  const fenceMat=new THREE.MeshStandardMaterial({color:0x756b5c,roughness:1}),hedgeMat=new THREE.MeshStandardMaterial({color:0x526b48,roughness:1});
  for(const e of data.elements||[]){
-  if(e.type==='node'&&e.lat&&e.lon){
+  if(e.type==='node'&&e.lat&&e.lon&&nearRoute(e.lon,e.lat,140)){
    const p=local([e.lon,e.lat]),y=sampleY([e.lon,e.lat],heightAt,minH);
    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,2.1,6),new THREE.MeshStandardMaterial({color:0x65503b,roughness:1}));
    trunk.position.set(p[0],y+1.05,p[1]);trunk.castShadow=true;group.add(trunk);
    const crown=new THREE.Mesh(new THREE.SphereGeometry(1.6,7,6),new THREE.MeshStandardMaterial({color:0x496b45,roughness:1}));
    crown.position.set(p[0],y+3.2,p[1]);crown.scale.set(1.0,1.15,1.0);crown.castShadow=true;group.add(crown);trees++;
   }
-  if(e.type==='way'&&e.geometry&&e.geometry.length>1&&e.tags?.barrier){
+  if(e.type==='way'&&e.geometry&&e.geometry.length>1&&e.tags?.barrier&&e.geometry.some(p=>nearRoute(p.lon,p.lat,140))){
    const kind=e.tags.barrier,wallHeight=Math.max(.65,Math.min(2.8,parseFloat(e.tags.height)|| (kind==='wall'?1.6:kind==='hedge'?1.35:1.25)));
    if(['fence','wall','hedge'].includes(kind)){
     const wood=new THREE.MeshStandardMaterial({color:kind==='wall'?0x9b9588:kind==='hedge'?0x526b48:0x756653,roughness:1});
@@ -373,7 +375,7 @@ function driveUpdate(dt){
  document.getElementById('gear').textContent=carSpeed<-.5?'R · задний ход':Math.abs(carSpeed)<.5?'N · старт':'D · движение';if(raceStarted){const sec=(performance.now()-raceStartedAt)/1000;document.getElementById('raceTime').textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(Math.floor(sec%60)).padStart(2,'0')+'.'+String(Math.floor((sec%1)*100)).padStart(2,'0')}
 }
 
-async function init(){try{status('Фиксирую контрольные точки Яндекса без автопрокладки…');const route=await loadRoute();status('Загружаю цифровые высоты рельефа…');const heightAt=await loadHeightSampler(route);const info=buildTerrain(heightAt);window.heightAt=heightAt;window.minH=info.minY;status('Строю игровое полотно и разметку…');buildRoad(route.geometry.coordinates,heightAt,info.minY);routeLength=route.distance;try{await addOsmRoadNetwork(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить боковые дороги OSM',e)}try{await addOsmBuildings(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить здания OSM',e)}try{await addOsmStreetDetails(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить ограждения и деревья OSM',e)}addMarkers();const start=roadCenter[2]||[0,0],ahead=roadCenter[8]||[0,1],heading=Math.atan2(ahead[0]-start[0],ahead[1]-start[1]);makeStartArch(start,heading,heightAt,info.minY);selectCar(activeCarType);const routeLabel=route.fallback?'Резервный режим: геометрия по контрольным точкам Яндекс · OSM недоступен':'Дорожная геометрия OSM · '+route.roadWays+' дорог · привязано '+route.snapped+'/'+points.length+' точек · макс. отступ '+route.maxSnap.toFixed(1)+' м';status(routeLabel+' · '+(route.distance/1000).toFixed(2)+' км');document.getElementById('info').textContent='ДНЕВНАЯ ГОНКА · НАХОДКА. Две машины на стартовой линии. Выбирай автомобиль и нажимай газ.';document.getElementById('export').disabled=false;}catch(e){console.error(e);status('Не удалось собрать модель: '+e.message+'. Проверь подключение к источникам маршрута/рельефа.');}}
+async function init(){try{status('Фиксирую контрольные точки Яндекса без автопрокладки…');const route=await loadRoute();status('Загружаю цифровые высоты рельефа…');const heightAt=await loadHeightSampler(route);const info=buildTerrain(heightAt);window.heightAt=heightAt;window.minH=info.minY;status('Строю игровое полотно и разметку…');buildRoad(route.geometry.coordinates,heightAt,info.minY);routeLength=route.distance;// Не рисуем всю дорожную сеть района: игровое полотно строится только по маршруту Яндекса.try{await addOsmBuildings(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить здания OSM',e)}try{await addOsmStreetDetails(heightAt,info.minY)}catch(e){console.warn('Не удалось загрузить ограждения и деревья OSM',e)}addMarkers();const start=roadCenter[2]||[0,0],ahead=roadCenter[8]||[0,1],heading=Math.atan2(ahead[0]-start[0],ahead[1]-start[1]);makeStartArch(start,heading,heightAt,info.minY);selectCar(activeCarType);const routeLabel=route.fallback?'Резервный режим: маршрут по контрольным точкам Яндекс':'Трасса по точкам Яндекс · привязано '+route.snapped+'/'+points.length+' точек · макс. отступ '+route.maxSnap.toFixed(1)+' м';status(routeLabel+' · '+(route.distance/1000).toFixed(2)+' км');document.getElementById('info').textContent='ДНЕВНАЯ ГОНКА · НАХОДКА. Две машины на стартовой линии. Выбирай автомобиль и нажимай газ.';document.getElementById('export').disabled=false;}catch(e){console.error(e);status('Не удалось собрать модель: '+e.message+'. Проверь подключение к источникам маршрута/рельефа.');}}
 document.getElementById('export').disabled=true;document.getElementById('home').onclick=()=>{camera.position.set(0,420,700);controls.target.set(0,0,0)};document.getElementById('follow').onclick=()=>{if(!roadCenter.length)return;const p=roadCenter[Math.floor(roadCenter.length*.45)];controls.target.set(p[0],100,p[1]);camera.position.set(p[0]+45,125,p[1]+80)};
 document.getElementById('export').onclick=()=>{status('Готовлю GLB…');new GLTFExporter().parse(group,result=>{const blob=new Blob([result],{type:'model/gltf-binary'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nakhodka-track.glb';a.click();URL.revokeObjectURL(url);status('Экспорт GLB готов. Модель можно открыть в Blender, Unity или Unreal Engine.');},e=>status('Ошибка экспорта: '+e.message),{binary:true})};
 document.getElementById('map').onclick=()=>location.href='./index.html';
