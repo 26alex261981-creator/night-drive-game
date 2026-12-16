@@ -42,9 +42,22 @@ jobs:
           use-dotnet: false
           include-templates: true
 
-      - name: Configure Godot Android SDK and debug signing
+      - name: Configure Godot Android SDK and signing keys
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           mkdir -p "$HOME/.config/godot" "$HOME/.android"
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Persistent signing secrets are missing. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD in GitHub repository Actions secrets."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/roadrace-release.jks"
+          test -s "$HOME/.android/roadrace-release.jks"
+          keytool -list -keystore "$HOME/.android/roadrace-release.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS"
           if [ ! -f "$HOME/.android/debug.keystore" ]; then
             keytool -genkeypair -v \
               -keystore "$HOME/.android/debug.keystore" \
@@ -131,14 +144,17 @@ jobs:
           ALIGNED="godot/build/NakhodkaRoadRace-aligned.apk"
           SIGNED="godot/build/NakhodkaRoadRace-signed.apk"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.1"
+          ANDROID_KEYSTORE_PASSWORD="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
+          ANDROID_KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
+          ANDROID_KEY_PASSWORD="${{ secrets.ANDROID_KEY_PASSWORD }}"
 
-          # APK must be aligned before signing. apksigner writes the Android-native
-          # v2/v3 signing block required by targetSdk 35.
+          # APK must be aligned before signing. Use one persistent private key
+          # so every release has the same signer and can update the installed app.
           "$BUILD_TOOLS/zipalign" -f -v 4 "$APK" "$ALIGNED"
           "$BUILD_TOOLS/apksigner" sign \
-            --ks "$HOME/.android/debug.keystore" \
-            --ks-key-alias androiddebugkey \
-            --ks-pass pass:android --key-pass pass:android \
+            --ks "$HOME/.android/roadrace-release.jks" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
             --min-sdk-version 24 \
             --v1-signing-enabled false \
             --v2-signing-enabled true \
