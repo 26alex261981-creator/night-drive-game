@@ -1,0 +1,68 @@
+/* Road-centerline reconstruction from OSM ways while preserving every supplied control point. */
+(()=> {
+ const rad=Math.PI/180, R=6371000;
+ const project=(p,lat0,lon0)=>[(p[0]-lon0)*rad*R*Math.cos(lat0*rad),(p[1]-lat0)*rad*R];
+ const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ const key=p=>Math.round(p[0]*1000)+','+Math.round(p[1]*1000);
+ const nearestOnSegment=(p,a,b)=>{
+  const dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy;
+  const t=l2?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l2)):0;
+  const q=[a[0]+t*dx,a[1]+t*dy];
+  return {q,t,d:dist(p,q)};
+ };
+ class Heap{
+  constructor(){this.a=[]}
+  push(v){let i=this.a.length;this.a.push(v);while(i){let p=(i-1)>>1;if(this.a[p][0]<=v[0])break;this.a[i]=this.a[p];i=p}this.a[i]=v}
+  pop(){if(!this.a.length)return null;const top=this.a[0],last=this.a.pop();if(this.a.length){let i=0;while(true){let l=i*2+1,r=l+1;if(l>=this.a.length)break;let c=r<this.a.length&&this.a[r][0]<this.a[l][0]?r:l;if(this.a[c][0]>=last[0])break;this.a[i]=this.a[c];i=c}this.a[i]=last}return top}
+ }
+ async function build(points){
+  const minLon=Math.min(...points.map(p=>p[0]))-.002,maxLon=Math.max(...points.map(p=>p[0]))+.002,minLat=Math.min(...points.map(p=>p[1]))-.002,maxLat=Math.max(...points.map(p=>p[1]))+.002;
+  const bbox=[minLat,minLon,maxLat,maxLon].join(',');
+  const q='[out:json][timeout:35];way[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road)$"]('+bbox+');out geom;';
+  const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));
+  if(!res.ok)throw Error('OSM roads HTTP '+res.status);
+  const data=await res.json();window.__nakhodkaOsmRoads=data;
+  const lat0=(minLat+maxLat)/2,lon0=(minLon+maxLon)/2;
+  const segments=[];
+  for(const way of data.elements||[]){
+   const g=way.geometry;if(!g||g.length<2)continue;
+   for(let i=1;i<g.length;i++){
+    const a=project([g[i-1].lon,g[i-1].lat],lat0,lon0),b=project([g[i].lon,g[i].lat],lat0,lon0);
+    if(dist(a,b)>0.25)segments.push({a,b,splits:[]});
+   }
+  }
+  if(!segments.length)throw Error('В OSM не найдены линии автомобильных дорог');
+  const controls=points.map(p=>project(p,lat0,lon0));
+  const snaps=controls.map(p=>{
+   let best=null;
+   for(const s of segments){const hit=nearestOnSegment(p,s.a,s.b);if(!best||hit.d<best.d)best={...hit,segment:s}}
+   if(!best||best.d>65)throw Error('Контрольная точка дальше 65 м от дорожной линии OSM');
+   const node={xy:best.q,control:p};best.segment.splits.push({t:best.t,xy:best.q});return node;
+  });
+  const adj=new Map(),coords=new Map();
+  const ensure=p=>{const k=key(p);if(!adj.has(k)){adj.set(k,[]);coords.set(k,p)}return k};
+  const link=(a,b)=>{const ka=ensure(a),kb=ensure(b),w=dist(a,b);if(w<.001)return;adj.get(ka).push([kb,w]);adj.get(kb).push([ka,w])};
+  for(const s of segments){
+   const all=[{t:0,xy:s.a},...s.splits,{t:1,xy:s.b}].sort((a,b)=>a.t-b.t);
+   const unique=[];for(const x of all)if(!unique.length||dist(unique[unique.length-1].xy,x.xy)>.02)unique.push(x);
+   for(let i=1;i<unique.length;i++)link(unique[i-1].xy,unique[i].xy);
+  }
+  const controlKeys=snaps.map((s,i)=>{const exact=controls[i],k=ensure(exact);link(exact,s.xy);return k});
+  const route=[];
+  for(let i=0;i<controlKeys.length-1;i++){
+   const start=controlKeys[i],goal=controlKeys[i+1],heap=new Heap(),d=new Map([[start,0]]),prev=new Map();heap.push([0,start]);
+   while(true){const cur=heap.pop();if(!cur)break;const [cost,k]=cur;if(cost!==d.get(k))continue;if(k===goal)break;
+    for(const [nk,w] of adj.get(k)||[]){const nd=cost+w;if(nd<(d.get(nk)??Infinity)){d.set(nk,nd);prev.set(nk,k);heap.push([nd,nk])}}
+   }
+   if(!d.has(goal))throw Error('Не удалось соединить дорожным графом контрольные точки '+(i+1)+' и '+(i+2));
+   const part=[];let k=goal;while(k!==start){part.push(coords.get(k));k=prev.get(k);if(!k)throw Error('Ошибка восстановления дорожного пути')}part.push(coords.get(start));part.reverse();
+   if(i)part.shift();route.push(...part);
+  }
+  const unproject=p=>[lon0+p[0]/(R*Math.cos(lat0*rad))*180/Math.PI,lat0+p[1]/R*180/Math.PI];
+  const coordinates=route.map(unproject);
+  // Replace each virtual graph endpoint with the exact source coordinate, without dropping any intermediate road vertices.
+  points.forEach((p,i)=>{const target=controls[i];let best=0,bd=Infinity;for(let j=0;j<route.length;j++){const d=dist(route[j],target);if(d<bd){bd=d;best=j}}coordinates[best]=p.slice()});
+  return {coordinates,snapped:snaps.length,maxSnap:Math.max(...snaps.map(s=>s.d||0)),roadWays:(data.elements||[]).length};
+ }
+ window.buildRoadRouteFromOSM=build;
+})();
