@@ -61,7 +61,6 @@ const toTile=(lon,lat,z)=>{const n=2**z,x=(lon+180)/360*n,rad=lat*Math.PI/180,y=
 const bounds=points.reduce((b,p)=>({minLon:Math.min(b.minLon,p[0]),maxLon:Math.max(b.maxLon,p[0]),minLat:Math.min(b.minLat,p[1]),maxLat:Math.max(b.maxLat,p[1])}),{minLon:180,maxLon:-180,minLat:90,maxLat:-90});
 const centerLon=(bounds.minLon+bounds.maxLon)/2,centerLat=(bounds.minLat+bounds.maxLat)/2,cos=Math.cos(centerLat*Math.PI/180);
 const local=p=>[(p[0]-centerLon)*111320*cos,(p[1]-centerLat)*111320];
-const routeUrl='https://router.project-osrm.org/route/v1/driving/'+points.map(p=>p.join(',')).join(';')+'?overview=full&geometries=geojson&steps=true';
 function loadRoute(){
  const coordinates=points.map(p=>[p[0],p[1]]);
  const R=6371000,toRad=v=>v*Math.PI/180;
@@ -72,6 +71,32 @@ function loadRoute(){
   distance+=2*R*Math.asin(Math.sqrt(h));
  }
  return {geometry:{type:'LineString',coordinates},distance,duration:distance/11.11};
+}
+async function loadHeightSampler(route){
+ const coords=route.geometry.coordinates;
+ let minLon=Infinity,maxLon=-Infinity,minLat=Infinity,maxLat=-Infinity;
+ coords.forEach(p=>{minLon=Math.min(minLon,p[0]);maxLon=Math.max(maxLon,p[0]);minLat=Math.min(minLat,p[1]);maxLat=Math.max(maxLat,p[1])});
+ minLat-=.003;maxLat+=.003;minLon-=.004;maxLon+=.004;
+ const z=13,a=toTile(minLon,maxLat,z),b=toTile(maxLon,minLat,z);
+ const x0=Math.floor(a.x),x1=Math.floor(b.x),y0=Math.floor(a.y),y1=Math.floor(b.y);
+ const canvas=document.createElement('canvas');canvas.width=(x1-x0+1)*256;canvas.height=(y1-y0+1)*256;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ await Promise.all(Array.from({length:(x1-x0+1)*(y1-y0+1)},async(_,i)=>{
+  const tx=x0+i%(x1-x0+1),ty=y0+Math.floor(i/(x1-x0+1)),img=new Image();
+  img.crossOrigin='anonymous';img.src='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+z+'/'+tx+'/'+ty+'.png';
+  await new Promise((ok,fail)=>{img.onload=ok;img.onerror=fail});
+  ctx.drawImage(img,(tx-x0)*256,(ty-y0)*256);
+ }));
+ const data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+ const read=(x,y)=>{
+  const ix=Math.max(0,Math.min(canvas.width-1,x)),iy=Math.max(0,Math.min(canvas.height-1,y)),k=(iy*canvas.width+ix)*4;
+  return data[k]*256+data[k+1]+data[k+2]/256-32768;
+ };
+ return (lon,lat)=>{
+  const t=toTile(lon,lat,z),px=(t.x-x0)*256,py=(t.y-y0)*256,x=Math.floor(px),y=Math.floor(py),fx=px-x,fy=py-y;
+  const h00=read(x,y),h10=read(x+1,y),h01=read(x,y+1),h11=read(x+1,y+1);
+  return (h00*(1-fx)+h10*fx)*(1-fy)+(h01*(1-fx)+h11*fx)*fy;
+ };
 }
 function buildTerrain(heightAt){
  const w=(bounds.maxLon-bounds.minLon)*111320*cos+700,d=(bounds.maxLat-bounds.minLat)*111320+700,seg=190,geo=new THREE.PlaneGeometry(w,d,seg,Math.max(100,Math.round(seg*d/w)));geo.rotateX(-Math.PI/2);const pos=geo.attributes.position;
@@ -271,7 +296,7 @@ function placeGridCars(){
  if(!roadCenter.length)return;
  const a=roadCenter[2]||roadCenter[0],b=roadCenter[8]||roadCenter[1]||[a[0],a[1]+1];carHeading=Math.atan2(b[0]-a[0],b[1]-a[1]);
  const rx=Math.cos(carHeading),rz=-Math.sin(carHeading),lon=centerLon+a[0]/(111320*cos),lat=centerLat+a[1]/111320;
- const y=window.heightAt?((window.heightAt(lon,lat)-window.minH)*1.15):0;
+ const y=window.heightAt?((window.heightAt(lon,lat)-window.minH)*1.25):0;
  if(!rivalCar){rivalCar=makeCar('honda');group.add(rivalCar)}
  if(!activeCar){activeCar=makeCar(activeCarType);group.add(activeCar)}
  const left=new THREE.Vector3(a[0]-rx*1.35,y+.05,a[1]-rz*1.35),right=new THREE.Vector3(a[0]+rx*1.35,y+.05,a[1]+rz*1.35);
@@ -303,7 +328,7 @@ function driveUpdate(dt){
  const distance=carSpeed*dt,dx=Math.sin(carHeading)*distance,dz=Math.cos(carHeading)*distance;
  activeCar.position.x+=dx;activeCar.position.z+=dz;activeCar.rotation.y=carHeading;
  const lon=centerLon+activeCar.position.x/(111320*cos),lat=centerLat+activeCar.position.z/111320;
- const ground=window.heightAt?((window.heightAt(lon,lat)-window.minH)*1.15):0;
+ const ground=window.heightAt?((window.heightAt(lon,lat)-window.minH)*1.25):0;
  activeCar.position.y=ground+.05;
  const camDist=activeCarType==='honda'?10:11,behind=new THREE.Vector3(-Math.sin(carHeading)*camDist,5.1,-Math.cos(carHeading)*camDist);
  const desired=activeCar.position.clone().add(behind);camera.position.lerp(desired,Math.min(1,dt*3.2));
