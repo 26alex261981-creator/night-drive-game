@@ -77,6 +77,11 @@ jobs:
       - name: Import project
         run: godot --headless --editor --path godot --quit
 
+      - name: Start Android Debug Bridge
+        run: |
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          "$ANDROID_HOME/platform-tools/adb" devices
+
       - name: Install Godot Gradle Android build template
         run: |
           godot --headless --editor --path godot --install-android-build-template --quit
