@@ -131,6 +131,7 @@ function buildRoad(coords,heightAt,minH){const path=resample(coords,5);roadCente
 async function addOsmRoadNetwork(heightAt,minH){
  const bb=[bounds.minLat-.003,bounds.minLon-.004,bounds.maxLat+.003,bounds.maxLon+.004];
  const data=window.__nakhodkaOsmRoads||await (async()=>{const q='[out:json][timeout:25];way[highway]('+bb.join(',')+');out geom;';const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));if(!res.ok)throw Error('OSM road network '+res.status);return await res.json()})();
+ if(!data||!Array.isArray(data.elements)||!data.elements.length)throw Error('Дорожные данные не загружены: локальный data/nakhodka-roads.geojson отсутствует или пуст, Overpass не вернул сеть');
  const asphalt=new THREE.MeshStandardMaterial({color:0x343a3b,roughness:.98,side:THREE.DoubleSide});
  const shoulder=new THREE.MeshStandardMaterial({color:0x777d78,roughness:1,side:THREE.DoubleSide});
  const excluded=new Set(['footway','path','steps','cycleway','pedestrian','bridleway','construction','proposed','corridor']);
@@ -157,6 +158,7 @@ async function addOsmRoadNetwork(heightAt,minH){
   makeRibbon(pts,width,asphalt,.56);
   ways++;vertices+=pts.length;
  }
+ if(!ways)throw Error('В загруженных данных нет автомобильных дорожных участков. Проверь GeoJSON/OSM bbox.');
  status('Дорожная сеть OSM: '+ways+' участков · '+vertices+' точек · боковые дороги и перекрёстки показаны отдельными полотнами');
 }
 async function addOsmBuildings(heightAt,minH){
