@@ -120,6 +120,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p godot/build
+          # Give every published build a monotonically increasing versionCode.
+          sed -i "s/^version\/code=.*/version\/code=${GITHUB_RUN_NUMBER}/" godot/export_presets.cfg
           success=0
           for attempt in 1 2 3 4; do
             echo "Android export attempt $attempt/4"
@@ -156,7 +158,7 @@ jobs:
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
             --min-sdk-version 24 \
-            --v1-signing-enabled false \
+            --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
             --out "$SIGNED" "$ALIGNED"
@@ -164,6 +166,7 @@ jobs:
 
           # Verify the modern Android signing schemes used by targetSdk 35.
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee godot/build/apksigner-verification.txt
+          grep -q "Verified using v1 scheme (JAR signing): true" godot/build/apksigner-verification.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" godot/build/apksigner-verification.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" godot/build/apksigner-verification.txt
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
