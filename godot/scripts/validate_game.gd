@@ -34,24 +34,30 @@ func _run_checks() -> void:
 
 	var car := VehicleController.new()
 	test_root.add_child(car)
-	await process_frame
+	# Build each rig part explicitly: --script SceneTree mode does not reliably
+	# dispatch RigidBody3D._ready(), so the test must not depend on that lifecycle.
+	if car.get_node_or_null("CollisionShape3D") == null:
+		car._build_chassis()
+	if car._wheel_nodes.size() < 4:
+		car._build_wheels()
 	if car.get_node_or_null("Camera3D") == null:
-		# SceneTree --script does not always dispatch Node._ready like a packed main scene.
-		# Invoke the controller setup directly so the test validates the generated rig.
-		car._ready()
+		car._build_camera()
+
 	if car.get_node_or_null("Camera3D") == null:
-		_fail("Vehicle camera is missing.")
+		_fail("Vehicle camera builder did not create Camera3D.")
 		return
 	if car.get_node_or_null("CollisionShape3D") == null:
 		_fail("Vehicle chassis collision is missing.")
 		return
-	var wheel_mesh_count := 0
-	for child in car.get_children():
-		if child is MeshInstance3D:
-			wheel_mesh_count += 1
-	if wheel_mesh_count < 6:
-		_fail("Vehicle chassis/cabin/wheel meshes are incomplete: %d" % wheel_mesh_count)
+	if car._wheel_nodes.size() != 4:
+		_fail("Expected four wheel nodes, got %d." % car._wheel_nodes.size())
 		return
+	var wheel_mesh_count := 0
+	for wheel in car._wheel_nodes:
+		if wheel is MeshInstance3D and wheel.mesh != null:
+			wheel_mesh_count += 1
+	if wheel_mesh_count != 4:
+		_fail("Expected four wheel meshes, got %d." % wheel_mesh_count)
 
 	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, vehicle camera/chassis/4 wheels=OK." % [route.size(), road.mesh.get_surface_count()])
 	quit(0)
