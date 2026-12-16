@@ -50,7 +50,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 const el=document.getElementById('view'),status=t=>document.getElementById('status').textContent=t;
-const points=[[132.852038,42.782153],[132.840571,42.791308],[132.821501,42.778445],[132.812297,42.779916]];
+const points=[[132.851961,42.782177],[132.841229,42.791886],[132.839409,42.790433],[132.835456,42.789757],[132.832166,42.788147],[132.829390,42.783642],[132.829242,42.778484],[132.828136,42.778302],[132.822904,42.778579],[132.815220,42.780527],[132.813943,42.781223]];
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x83b9e8);scene.fog=new THREE.Fog(0xb9d4e8,1200,4300);
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,10000);camera.position.set(0,420,700);
 const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;el.appendChild(renderer.domElement);
