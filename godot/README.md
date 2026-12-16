@@ -10,7 +10,9 @@ This is the separate Godot 4 project. The legacy browser game is intentionally l
 - Generates a continuous asphalt ribbon and a daytime preview scene.
 - Builds a terrain mesh from Terrarium elevation tiles (zoom 15), with static collision.
 - Caches downloaded elevation tiles in `user://dem_cache` after the first successful download.
-- Adds a temporary vehicle placeholder; production vehicle physics and licensed vehicle assets are next.
+- Adds a temporary blue vehicle proxy driven by a custom `RigidBody3D` controller with raycast suspension, tire forces, steering, braking, and handbrake.
+- Adds on-screen touch controls for Android and keyboard controls for desktop.
+- The current car is a physics test proxy, not a licensed or photorealistic Subaru Levorg model.
 
 ## Open
 
