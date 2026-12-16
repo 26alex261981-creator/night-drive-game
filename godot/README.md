@@ -37,3 +37,5 @@ Elevation is fetched on first launch from AWS Terrain Tiles in Mapzen Terrarium 
 
 
 Android packaging uses the Gradle source template unpacked from Godot's `android_source.zip` in CI.
+
+APK rebuild: verify Android APK Signature Scheme v2 and v3; legacy v1 is not a required CI gate.
