@@ -20,11 +20,33 @@
   const bbox=[minLat,minLon,maxLat,maxLon].join(',');
   const q='[out:json][timeout:35];way[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road)$"]('+bbox+');out geom;';
   let data=null,lastError='';
+  // Prefer a committed, same-origin GeoJSON snapshot. This avoids browser CORS,
+  // Overpass rate limits and makes the road layer deterministic on every launch.
+  try{
+   const localRes=await fetch('./data/nakhodka-roads.geojson',{cache:'no-store'});
+   if(localRes.ok){
+    const geo=await localRes.json();
+    if(geo&&geo.type==='FeatureCollection'&&Array.isArray(geo.features)){
+     const elements=geo.features.filter(f=>f&&f.geometry&&['LineString','MultiLineString'].includes(f.geometry.type))
+      .flatMap((f,i)=>{
+       const lines=f.geometry.type==='LineString'?[f.geometry.coordinates]:f.geometry.coordinates;
+       const highway=(f.properties&& (f.properties.highway||f.properties.fclass||f.properties.type))||'unclassified';
+       return lines.filter(line=>Array.isArray(line)&&line.length>1).map((line,j)=>({
+        id:(f.properties&&f.properties.osm_id)||('local-'+i+'-'+j),
+        tags:{...(f.properties||{}),highway},
+        geometry:line.map(p=>({lon:Number(p[0]),lat:Number(p[1])})).filter(p=>Number.isFinite(p.lon)&&Number.isFinite(p.lat))
+       }));
+      }).filter(w=>w.geometry.length>1);
+     if(elements.length)data={elements,source:'local-geojson'};
+    }
+   }
+  }catch(e){lastError='Локальный GeoJSON не прочитан: '+((e&&e.message)||String(e))}
+
   const direct=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.nchc.org.tw/api/interpreter'];
   const urls=[...direct.map(u=>u+'?data='+encodeURIComponent(q)),
    'https://corsproxy.io/?url='+encodeURIComponent(direct[0]+'?data='+encodeURIComponent(q)),
    'https://api.allorigins.win/raw?url='+encodeURIComponent(direct[0]+'?data='+encodeURIComponent(q))];
-  for(const url of urls){
+  if(!data)for(const url of urls){
    try{
     const res=await fetch(url);
     if(!res.ok){lastError='HTTP '+res.status+' при запросе дорожных данных';continue}
@@ -86,7 +108,7 @@
   const coordinates=route.map(unproject);
   // Replace each virtual graph endpoint with the exact source coordinate, without dropping any intermediate road vertices.
   points.forEach((p,i)=>{const target=controls[i];let best=0,bd=Infinity;for(let j=0;j<route.length;j++){const d=dist(route[j],target);if(d<bd){bd=d;best=j}}coordinates[best]=p.slice()});
-  return {coordinates,snapped:snaps.length,maxSnap:Math.max(...snaps.map(s=>s.d||0)),roadWays:(data.elements||[]).length};
+  return {coordinates,snapped:snaps.length,maxSnap:Math.max(...snaps.map(s=>s.d||0)),roadWays:(data.elements||[]).length,source:data.source||'overpass'};
  }
  window.buildRoadRouteFromOSM=build;
 })();
