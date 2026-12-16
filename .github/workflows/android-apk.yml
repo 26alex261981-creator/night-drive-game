@@ -101,13 +101,26 @@ jobs:
       - name: Validate route
         run: godot --headless --path godot --script res://scripts/validate_route.gd
 
-      - name: Export Android APK with Gradle
+      - name: Export Android APK with Gradle (retry on repository throttling)
         run: |
+          set -euo pipefail
           mkdir -p godot/build
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore" \
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey" \
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android" \
-          godot --headless --path godot --export-debug "Android" build/NakhodkaRoadRace.apk --verbose
+          success=0
+          for attempt in 1 2 3 4; do
+            echo "Android export attempt $attempt/4"
+            if GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore" \
+              GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey" \
+              GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android" \
+              godot --headless --path godot --export-debug "Android" build/NakhodkaRoadRace.apk --verbose; then
+              success=1
+              break
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              sleep $((attempt * 45))
+            fi
+          done
+          test "$success" -eq 1
+          test -s godot/build/NakhodkaRoadRace.apk
 
       - name: Verify APK signature, alignment and manifest
         run: |
@@ -131,6 +144,19 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" | tee godot/build/apk-permissions.txt
           unzip -t "$APK" | tail -2
 
+      - name: Package verified APK and create checksum
+        run: |
+          set -euxo pipefail
+          cd godot/build
+          zip -0 -j NakhodkaRoadRace.zip NakhodkaRoadRace.apk
+          sha256sum NakhodkaRoadRace.apk NakhodkaRoadRace.zip > SHA256SUMS.txt
+          unzip -t NakhodkaRoadRace.zip
+          unzip -p NakhodkaRoadRace.zip NakhodkaRoadRace.apk | sha256sum | tee extracted-apk.sha256
+          EXPECTED="$(sha256sum NakhodkaRoadRace.apk | cut -d' ' -f1)"
+          ACTUAL="$(cut -d' ' -f1 extracted-apk.sha256)"
+          test "$EXPECTED" = "$ACTUAL"
+          sha256sum -c SHA256SUMS.txt
+
       - name: Upload APK diagnostics
         uses: actions/upload-artifact@v4
         with:
@@ -147,7 +173,10 @@ jobs:
           tag_name: android-latest
           name: NakhodkaRoadRace Android APK
           body: Автоматическая Android-сборка игры Nakhodka Road Race. APK подписан debug-ключом.
-          files: godot/build/NakhodkaRoadRace.apk
+          files: |
+            godot/build/NakhodkaRoadRace.apk
+            godot/build/NakhodkaRoadRace.zip
+            godot/build/SHA256SUMS.txt
           overwrite_files: true
           make_latest: true
           fail_on_unmatched_files: true
@@ -156,6 +185,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NakhodkaRoadRace-Android-debug
-          path: godot/build/NakhodkaRoadRace.apk
+          path: |
+            godot/build/NakhodkaRoadRace.apk
+            godot/build/NakhodkaRoadRace.zip
+            godot/build/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
