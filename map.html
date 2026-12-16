@@ -19,19 +19,20 @@ h1{font-size:17px;margin:0 0 5px}#sub{font-size:12px;color:#526a72;line-height:1
 <div id="map"></div>
 <div id="panel">
 <h1>3D-ТРАССА ПО РЕАЛЬНЫМ ДОРОГАМ · НАХОДКА</h1>
-<div id="sub">41 контрольная координата Яндекса в исходном порядке. Маршрут не перестраивается сторонним роутером; высоты отображаются по цифровой модели рельефа.</div>
+<div id="sub">41 контрольная координата Яндекса сохранена. Между ними линия собирается по геометрии реальных дорог OSM; высоты берутся из цифровой модели рельефа.</div>
 <div id="status">Загружаю рельеф и дорожную геометрию…</div>
 <div id="buttons">
 <button class="btn active" id="terrain">3D-рельеф: вкл.</button>
 <button class="btn active" id="sat">Спутник</button>
 <button class="btn" id="roads">Схема дорог</button>
 <button class="btn" id="fit">Весь маршрут</button>
-<a class="btn" href="./game.html" style="text-decoration:none;display:inline-block">Игровая 3D-модель</a>
+<a class="btn" href="./game.html" style="text-decoration:none;display:inline-block">Игровая 3D-модель</a><a class="btn" href="./buildings.html" style="text-decoration:none;display:inline-block">Проект домов</a>
 </div>
 </div>
-<div id="legend">Асфальтовое полотно шириной около 7 м построено по оси дорожного маршрута и повторяет 3D-рельеф. Серый край показывает обочину. Перекрёстки и боковые дороги остаются на подложке; искусственные ответвления не добавляются. Линия проходит строго через контрольные координаты; между соседними точками не выполняется автоматическая прокладка дороги.</div>
+<div id="legend">Асфальтовое полотно шириной около 7 м следует дорожной геометрии OSM между контрольными точками Яндекса и повторяет DEM-рельеф. Спутниковая подложка нужна для визуальной проверки: неполные или ошибочные данные OSM необходимо сверять по снимку. Дома и ручная дорисовка — в разделе «Проект домов».</div>
 <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@turf/turf@7.2.0/turf.min.js"></script>
+<script src="./route-builder.js"></script>
 <script>
 (()=>{
 const points=[
@@ -228,8 +229,10 @@ function addControlPoints(){
   new maplibregl.Marker({element:el}).setLngLat(p).setPopup(new maplibregl.Popup({offset:18}).setText('Контрольная точка '+(i+1)+' · '+p[1].toFixed(6)+', '+p[0].toFixed(6))).addTo(map);
  });
 }
-function loadRoadRoute(){
- const routeFeature={type:'Feature',properties:{source:'41 exact Yandex control coordinates'},geometry:{type:'LineString',coordinates:points}};
+async function loadRoadRoute(){
+ const built=await window.buildRoadRouteFromOSM(points);
+ const routeCoordinates=built.coordinates;
+ const routeFeature={type:'Feature',properties:{source:'41 Yandex control points traced along OSM road geometry'},geometry:{type:'LineString',coordinates:routeCoordinates}};
  const roadbed=turf.buffer(routeFeature,4.6,{units:'meters'});
  const asphalt=turf.buffer(routeFeature,3.5,{units:'meters'});
  map.addSource('route',{type:'geojson',data:routeFeature});
@@ -239,7 +242,7 @@ function loadRoadRoute(){
  map.addLayer({id:'asphalt-fill',type:'fill',source:'asphalt',paint:{'fill-color':'#343b3d','fill-opacity':0.98,'fill-outline-color':'#252c2e'}});
  map.addLayer({id:'route-axis',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#d9c77a','line-width':['interpolate',['linear'],['zoom'],12,0.7,17,1.25],'line-opacity':0.88,'line-dasharray':[3,5]}});
  const km=(turf.length(routeFeature,{units:'kilometers'})).toFixed(2).replace('.',',');
- status('Точная ломаная через 41 координату Яндекса · '+km+' км · высоты берутся из того же DEM-рельефа. Без OSRM и автоматического изменения поворотов.');
+ status('По дорожной геометрии OSM: '+built.roadWays+' дорог · привязано '+built.snapped+'/41 точек · макс. отступ '+built.maxSnap.toFixed(1)+' м · '+km+' км. Контрольные точки сохранены.');
 }
 map.on('load',async()=>{
  try{
