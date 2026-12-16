@@ -31,6 +31,7 @@ func _ready() -> void:
 	add_child(road)
 
 	_add_start_car(route_points[0], route_points[1])
+	_add_touch_controls()
 	print("Loaded canonical route: %d vertices. DEM elevation range: %.1f–%.1f m." % [
 		route_points.size(),
 		float(terrain_result.min_height),
@@ -88,6 +89,7 @@ func _add_flat_fallback(points: PackedVector3Array) -> void:
 	var road := RoadBuilder.build_road(points, ROAD_WIDTH, 0.1, road_material)
 	add_child(road)
 	_add_start_car(points[0], points[1])
+	_add_touch_controls()
 
 func _add_start_car(start: Vector3, next_point: Vector3) -> void:
 	var car := VehicleController.new()
@@ -136,3 +138,32 @@ func _add_hold_button(root: Control, caption: String, action: String, offset: Ve
 	button.button_down.connect(func(): Input.action_press(action))
 	button.button_up.connect(func(): Input.action_release(action))
 	root.add_child(button)
+
+
+func _add_touch_controls() -> void:
+	if not OS.has_feature("mobile"):
+		return
+	var layer := CanvasLayer.new()
+	layer.name = "TouchControls"
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(root)
+	_make_hold_button(root, "◀", "steer_left", Control.PRESET_BOTTOM_LEFT, Vector2(28.0, -122.0), Vector2(86.0, 86.0))
+	_make_hold_button(root, "▶", "steer_right", Control.PRESET_BOTTOM_LEFT, Vector2(124.0, -122.0), Vector2(86.0, 86.0))
+	_make_hold_button(root, "ГАЗ", "accelerate", Control.PRESET_BOTTOM_RIGHT, Vector2(-112.0, -122.0), Vector2(86.0, 86.0))
+	_make_hold_button(root, "ТОРМ", "brake", Control.PRESET_BOTTOM_RIGHT, Vector2(-210.0, -122.0), Vector2(86.0, 86.0))
+	_make_hold_button(root, "РУЧНИК", "handbrake", Control.PRESET_BOTTOM_RIGHT, Vector2(-112.0, -218.0), Vector2(86.0, 58.0))
+
+func _make_hold_button(parent: Control, caption: String, action: StringName, preset: Control.LayoutPreset, offset: Vector2, button_size: Vector2) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = button_size
+	button.set_anchors_and_offsets_preset(preset)
+	button.position = offset
+	button.size = button_size
+	button.modulate = Color(1.0, 1.0, 1.0, 0.78)
+	button.button_down.connect(func() -> void: Input.action_press(action))
+	button.button_up.connect(func() -> void: Input.action_release(action))
+	parent.add_child(button)
