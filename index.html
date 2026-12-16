@@ -2,126 +2,22 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#d5e4e8">
-<title>3D-карта маршрута · Находка</title>
-<link href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css" rel="stylesheet">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="0;url=./game.html">
+<meta name="theme-color" content="#83b9e8">
+<title>Night Drive · Находка</title>
 <style>
-*{box-sizing:border-box}html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#d5e4e8;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
-#panel{position:absolute;z-index:5;top:12px;left:12px;right:12px;max-width:460px;padding:13px 15px;border:1px solid #ffffff70;border-radius:16px;background:#f7faf3ed;color:#1c3038;box-shadow:0 7px 26px #0004;backdrop-filter:blur(8px)}
-h1{font-size:17px;margin:0 0 5px}#sub{font-size:12px;color:#526a72;line-height:1.45}#status{font-size:12px;color:#536b75;margin-top:8px}
-#buttons{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.btn{border:1px solid #b9c8c8;background:#e7eeee;color:#20343b;border-radius:9px;padding:8px 10px;font-weight:700;font-size:12px}.btn.active{background:#267b91;color:white;border-color:#267b91}
-#legend{position:absolute;z-index:4;bottom:12px;left:12px;max-width:min(460px,calc(100% - 24px));padding:9px 11px;background:#f7faf3ed;color:#263b42;border-radius:12px;font-size:11px;line-height:1.45}
-@media(max-width:600px){#panel{top:8px;left:8px;right:8px;padding:10px 11px}h1{font-size:15px}#legend{bottom:8px;left:8px}}
+html,body{margin:0;min-height:100%;background:#83b9e8;color:#10232b;font:16px system-ui,Arial}
+main{min-height:100vh;display:grid;place-content:center;text-align:center;padding:24px;box-sizing:border-box}
+a{display:inline-block;margin-top:16px;padding:13px 20px;border-radius:12px;background:#102b38;color:white;text-decoration:none;font-weight:700}
 </style>
 </head>
 <body>
-<div id="map"></div>
-<div id="panel">
-<h1>3D-ТРАССА ПО РЕАЛЬНЫМ ДОРОГАМ · НАХОДКА</h1>
-<div id="sub">Обзорная карта и отдельная игровая 3D-сцена. Открой игровую модель, чтобы осмотреть рельеф и экспортировать трассу в GLB.</div>
-<div id="status">Загружаю рельеф и дорожную геометрию…</div>
-<div id="buttons">
-<button class="btn active" id="terrain">3D-рельеф: вкл.</button>
-<button class="btn active" id="sat">Спутник</button>
-<button class="btn" id="roads">Схема дорог</button>
-<button class="btn" id="fit">Весь маршрут</button>
-<a class="btn" href="./game.html" style="text-decoration:none;display:inline-block">Игровая 3D-модель</a>
-</div>
-</div>
-<div id="legend">Асфальтовое полотно шириной около 7 м построено по оси дорожного маршрута и повторяет 3D-рельеф. Серый край показывает обочину. Перекрёстки и боковые дороги остаются на подложке; искусственные ответвления не добавляются. Геометрию маршрута всё ещё нужно сверить с Яндексом.</div>
-<script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@turf/turf@7.2.0/turf.min.js"></script>
-<script>
-(()=>{
-const points=[
- [132.852038,42.782153],
- [132.840571,42.791308],
- [132.821501,42.778445],
- [132.812297,42.779916]
-];
-const bounds=new maplibregl.LngLatBounds();
-points.forEach(p=>bounds.extend(p));
-const style={
- version:8,
- sources:{
-  satellite:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,attribution:'Tiles © Esri'},
-  streets:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors'},
-  dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:15}
- },
- layers:[
-  {id:'satellite',type:'raster',source:'satellite'},
-  {id:'streets',type:'raster',source:'streets',paint:{'raster-opacity':0.38}}
- ],
- terrain:{source:'dem',exaggeration:1.25},
- sky:{'sky-color':'#a9d7ef','horizon-color':'#e7f1f2','fog-color':'#edf4f3','sky-horizon-blend':0.6}
-};
-const map=new maplibregl.Map({container:'map',style,center:[132.832,42.785],zoom:13.5,pitch:62,bearing:0,antialias:true});
-map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
-const status=t=>document.getElementById('status').textContent=t;
-function fit(){map.fitBounds(bounds,{padding:{top:125,bottom:100,left:35,right:35},duration:900})}
-function addControlPoints(){
- points.forEach((p,i)=>{
-  const el=document.createElement('div');
-  el.textContent=String(i+1);
-  el.style.cssText='width:27px;height:27px;border-radius:50%;display:grid;place-items:center;background:'+(i===0?'#159b65':i===3?'#df593d':'#f0c44d')+';border:2px solid white;color:#14252b;font-weight:800;font-size:12px;box-shadow:0 2px 7px #0008';
-  new maplibregl.Marker({element:el}).setLngLat(p).setPopup(new maplibregl.Popup({offset:18}).setText('Контрольная точка '+(i+1)+' · '+p[1].toFixed(6)+', '+p[0].toFixed(6))).addTo(map);
- });
-}
-async function loadRoadRoute(){
- const coords=points.map(p=>p.join(',')).join(';');
- const url='https://router.project-osrm.org/route/v1/driving/'+coords+'?overview=full&geometries=geojson&steps=true';
- const response=await fetch(url);
- if(!response.ok)throw new Error('Сервис дорожного маршрута недоступен ('+response.status+')');
- const data=await response.json();
- if(!data.routes||!data.routes.length)throw new Error('Дорожный маршрут не найден');
- const route=data.routes[0];
- const routeFeature={type:'Feature',properties:{},geometry:route.geometry};
- // Широкая лента строится вокруг дорожной оси в метрах, а затем укладывается на 3D-рельеф карты.
- const roadbed=turf.buffer(routeFeature,4.6,{units:'meters'});
- const asphalt=turf.buffer(routeFeature,3.5,{units:'meters'});
- map.addSource('route',{type:'geojson',data:routeFeature});
- map.addSource('roadbed',{type:'geojson',data:roadbed});
- map.addSource('asphalt',{type:'geojson',data:asphalt});
- map.addLayer({id:'roadbed-fill',type:'fill',source:'roadbed',paint:{'fill-color':'#aeb5b2','fill-opacity':0.96,'fill-outline-color':'#747d7b'}});
- map.addLayer({id:'asphalt-fill',type:'fill',source:'asphalt',paint:{'fill-color':'#343b3d','fill-opacity':0.98,'fill-outline-color':'#252c2e'}});
- map.addLayer({id:'route-axis',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#d9c77a','line-width':['interpolate',['linear'],['zoom'],12,0.7,17,1.25],'line-opacity':0.88,'line-dasharray':[3,5]}});
- const km=(route.distance/1000).toFixed(2).replace('.',',');
- const min=Math.round(route.duration/60);
- status('3D-полотно построено · ширина около 7 м · '+km+' км · расчётное время '+min+' мин. Полотно повторяет изгибы дорожного маршрута и рельеф DEM.');
-}
-map.on('load',async()=>{
- try{
-  map.setTerrain({source:'dem',exaggeration:1.25});
-  map.addLayer({id:'hillshade',type:'hillshade',source:'dem',paint:{'hillshade-exaggeration':0.22}});
-  addControlPoints();
-  await loadRoadRoute();
-  fit();
- }catch(e){
-  addControlPoints();
-  status('Не удалось получить линию дорожного маршрута: '+e.message+'. Показаны контрольные точки без прямых соединительных отрезков.');
-  fit();
- }
-});
-document.getElementById('terrain').onclick=()=>{
- const b=document.getElementById('terrain'),on=map.getPitch()<20;
- map.easeTo({pitch:on?62:0,duration:650});
- b.classList.toggle('active',on);b.textContent=on?'3D-рельеф: вкл.':'3D-рельеф: выкл.';
-};
-document.getElementById('sat').onclick=()=>{
- map.setLayoutProperty('satellite','visibility','visible');
- map.setPaintProperty('streets','raster-opacity',0.38);
- document.getElementById('sat').classList.add('active');
- document.getElementById('roads').classList.remove('active');
-};
-document.getElementById('roads').onclick=()=>{
- map.setLayoutProperty('satellite','visibility','none');
- map.setPaintProperty('streets','raster-opacity',1);
- document.getElementById('roads').classList.add('active');
- document.getElementById('sat').classList.remove('active');
-};
-document.getElementById('fit').onclick=fit;
-})();
-</script>
+<main>
+<h1>Night Drive · Находка</h1>
+<p>Запускаю игровую 3D-сцену…</p>
+<a href="./game.html">Открыть игру</a>
+</main>
+<script>location.replace("./game.html");</script>
 </body>
 </html>
