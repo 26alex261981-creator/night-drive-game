@@ -90,7 +90,6 @@ func _add_flat_fallback(points: PackedVector3Array) -> void:
 	var road := RoadBuilder.build_road(points, ROAD_WIDTH, 0.0, road_material)
 	add_child(road)
 	RoadBuilder.add_mesh_collision(road, self)
-	RoadBuilder.add_mesh_collision(road, self)
 	_add_start_car(points[0], points[1])
 
 func _add_start_car(start: Vector3, next_point: Vector3) -> void:
