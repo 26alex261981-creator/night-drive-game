@@ -141,7 +141,7 @@ jobs:
 
       - name: Align and sign APK with Android APK Signature Scheme
         run: |
-          set -euxo pipefail
+          set -euo pipefail
           APK="godot/build/NakhodkaRoadRace.apk"
           ALIGNED="godot/build/NakhodkaRoadRace-aligned.apk"
           SIGNED="godot/build/NakhodkaRoadRace-signed.apk"
@@ -149,6 +149,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
           ANDROID_KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
           ANDROID_KEY_PASSWORD="${{ secrets.ANDROID_KEY_PASSWORD }}"
+          export ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD
 
           # APK must be aligned before signing. Use one persistent private key
           # so every release has the same signer and can update the installed app.
@@ -207,7 +208,7 @@ jobs:
         with:
           tag_name: android-latest
           name: NakhodkaRoadRace Android APK
-          body: Автоматическая Android-сборка Nakhodka Road Race. APK подписан debug-ключом; проверены схемы Android APK v2 и v3. Минимальный Android 7.0; ARM64 и ARMv7.
+          body: Автоматическая Android-сборка Nakhodka Road Race. APK подписан постоянным ключом приложения; проверены схемы Android APK v1, v2 и v3. Минимальный Android 7.0; ARM64 и ARMv7.
           files: |
             godot/build/NakhodkaRoadRace.apk
             godot/build/NakhodkaRoadRace.zip
