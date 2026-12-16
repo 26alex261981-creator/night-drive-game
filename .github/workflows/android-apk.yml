@@ -87,6 +87,26 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android" \
           godot --headless --path godot --export-debug "Android" build/NakhodkaRoadRace.apk --verbose
 
+      - name: Verify APK signature, alignment and manifest
+        run: |
+          set -euxo pipefail
+          APK="godot/build/NakhodkaRoadRace.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee godot/build/apk-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" | tee godot/build/apk-permissions.txt
+          unzip -t "$APK" | tail -2
+
+      - name: Upload APK diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: NakhodkaRoadRace-APK-diagnostics
+          path: |
+            godot/build/apk-badging.txt
+            godot/build/apk-permissions.txt
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
