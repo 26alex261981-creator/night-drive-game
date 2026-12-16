@@ -240,7 +240,7 @@ async function loadRoadRoute(){
  map.addLayer({id:'asphalt-fill',type:'fill',source:'asphalt',paint:{'fill-color':'#343b3d','fill-opacity':0.98,'fill-outline-color':'#252c2e'}});
  map.addLayer({id:'route-axis',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#d9c77a','line-width':['interpolate',['linear'],['zoom'],12,0.7,17,1.25],'line-opacity':0.88,'line-dasharray':[3,5]}});
  const km=(turf.length(routeFeature,{units:'kilometers'})).toFixed(2).replace('.',',');
- status('По дорожной геометрии OSM: '+built.roadWays+' дорог · привязано '+built.snapped+'/41 точек · макс. отступ '+built.maxSnap.toFixed(1)+' м · '+km+' км. Контрольные точки сохранены.');
+ status('Маршрут по карте OSM · привязано '+built.snapped+'/41 точек Яндекса · макс. отступ '+built.maxSnap.toFixed(1)+' м · '+km+' км. Все контрольные точки сохранены.');
 }
 map.on('load',async()=>{
  try{
