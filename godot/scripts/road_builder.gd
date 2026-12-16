@@ -60,3 +60,25 @@ static func add_flat_ground_collision(parent: Node, ground_size: Vector2, surfac
 	body.add_child(shape)
 	parent.add_child(body)
 	return body
+
+
+static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = mesh_instance.name + "_Collision"
+	var shape := CollisionShape3D.new()
+	shape.shape = mesh_instance.mesh.create_trimesh_shape()
+	body.add_child(shape)
+	parent.add_child(body)
+	return body
+
+static func add_flat_ground_collision(parent: Node, ground_size: Vector2, surface_height: float = 0.0) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "FallbackGround_Collision"
+	body.position.y = surface_height - 0.1
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(ground_size.x, 0.2, ground_size.y)
+	shape.shape = box
+	body.add_child(shape)
+	parent.add_child(body)
+	return body
