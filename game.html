@@ -71,7 +71,92 @@ async function createTerrain(minX,maxX,minZ,maxZ){
  return {min:Math.round(lo),max:Math.round(hi),cols,rows};
 }
 function makeRibbon(points,width,offset,mat){const v=[],idx=[];for(let i=0;i<points.length;i++){const p=points[i],a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,nx=-dz/l,nz=dx/l,y=terrainHeightAt(p[0],p[1])+offset;v.push(p[0]+nx*width/2,y,p[1]+nz*width/2,p[0]-nx*width/2,y,p[1]-nz*width/2)}for(let i=0;i<points.length-1;i++){let k=i*2;idx.push(k,k+1,k+2,k+1,k+3,k+2)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setIndex(idx);g.computeVertexNormals();const m=new THREE.Mesh(g,mat);m.receiveShadow=true;m.castShadow=true;world.add(m)}
-function makeCar(type){const root=new THREE.Group(),body=new THREE.Group();root.add(body);const h=type==='honda',len=h?4.1:4.75,w=h?1.78:1.84,paint=new THREE.MeshStandardMaterial({color:h?0x315f91:0x071d52,metalness:.55,roughness:.3}),glass=new THREE.MeshStandardMaterial({color:0x182d3a,metalness:.25,roughness:.2}),rubber=new THREE.MeshStandardMaterial({color:0x111315,roughness:.9});const lower=new THREE.Mesh(new THREE.BoxGeometry(w,.52,len),paint);lower.position.y=.72;body.add(lower);const cabin=new THREE.Mesh(new THREE.BoxGeometry(w*.82,.78,len*.43),glass);cabin.position.set(0,1.35,.05);body.add(cabin);const roof=new THREE.Mesh(new THREE.BoxGeometry(w*.76,.13,len*.27),paint);roof.position.set(0,1.79,.05);body.add(roof);for(const z of [-len*.34,len*.34])for(const x of [-w*.52,w*.52]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.36,.36,.22,18),rubber);wheel.rotation.z=Math.PI/2;wheel.position.set(x,.47,z);body.add(wheel)}const plate=document.createElement('canvas');plate.width=512;plate.height=100;const cx=plate.getContext('2d');cx.fillStyle='#eee';cx.fillRect(0,0,512,100);cx.strokeStyle='#111';cx.lineWidth=7;cx.strokeRect(4,4,504,92);cx.fillStyle='#111';cx.font='bold 54px Arial';cx.textAlign='center';cx.fillText(h?'Т717СЕ 125':'Р490ОК 125',245,69);const tex=new THREE.CanvasTexture(plate);const pm=new THREE.MeshBasicMaterial({map:tex});const p=new THREE.Mesh(new THREE.PlaneGeometry(1.05,.22),pm);p.position.set(0,.65,-len/2-.02);body.add(p);root.userData={type,len};return root}
+function makeCar(type){
+ const root=new THREE.Group(),body=new THREE.Group();root.add(body);
+ const h=type==='honda',len=h?4.1:4.75,w=h?1.78:1.84;
+ const paint=new THREE.MeshPhysicalMaterial({color:h?0xc7cbd0:0x061d55,metalness:.72,roughness:.24,clearcoat:1,clearcoatRoughness:.16});
+ const trim=new THREE.MeshStandardMaterial({color:0x111619,metalness:.35,roughness:.48});
+ const chrome=new THREE.MeshStandardMaterial({color:0xb8c2c7,metalness:.9,roughness:.2});
+ const glass=new THREE.MeshPhysicalMaterial({color:0x172b38,metalness:.28,roughness:.12,transparent:true,opacity:.94,clearcoat:1});
+ const rubber=new THREE.MeshStandardMaterial({color:0x101214,roughness:.94});
+ const rim=new THREE.MeshStandardMaterial({color:0xaeb6bb,metalness:.92,roughness:.22});
+ const lamp=new THREE.MeshPhysicalMaterial({color:0xe9f5ff,emissive:0xd9edff,emissiveIntensity:1.1,roughness:.12,clearcoat:1});
+ const redLamp=new THREE.MeshPhysicalMaterial({color:0xb20d12,emissive:0x650308,emissiveIntensity:.55,roughness:.2});
+ const box=(parent,geo,mat,x,y,z,rx=0,ry=0,rz=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m};
+ // Низ кузова с выраженными бамперами, капотом и багажной дверью.
+ box(body,new THREE.BoxGeometry(w,.48,len*.91),paint,0,.62,0);
+ box(body,new THREE.BoxGeometry(w*.96,.22,len*.22),paint,0,.79,-len*.32);
+ box(body,new THREE.BoxGeometry(w*.94,.20,len*.19),paint,0,.78,len*.34);
+ box(body,new THREE.BoxGeometry(w*1.01,.22,.20),trim,0,.49,-len*.49);
+ box(body,new THREE.BoxGeometry(w*1.01,.22,.20),trim,0,.49,len*.49);
+ box(body,new THREE.BoxGeometry(w*.86,.10,len*.22),paint,0,.91,-len*.30);
+ // Кабина с наклонными стойками и покатой крышей — силуэт универсала / купе.
+ const profile=new THREE.Shape();
+ profile.moveTo(-len*.29,.78);profile.lineTo(-len*.25,1.08);profile.lineTo(-len*.13,1.52);
+ profile.lineTo(len*.10,1.52);profile.lineTo(len*.245,1.02);profile.lineTo(len*.30,.78);profile.closePath();
+ const cabGeo=new THREE.ExtrudeGeometry(profile,{depth:w*.78,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.035,bevelThickness:.035});
+ cabGeo.rotateY(Math.PI/2);
+ const cabin=new THREE.Mesh(cabGeo,glass);cabin.position.x=-w*.39;cabin.castShadow=true;body.add(cabin);
+ box(body,new THREE.BoxGeometry(w*.73,.10,len*.25),paint,0,1.55,-len*.015);
+ // Стеклянные боковые секции и стойки.
+ for(const side of [-1,1]){
+  const sx=side*w*.402;
+  box(body,new THREE.BoxGeometry(.025,.43,len*.48),trim,sx,1.25,0);
+  box(body,new THREE.BoxGeometry(.035,.48,.055),paint,sx,1.28,-len*.13);
+  box(body,new THREE.BoxGeometry(.035,.43,.055),paint,sx,1.27,len*.10);
+  box(body,new THREE.BoxGeometry(.12,.12,.34),paint,side*w*.53,1.05,-len*.18);
+  box(body,new THREE.BoxGeometry(.13,.10,.32),glass,side*w*.56,1.07,-len*.18);
+  for(const z of [-len*.09,len*.16])box(body,new THREE.BoxGeometry(.10,.035,.28),chrome,side*w*.505,.78,z);
+  // Нижние накладки дверей и расширители арок.
+  box(body,new THREE.BoxGeometry(.055,.13,len*.55),trim,side*w*.505,.39,0);
+ }
+ // Колёса с резиной, металлическими дисками, ступицами и спицами.
+ for(const z of [-len*.325,len*.325])for(const side of [-1,1]){
+  const x=side*w*.505;
+  box(body,new THREE.BoxGeometry(.12,.28,.78),trim,x,.47,z);
+  const tire=box(body,new THREE.CylinderGeometry(.355,.355,.235,32),rubber,x,.43,z,0,0,Math.PI/2);
+  const wheelX=x+side*.124;
+  box(body,new THREE.CylinderGeometry(.255,.255,.025,32),rim,wheelX,.43,z,0,0,Math.PI/2);
+  box(body,new THREE.CylinderGeometry(.105,.105,.04,24),chrome,wheelX+side*.018,.43,z,0,0,Math.PI/2);
+  for(let k=0;k<10;k++){const ang=k*Math.PI/5;box(body,new THREE.BoxGeometry(.035,.31,.045),rim,wheelX+side*.02,.43,z,ang,0,Math.PI/2);}
+  const tor=new THREE.Mesh(new THREE.TorusGeometry(.355,.018,8,32),trim);tor.rotation.y=Math.PI/2;tor.position.set(wheelX+side*.025,.43,z);body.add(tor);
+ }
+ // Передняя часть: решётка, хромированные планки, эмблема и линзованные фары.
+ box(body,new THREE.BoxGeometry(w*.44,.25,.045),trim,0,.69,-len*.474);
+ for(let y=0;y<4;y++)box(body,new THREE.BoxGeometry(w*.40,.018,.018),chrome,0,.60+y*.055,-len*.50);
+ box(body,new THREE.BoxGeometry(.19,.16,.025),chrome,0,.70,-len*.505);
+ for(const side of [-1,1]){
+  box(body,new THREE.BoxGeometry(.36,.14,.08),lamp,side*w*.34,.77,-len*.465);
+  box(body,new THREE.BoxGeometry(.29,.055,.07),new THREE.MeshStandardMaterial({color:0xffd77b,emissive:0x553300}),side*w*.34,.68,-len*.47);
+  box(body,new THREE.BoxGeometry(.38,.13,.07),redLamp,side*w*.35,.76,len*.466);
+ }
+ // Задний спойлер / верхняя кромка пятой двери.
+ if(!h)box(body,new THREE.BoxGeometry(w*.82,.07,.28),trim,0,1.40,len*.36);
+ else box(body,new THREE.BoxGeometry(w*.70,.06,.22),trim,0,1.35,len*.35);
+ // Номерные знаки РФ с кодом региона 125 — спереди и сзади.
+ const plateText=h?'Т717СЕ 125':'Р490ОК 125';
+ function plate(z,rotY){
+  const c=document.createElement('canvas');c.width=512;c.height=112;const q=c.getContext('2d');
+  q.fillStyle='#f7f7f2';q.fillRect(0,0,512,112);q.strokeStyle='#15191b';q.lineWidth=7;q.strokeRect(4,4,504,104);
+  q.fillStyle='#111';q.font='bold 59px Arial';q.textAlign='center';q.fillText(plateText,248,75);
+  q.font='bold 25px Arial';q.fillText('RUS',454,91);q.strokeStyle='#24518a';q.lineWidth=4;q.strokeRect(420,8,84,96);
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(1.02,.224),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));
+  m.position.set(0,.57,z);m.rotation.y=rotY;body.add(m);
+ }
+ plate(-len*.505,0);plate(len*.505,Math.PI);
+ // Рельефные ручки, зеркала и выхлоп.
+ for(const side of [-1,1]){
+  box(body,new THREE.BoxGeometry(.035,.045,.18),chrome,side*w*.508,.79,len*.015);
+  const mirror=box(body,new THREE.BoxGeometry(.19,.12,.22),paint,side*w*.56,1.08,-len*.29,0,0,side*.08);
+  box(body,new THREE.BoxGeometry(.012,.065,.13),glass,side*w*.615,1.08,-len*.29);
+ }
+ for(const side of [-1,1])box(body,new THREE.CylinderGeometry(.055,.055,.16,12),chrome,side*.48,.34,len*.49,Math.PI/2,0,0);
+ // Стеклянные фары получают объёмные линзы.
+ for(const side of [-1,1])box(body,new THREE.BoxGeometry(.20,.075,.035),lamp,side*w*.34,.78,-len*.51);
+ root.userData={type:type,len:len,plate:plateText};
+ return root;
+}
 function nearestRouteIndex(p){let best=0,bd=Infinity;for(let i=0;i<routeXY.length;i++){const d=(routeXY[i][0]-p.x)**2+(routeXY[i][1]-p.z)**2;if(d<bd){bd=d;best=i}}return best}
 function placeCars(){const a=routeXY[3],b=routeXY[12],dx=b[0]-a[0],dz=b[1]-a[1];heading=Math.atan2(-dx,-dz);const perpX=Math.cos(heading),perpZ=-Math.sin(heading);cars.forEach((c,i)=>{c.position.set(a[0]+(i?1.35:-1.35)*perpX,terrainHeightAt(a[0]+(i?1.35:-1.35)*perpX,a[1]+(i?1.35:-1.35)*perpZ)+.25,a[1]+(i?1.35:-1.35)*perpZ);c.rotation.y=heading});activeCar=cars[0];camera.up.set(0,0,-1);camera.position.set(0,650,1);controls.target.set(0,0,0);controls.update()}
 function buildFactory(){
