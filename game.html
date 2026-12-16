@@ -118,10 +118,35 @@ function buildRoad(coords,heightAt,minH){const path=resample(coords,5);roadCente
 }
 async function addOsmRoadNetwork(heightAt,minH){
  const bb=[bounds.minLat-.003,bounds.minLon-.004,bounds.maxLat+.003,bounds.maxLon+.004];
- const data=window.__nakhodkaOsmRoads||await (async()=>{const q='[out:json][timeout:25];way[highway]('+bb.join(',')+');out geom;';const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));if(!res.ok)throw Error('OSM road network '+res.status);return await res.json()})();const mat=new THREE.LineBasicMaterial({color:0x929b99,transparent:true,opacity:.8});
- for(const way of data.elements||[]){if(!way.geometry||way.geometry.length<2)continue;const pts=[];for(const p of way.geometry){const xy=local([p.lon,p.lat]);pts.push(new THREE.Vector3(xy[0],sampleY([p.lon,p.lat],heightAt,minH)+.65,xy[1]))}
- const g=new THREE.BufferGeometry().setFromPoints(pts);group.add(new THREE.Line(g,mat))}
- status('Игровое полотно готово · добавлена сеть перекрёстков OSM · '+(routeLength/1000).toFixed(2)+' км');
+ const data=window.__nakhodkaOsmRoads||await (async()=>{
+  const q='[out:json][timeout:25];way[highway]('+bb.join(',')+');out geom;';
+  const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));
+  if(!res.ok)throw Error('OSM road network '+res.status);
+  return await res.json();
+ })();
+ const widths={primary:7.2,secondary:6.5,tertiary:5.8,unclassified:5.2,residential:4.8,living_street:4.2,service:3.4,track:3.2};
+ const allowed=new Set(Object.keys(widths));
+ const shoulderMat=new THREE.MeshStandardMaterial({color:0x777d78,roughness:1,side:THREE.DoubleSide});
+ const asphaltMats=[
+  new THREE.MeshStandardMaterial({color:0x303638,roughness:.98,side:THREE.DoubleSide}),
+  new THREE.MeshStandardMaterial({color:0x383d3e,roughness:.98,side:THREE.DoubleSide}),
+  new THREE.MeshStandardMaterial({color:0x414544,roughness:.98,side:THREE.DoubleSide})
+ ];
+ let rendered=0;
+ for(const way of data.elements||[]){
+  if(!way.geometry||way.geometry.length<2)continue;
+  const highway=String((way.tags||{}).highway||'');
+  if(!allowed.has(highway))continue;
+  const coords=way.geometry.map(p=>[p.lon,p.lat]);
+  if(coords.length<2)continue;
+  const path=resample(coords,7);
+  const width=widths[highway];
+  // Side streets sit just above the terrain but below the main race-road surface.
+  ribbon(path,width+.65,heightAt,minH,shoulderMat,.12);
+  ribbon(path,width,heightAt,minH,asphaltMats[rendered%asphaltMats.length],.20);
+  rendered++;
+ }
+ status('Реальная сеть дорог OSM: '+rendered+' участков · ответвления и подъезды показаны отдельными полотнами · '+(routeLength/1000).toFixed(2)+' км');
 }
 
 async function addOsmBuildings(heightAt,minH){
