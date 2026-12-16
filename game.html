@@ -5,6 +5,24 @@
 <title>Игровая 3D-трасса · Находка</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9db0b5;font-family:system-ui,Arial}
+/* Keep the game interface above the 3D canvas on desktop and mobile */
+#view{z-index:0!important}
+#view canvas{position:absolute!important;inset:0;display:block;z-index:0}
+#hud,#racePanel,#driveHud,#carSelect,#driveControls,#hint{visibility:visible!important;opacity:1!important}
+#hud{display:block!important;z-index:100!important;pointer-events:auto}
+#racePanel{display:flex!important;z-index:101!important}
+#driveHud{display:block!important;z-index:102!important}
+#carSelect{display:block!important;z-index:103!important}
+#driveControls{display:flex!important;z-index:104!important}
+#hint{display:block;z-index:99!important}
+@media(max-width:600px){
+ #hud{top:8px!important;left:8px!important;right:8px!important;max-width:none!important}
+ #racePanel{top:auto!important;right:8px!important;bottom:158px!important;left:8px;justify-content:flex-end}
+ #carSelect{top:auto!important;right:8px!important;bottom:230px!important;max-width:48vw}
+ #driveHud{left:8px!important;bottom:84px!important;min-width:122px}
+ #driveControls{left:8px!important;right:8px!important;bottom:8px!important}
+ #hint{display:none!important}
+}
 #view{position:absolute;inset:0}#hud{position:absolute;z-index:4;top:10px;left:10px;right:10px;max-width:520px;background:#101c22eF;color:#edf5f5;border:1px solid #ffffff30;border-radius:14px;padding:12px 14px;backdrop-filter:blur(8px)}
 h1{font-size:16px;margin:0 0 5px}#info{font-size:12px;line-height:1.45;color:#c4d2d4}#status{font-size:12px;margin-top:7px;color:#f0d58a}
 #actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}.btn{border:1px solid #667980;background:#263940;color:#fff;border-radius:8px;padding:8px 10px;font-weight:700;font-size:12px}.btn:active{background:#47717d}
