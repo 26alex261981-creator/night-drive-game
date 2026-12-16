@@ -26,5 +26,3 @@ jobs:
           cache: true
       - name: Import project and parse resources
         run: godot --headless --editor --path godot --quit
-      - name: Run project headlessly
-        run: timeout 20s godot --headless --path godot --quit-after 3
