@@ -34,3 +34,6 @@ Elevation is fetched on first launch from AWS Terrain Tiles in Mapzen Terrarium 
 3. Import properly licensed Subaru Levorg VM4 (2014) and Honda CR-Z (2013) GLB assets.
 4. Add buildings, vegetation, roadside details, race UI, and audio.
 5. Configure Android export and produce a test APK.
+
+
+Android packaging uses the Gradle source template unpacked from Godot's `android_source.zip` in CI.
