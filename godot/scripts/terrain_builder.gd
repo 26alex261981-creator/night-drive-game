@@ -17,12 +17,43 @@ var _base_height := 0.0
 
 func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Dictionary:
 	_origin_pixel = _geo_to_global_pixel(route_origin_lon, route_origin_lat)
+	var pending_requests: Array[Dictionary] = []
+
 	for tile_y in range(TILE_Y_MIN, TILE_Y_MAX + 1):
 		for tile_x in range(TILE_X_MIN, TILE_X_MAX + 1):
-			var image := await _download_tile(tile_x, tile_y, parent)
-			if image == null:
-				return {"ok": false, "error": "Не удалось загрузить DEM tile %d/%d/%d" % [TILE_ZOOM, tile_x, tile_y]}
-			_tiles[Vector2i(tile_x, tile_y)] = image
+			var key := Vector2i(tile_x, tile_y)
+			var cache_path := _cache_path(tile_x, tile_y)
+			var cached := _load_cached_tile(cache_path)
+			if cached != null:
+				_tiles[key] = cached
+				continue
+
+			var request := HTTPRequest.new()
+			request.timeout = 25.0
+			parent.add_child(request)
+			var url := "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/%d/%d/%d.png" % [TILE_ZOOM, tile_x, tile_y]
+			var error := request.request(url)
+			if error != OK:
+				request.queue_free()
+				_cleanup_requests(pending_requests)
+				return {"ok": false, "error": "Не удалось запустить загрузку DEM tile %d/%d/%d" % [TILE_ZOOM, tile_x, tile_y]}
+			pending_requests.append({"request": request, "key": key, "cache_path": cache_path})
+
+	for task in pending_requests:
+		var request: HTTPRequest = task["request"]
+		var response: Array = await request.request_completed
+		request.queue_free()
+		if response.size() < 4 or response[0] != HTTPRequest.RESULT_SUCCESS or response[1] != 200:
+			_cleanup_requests(pending_requests)
+			return {"ok": false, "error": "Сервер высот не ответил успешно для тайла " + str(task["key"])}
+		var image := Image.new()
+		if image.load_png_from_buffer(response[3]) != OK:
+			_cleanup_requests(pending_requests)
+			return {"ok": false, "error": "Повреждён PNG тайла " + str(task["key"])}
+		_tiles[task["key"]] = image
+		var cache_file := FileAccess.open(task["cache_path"], FileAccess.WRITE)
+		if cache_file != null:
+			cache_file.store_buffer(response[3])
 
 	var min_height := INF
 	var max_height := -INF
@@ -69,37 +100,22 @@ func _geo_to_global_pixel(lon_deg: float, lat_deg: float) -> Vector2:
 	var y := (1.0 - log(tan(PI * 0.25 + lat * 0.5)) / PI) * 0.5 * n * TILE_SIZE
 	return Vector2(x, y)
 
-func _download_tile(tile_x: int, tile_y: int, parent: Node) -> Image:
-	var cache_directory := "user://dem_cache"
-	var cache_path := "%s/%d_%d_%d.png" % [cache_directory, TILE_ZOOM, tile_x, tile_y]
-	if FileAccess.file_exists(cache_path):
-		var cached := Image.new()
-		if cached.load(cache_path) == OK:
-			return cached
+func _cache_path(tile_x: int, tile_y: int) -> String:
+	return "user://dem_cache/%d_%d_%d.png" % [TILE_ZOOM, tile_x, tile_y]
 
-	var directory := DirAccess.open("user://")
-	if directory != null and not directory.dir_exists("dem_cache"):
-		directory.make_dir("dem_cache")
+func _load_cached_tile(cache_path: String) -> Image:
+	if not FileAccess.file_exists(cache_path):
+		return null
+	var cached := Image.new()
+	if cached.load(cache_path) == OK:
+		return cached
+	return null
 
-	var request := HTTPRequest.new()
-	request.timeout = 25.0
-	parent.add_child(request)
-	var url := "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/%d/%d/%d.png" % [TILE_ZOOM, tile_x, tile_y]
-	var error := request.request(url)
-	if error != OK:
-		request.queue_free()
-		return null
-	var response: Array = await request.request_completed
-	request.queue_free()
-	if response.size() < 4 or response[0] != HTTPRequest.RESULT_SUCCESS or response[1] != 200:
-		return null
-	var image := Image.new()
-	if image.load_png_from_buffer(response[3]) != OK:
-		return null
-	var cache_file := FileAccess.open(cache_path, FileAccess.WRITE)
-	if cache_file != null:
-		cache_file.store_buffer(response[3])
-	return image
+func _cleanup_requests(tasks: Array[Dictionary]) -> void:
+	for task in tasks:
+		var request: HTTPRequest = task["request"]
+		if is_instance_valid(request):
+			request.queue_free()
 
 func _height_at_global_pixel(global_px: int, global_py: int) -> float:
 	var tile_x := floori(float(global_px) / TILE_SIZE)
