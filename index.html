@@ -118,12 +118,35 @@ function buildRoad(coords,heightAt,minH){const path=resample(coords,5);roadCente
 }
 async function addOsmRoadNetwork(heightAt,minH){
  const bb=[bounds.minLat-.003,bounds.minLon-.004,bounds.maxLat+.003,bounds.maxLon+.004];
- const data=window.__nakhodkaOsmRoads||await (async()=>{const q='[out:json][timeout:25];way[highway]('+bb.join(',')+');out geom;';const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));if(!res.ok)throw Error('OSM road network '+res.status);return await res.json()})();const mat=new THREE.LineBasicMaterial({color:0x929b99,transparent:true,opacity:.8});
- for(const way of data.elements||[]){if(!way.geometry||way.geometry.length<2)continue;const pts=[];for(const p of way.geometry){const xy=local([p.lon,p.lat]);pts.push(new THREE.Vector3(xy[0],sampleY([p.lon,p.lat],heightAt,minH)+.65,xy[1]))}
- const g=new THREE.BufferGeometry().setFromPoints(pts);group.add(new THREE.Line(g,mat))}
- status('Игровое полотно готово · добавлена сеть перекрёстков OSM · '+(routeLength/1000).toFixed(2)+' км');
+ const data=window.__nakhodkaOsmRoads||await (async()=>{const q='[out:json][timeout:25];way[highway]('+bb.join(',')+');out geom;';const res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));if(!res.ok)throw Error('OSM road network '+res.status);return await res.json()})();
+ const asphalt=new THREE.MeshStandardMaterial({color:0x343a3b,roughness:.98,side:THREE.DoubleSide});
+ const shoulder=new THREE.MeshStandardMaterial({color:0x777d78,roughness:1,side:THREE.DoubleSide});
+ const excluded=new Set(['footway','path','steps','cycleway','pedestrian','bridleway','construction','proposed','corridor']);
+ let ways=0,vertices=0;
+ const makeRibbon=(pts,width,material,offset)=>{
+  if(pts.length<2)return;
+  const verts=[],indices=[];
+  for(let i=0;i<pts.length;i++){
+   const p=pts[i],a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];
+   const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1,nx=-dz/len,nz=dx/len;
+   verts.push(p.x+nx*width/2,p.y+offset,p.z+nz*width/2,p.x-nx*width/2,p.y+offset,p.z-nz*width/2);
+  }
+  for(let i=0;i<pts.length-1;i++){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(indices);g.computeVertexNormals();
+  const mesh=new THREE.Mesh(g,material);mesh.receiveShadow=true;group.add(mesh);
+ };
+ for(const way of data.elements||[]){
+  const highway=way.tags?.highway;
+  if(!highway||excluded.has(highway)||!way.geometry||way.geometry.length<2)continue;
+  const pts=way.geometry.map(p=>{const xy=local([p.lon,p.lat]);return{x:xy[0],z:xy[1],y:sampleY([p.lon,p.lat],heightAt,minH)}});
+  if(pts.every(p=>Math.abs(p.x)>((bounds.maxLon-bounds.minLon)*111320*cos/2+500)||Math.abs(p.z)>((bounds.maxLat-bounds.minLat)*111320/2+500)))continue;
+  const width=highway==='motorway'?8.5:highway==='trunk'?8:highway==='primary'?7.5:highway==='secondary'?6.8:highway==='tertiary'?6.2:highway==='service'?3.8:highway==='track'?3.2:5.2;
+  makeRibbon(pts,width+.75,shoulder,.42);
+  makeRibbon(pts,width,asphalt,.56);
+  ways++;vertices+=pts.length;
+ }
+ status('Дорожная сеть OSM: '+ways+' участков · '+vertices+' точек · боковые дороги и перекрёстки показаны отдельными полотнами');
 }
-
 async function addOsmBuildings(heightAt,minH){
  const bb=[bounds.minLat-.003,bounds.minLon-.004,bounds.maxLat+.003,bounds.maxLon+.004];
  const q='[out:json][timeout:35];way["building"]('+bb.join(',')+');out geom;';
