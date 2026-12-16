@@ -207,12 +207,10 @@ const style={
  version:8,
  sources:{
   satellite:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,attribution:'Tiles © Esri'},
-  streets:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors'},
   dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:15}
  },
  layers:[
   {id:'satellite',type:'raster',source:'satellite'},
-  {id:'streets',type:'raster',source:'streets',paint:{'raster-opacity':0.38}}
  ],
  terrain:{source:'dem',exaggeration:1.25},
  sky:{'sky-color':'#a9d7ef','horizon-color':'#e7f1f2','fog-color':'#edf4f3','sky-horizon-blend':0.6}
