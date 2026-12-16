@@ -34,24 +34,16 @@ func _run_checks() -> void:
 
 	var car := VehicleController.new()
 	test_root.add_child(car)
-	# Use the same idempotent public setup entry point as the live game.
-	print("RIG DEBUG: script=", car.get_script(), " has_method=", car.has_method("build_visual_rig"), " children_before=", car.get_children().map(func(n): return n.name))
+	# The live scene runs _ready(); calling this again verifies idempotence.
 	car.build_visual_rig()
-	print("RIG DEBUG: camera_ref=", car._camera, " children_after=", car.get_children().map(func(n): return n.name))
 
-	if car.get_node_or_null("CollisionShape3D") == null:
-		car._build_chassis()
-	if car._wheel_nodes.size() < 4:
-		car._build_wheels()
 	if car.get_node_or_null("FollowCamera") == null:
-		car._build_camera()
-
-	if car.get_node_or_null("Camera3D") == null:
 		_fail("Vehicle visual rig did not create FollowCamera.")
 		return
-	if car.get_node_or_null("CollisionShape3D") == null:
+	if car.get_node_or_null("ChassisCollision") == null:
 		_fail("Vehicle chassis collision is missing.")
 		return
+
 	if car._wheel_nodes.size() != 4:
 		_fail("Expected four wheel nodes, got %d." % car._wheel_nodes.size())
 		return
