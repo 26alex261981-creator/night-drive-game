@@ -74,23 +74,23 @@ function makeRibbon(points,width,offset,mat){const v=[],idx=[];for(let i=0;i<poi
 function makeCar(type){
  const root=new THREE.Group(),body=new THREE.Group();root.add(body);
  const h=type==='honda',len=h?4.10:4.69,w=h?1.74:1.78;
- const paint=new THREE.MeshPhysicalMaterial({color:h?0x123b70:0x061d55,metalness:.78,roughness:.2,clearcoat:1,clearcoatRoughness:.1});
- const paintDark=new THREE.MeshPhysicalMaterial({color:h?0x0b2548:0x04132f,metalness:.65,roughness:.24,clearcoat:1});
+ const paint=new THREE.MeshPhysicalMaterial({color:h?0x17477f:0x092b68,metalness:.42,roughness:.23,clearcoat:1,clearcoatRoughness:.075});
+ const paintDark=new THREE.MeshPhysicalMaterial({color:h?0x0b294e:0x061a3a,metalness:.38,roughness:.25,clearcoat:1,clearcoatRoughness:.09});
  const trim=new THREE.MeshStandardMaterial({color:0x101417,metalness:.28,roughness:.62});
  const rubber=new THREE.MeshStandardMaterial({color:0x090b0d,roughness:.96});
  const rim=new THREE.MeshStandardMaterial({color:0x9ca8b1,metalness:.94,roughness:.2});
  const chrome=new THREE.MeshStandardMaterial({color:0xc2cbd0,metalness:.95,roughness:.17});
- const glass=new THREE.MeshPhysicalMaterial({color:0x10202b,metalness:.25,roughness:.09,transparent:true,opacity:.91,clearcoat:1});
- const lamp=new THREE.MeshPhysicalMaterial({color:0xeaf6ff,emissive:0x8dbbe0,emissiveIntensity:.42,roughness:.08,clearcoat:1});
+ const glass=new THREE.MeshPhysicalMaterial({color:0x182b38,metalness:.12,roughness:.055,transparent:true,opacity:.88,clearcoat:1,clearcoatRoughness:.025,side:THREE.DoubleSide});
+ const lamp=new THREE.MeshPhysicalMaterial({color:0xf4fbff,emissive:0x547b9d,emissiveIntensity:.18,roughness:.055,clearcoat:1});
  const redLamp=new THREE.MeshPhysicalMaterial({color:0xb40b17,emissive:0x4a0005,emissiveIntensity:.55,roughness:.18});
  const amber=new THREE.MeshStandardMaterial({color:0xffb52b,emissive:0x5b2800});
  const box=(p,g,m,x,y,z,rx=0,ry=0,rz=0)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);o.castShadow=true;o.receiveShadow=true;p.add(o);return o};
  const sphere=(p,m,x,y,z,sx,sy,sz)=>{const o=box(p,new THREE.SphereGeometry(1,20,14),m,x,y,z);o.scale.set(sx,sy,sz);return o};
  // Кузов — набор скруглённых панелей с разной шириной носа, дверей и кормы.
  const shellSections=h?[
-  [-2.02,.70,.47,.77],[-1.82,.82,.39,.91],[-1.38,.86,.36,.98],[-.65,.88,.36,.96],[.55,.88,.36,.96],[1.45,.84,.38,.94],[1.92,.76,.43,.84],[2.02,.62,.48,.72]
+  [-2.02,.61,.48,.72],[-1.94,.72,.42,.83],[-1.76,.81,.38,.91],[-1.48,.85,.36,.97],[-1.02,.87,.36,.98],[-.35,.88,.36,.96],[.42,.87,.36,.94],[1.05,.84,.38,.92],[1.55,.80,.40,.88],[1.86,.73,.44,.82],[2.02,.60,.49,.70]
  ]:[
-  [-2.30,.72,.47,.78],[-2.13,.83,.39,.91],[-1.65,.89,.36,.99],[-.85,.90,.36,1.00],[.85,.90,.36,1.00],[1.72,.88,.38,.98],[2.16,.82,.42,.91],[2.30,.72,.47,.78]
+  [-2.30,.62,.48,.73],[-2.22,.72,.43,.83],[-2.02,.81,.39,.92],[-1.72,.87,.36,.99],[-1.15,.89,.36,1.00],[-.35,.90,.36,1.00],[.55,.90,.36,1.00],[1.30,.89,.37,.99],[1.82,.86,.39,.96],[2.12,.79,.43,.90],[2.30,.66,.48,.76]
  ];
  const verts=[],faces=[],N=8;
  for(const [z,half,bottom,top] of shellSections){
@@ -135,15 +135,22 @@ function makeCar(type){
  cabGeo.rotateY(Math.PI/2);
  const cab=new THREE.Mesh(cabGeo,paint);cab.position.x=-w*.38;cab.castShadow=true;cab.receiveShadow=true;body.add(cab);
  // Панорамное лобовое и заднее стекло, боковые окна с глянцевыми рамками.
- const frontGlass=box(body,new THREE.BoxGeometry(w*.72,.025,h?.54:.66),glass,0,1.30,-len*(h?.285:.30),-.55);
- const rearGlass=box(body,new THREE.BoxGeometry(w*.70,.025,h?.48:.60),glass,0,1.27,len*(h?.31:.34),.55);
+ const glassQuad=(verts)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex([0,1,2,0,2,3]);g.computeVertexNormals();const m=new THREE.Mesh(g,glass);m.castShadow=false;m.receiveShadow=true;body.add(m);return m};
+ // Реальные наклонные плоскости лобового и заднего стекла вместо плоских прямоугольников.
+ const fw=h?[-1.43,-.91]:[-1.55,-.91],rw=h?[1.50,.94]:[1.66,1.02];
+ glassQuad([-.67,.96,fw[0],.67,.96,fw[0],.49,1.57,fw[1],-.49,1.57,fw[1]]);
+ glassQuad([.66,.96,rw[0],-.66,.96,rw[0],-.49,1.57,rw[1],.49,1.57,rw[1]]);
  box(body,new THREE.BoxGeometry(w*.69,.045,h?.76:1.42),paint,0,1.61,h?.04:-.02);
  for(const side of [-1,1]){
   const x=side*w*.388;
-  box(body,new THREE.BoxGeometry(.022,.31,h?.82:1.12),glass,x,1.28,h?.01:-.03,0,0,side*.04);
-  box(body,new THREE.BoxGeometry(.035,.38,.055),trim,side*w*.397,1.30,-.45,0,0,side*.06);
-  box(body,new THREE.BoxGeometry(.035,.36,.055),trim,side*w*.397,1.28,.45,0,0,side*.06);
-  box(body,new THREE.BoxGeometry(.035,.38,.055),trim,side*w*.397,1.27,h?.47:.72,0,0,side*.06);
+  // Боковое остекление с наклонными стойками и отдельными секциями.
+  const sx=side*(w*.397), frontZ=h?-.88:-1.03, backZ=h?1.00:1.38;
+  const sideQuad=(z1,y1,z2,y2,z3,y3,z4,y4)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute([sx,y1,z1,sx,y2,z2,sx,y3,z3,sx,y4,z4],3));g.setIndex([0,1,2,0,2,3]);g.computeVertexNormals();body.add(new THREE.Mesh(g,glass))};
+  if(h){sideQuad(-1.22,1.12,-.78,1.51,.67,1.48,1.10,1.12);}
+  else{sideQuad(-1.40,1.12,-.96,1.53,.10,1.53,.16,1.12);sideQuad(.22,1.12,.18,1.53,1.20,1.49,1.48,1.12);}
+  box(body,new THREE.BoxGeometry(.035,.40,.055),trim,side*w*.397,-.0+1.30,-.48,0,0,side*.06);
+  box(body,new THREE.BoxGeometry(.035,.39,.055),trim,side*w*.397,1.28,.48,0,0,side*.06);
+  box(body,new THREE.BoxGeometry(.035,.40,.055),trim,side*w*.397,1.27,h?.47:.78,0,0,side*.06);
   // Зеркала с ножками и отражающей поверхностью.
   box(body,new THREE.BoxGeometry(.08,.09,.13),trim,side*w*.48,1.06,-.83,0,0,side*.1);
   sphere(body,paint,side*w*.55,1.09,-.82,.14,.085,.20);
@@ -154,10 +161,12 @@ function makeCar(type){
   const x=side*w*.50;
   const tire=box(body,new THREE.CylinderGeometry(.355,.355,.235,40),rubber,x,.43,z,0,0,Math.PI/2);
   const outer=x+side*.126;
-  box(body,new THREE.CylinderGeometry(.275,.275,.025,40),rim,outer,.43,z,0,0,Math.PI/2);
-  box(body,new THREE.CylinderGeometry(.105,.105,.04,24),chrome,outer+side*.018,.43,z,0,0,Math.PI/2);
-  for(let k=0;k<10;k++){const a=k*Math.PI/5;box(body,new THREE.BoxGeometry(.027,.29,.035),chrome,outer+side*.022,.43,z, a,0,Math.PI/2)}
-  const ring=box(body,new THREE.TorusGeometry(.35,.018,8,40),trim,outer+side*.03,.43,z,0,Math.PI/2,0);
+  box(body,new THREE.CylinderGeometry(.282,.282,.028,48),rim,outer,.43,z,0,0,Math.PI/2);
+  box(body,new THREE.CylinderGeometry(.105,.105,.045,32),chrome,outer+side*.022,.43,z,0,0,Math.PI/2);
+  // Десять спиц лежат в плоскости диска, а не пересекают его поперёк.
+  for(let k=0;k<10;k++){const a=k*Math.PI/5,rr=.145,sp=box(body,new THREE.BoxGeometry(.028,.245,.042),chrome,outer+side*.025,.43+Math.cos(a)*rr,z+Math.sin(a)*rr);sp.rotation.x=-a;}
+  box(body,new THREE.TorusGeometry(.35,.018,10,48),chrome,outer+side*.035,.43,z,0,Math.PI/2,0);
+  box(body,new THREE.TorusGeometry(.265,.012,8,40),trim,outer+side*.038,.43,z,0,Math.PI/2,0);
   // Видимые тормозные диски за спицами.
   box(body,new THREE.CylinderGeometry(.22,.22,.018,32),chrome,outer-side*.018,.43,z,0,0,Math.PI/2);
  }
