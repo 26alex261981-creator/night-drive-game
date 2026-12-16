@@ -11,6 +11,8 @@ This is the separate Godot 4 project. The legacy browser game is intentionally l
 - Builds a terrain mesh from Terrarium elevation tiles (zoom 15), with static collision.
 - Caches downloaded elevation tiles in `user://dem_cache` after the first successful download.
 - Adds a temporary blue vehicle proxy driven by a custom `RigidBody3D` controller with raycast suspension, tire forces, steering, braking, and handbrake.
+- Generates static collision for the road mesh and a solid collision floor in the terrain fallback, so the car cannot fall through when DEM loading fails.
+- Runs a headless smoke test for route geometry, road mesh/collision, fallback ground, and the vehicle rig before Android export.
 - Adds on-screen touch controls for Android and keyboard controls for desktop.
 - The current car is a physics test proxy, not a licensed or photorealistic Subaru Levorg model.
 - An Android ARM64 debug export preset and GitHub Actions APK build workflow are configured. Successful builds are published as a 14-day workflow artifact.
@@ -38,4 +40,4 @@ Elevation is fetched on first launch from AWS Terrain Tiles in Mapzen Terrarium 
 
 Android packaging uses the Gradle source template unpacked from Godot's `android_source.zip` in CI.
 
-APK rebuild: verify Android APK Signature Scheme v2 and v3; legacy v1 is not a required CI gate.
+APK CI validates Android APK Signature Scheme v2 and v3, package ID, min/target SDK, ARM64 ABI, ZIP integrity, and SHA-256. Legacy v1 is not currently verified and is not advertised as enabled.
