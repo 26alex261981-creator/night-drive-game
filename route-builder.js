@@ -64,7 +64,9 @@
   window.__nakhodkaOsmRoads=data;
   const lat0=(minLat+maxLat)/2,lon0=(minLon+maxLon)/2;
   const segments=[];
+  const drivable=new Set(['motorway','trunk','primary','secondary','tertiary','unclassified','residential','living_street','service','road']);
   for(const way of data.elements||[]){
+   if(!drivable.has(way.tags&&way.tags.highway))continue;
    const g=way.geometry;if(!g||g.length<2)continue;
    for(let i=1;i<g.length;i++){
     const a=project([g[i-1].lon,g[i-1].lat],lat0,lon0),b=project([g[i].lon,g[i].lat],lat0,lon0);
