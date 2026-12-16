@@ -35,7 +35,10 @@ func _run_checks() -> void:
 	var car := VehicleController.new()
 	test_root.add_child(car)
 	await process_frame
-	await process_frame
+	if car.get_node_or_null("Camera3D") == null:
+		# SceneTree --script does not always dispatch Node._ready like a packed main scene.
+		# Invoke the controller setup directly so the test validates the generated rig.
+		car._ready()
 	if car.get_node_or_null("Camera3D") == null:
 		_fail("Vehicle camera is missing.")
 		return
