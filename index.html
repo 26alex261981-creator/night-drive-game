@@ -36,7 +36,7 @@ h1{font-size:16px;margin:0 0 5px}#info{font-size:12px;line-height:1.45;color:#c4
 </head>
 <body><div id="view"></div>
 <div id="hud"><h1>ИГРОВАЯ 3D-ТРАССА · НАХОДКА</h1>
-<div id="info">Игровая сцена Находки. Выбирай Subaru Levorg VM4 или Honda CR-Z, садись за руль и проезжай маршрут. Управление: WASD / стрелки или экранные кнопки.</div>
+<div id="info">Точная трассировка по 42 опорным координатам Яндекс Навигатора. Выбирай Subaru Levorg VM4 или Honda CR-Z и проезжай маршрут без выдуманных ответвлений. Управление: WASD / стрелки или экранные кнопки.</div>
 <div id="status">Загрузка маршрута и высот…</div>
 <div id="actions"><button class="btn" id="home">Общий вид</button><button class="btn" id="follow">Камера вдоль трассы</button><button class="btn" id="export">Экспорт модели GLB</button><button class="btn" id="map">Карта-основа</button></div></div>
 <div id="racePanel"><div class="raceBox"><span>ПОЗИЦИЯ</span><b>1 / 2</b></div><div class="raceBox"><span>КРУГ</span><b>1 / 1</b></div><div class="raceBox"><span>ВРЕМЯ</span><b id="raceTime">00:00.00</b></div></div>
@@ -50,7 +50,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 const el=document.getElementById('view'),status=t=>document.getElementById('status').textContent=t;
-const points=[[132.851961,42.782177],[132.841229,42.791886],[132.839409,42.790433],[132.835456,42.789757],[132.832166,42.788147],[132.829390,42.783642],[132.829242,42.778484],[132.828136,42.778302],[132.822904,42.778579],[132.815220,42.780527],[132.813943,42.781223]];
+const points=[[132.851921,42.782296],[132.850895,42.783230],[132.848186,42.785915],[132.844860,42.788996],[132.843790,42.790035],[132.843402,42.790418],[132.842425,42.791388],[132.842156,42.791524],[132.841829,42.791355],[132.841967,42.791003],[132.841984,42.790701],[132.841713,42.790558],[132.841452,42.790781],[132.841428,42.790937],[132.841378,42.791344],[132.841332,42.791598],[132.841305,42.791824],[132.841287,42.791960],[132.841084,42.791833],[132.840559,42.791296],[132.839654,42.790596],[132.838784,42.789985],[132.836366,42.789780],[132.833907,42.789804],[132.833291,42.789022],[132.832853,42.788361],[132.831517,42.788070],[132.830493,42.787436],[132.830677,42.785933],[132.829253,42.783319],[132.828591,42.779801],[132.828831,42.779065],[132.829295,42.778439],[132.827712,42.778426],[132.825088,42.779142],[132.821166,42.778443],[132.818654,42.779641],[132.814919,42.780523],[132.811842,42.779664],[132.810722,42.779123],[132.810580,42.778983]];
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x83b9e8);scene.fog=new THREE.Fog(0xb9d4e8,1200,4300);
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,10000);camera.position.set(0,420,700);
 const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;el.appendChild(renderer.domElement);
