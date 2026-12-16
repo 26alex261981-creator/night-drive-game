@@ -76,8 +76,10 @@ const bounds=points.reduce((b,p)=>({minLon:Math.min(b.minLon,p[0]),maxLon:Math.m
 const centerLon=(bounds.minLon+bounds.maxLon)/2,centerLat=(bounds.minLat+bounds.maxLat)/2,cos=Math.cos(centerLat*Math.PI/180);
 const local=p=>[(p[0]-centerLon)*111320*cos,(p[1]-centerLat)*111320];
 async function loadRoute(){
- const built=await window.buildRoadRouteFromOSM(points);
- const coordinates=built.coordinates;
+ // Строго сохраняем исходную последовательность контрольных точек Яндекса.
+ // Не запускаем поиск кратчайшего пути по OSM: он мог увести трассу на соседние улицы.
+ const coordinates=points.map(p=>p.slice());
+ const built={roadWays:0,snapped:points.length,maxSnap:0,fallback:false};
  const R=6371000,toRad=v=>v*Math.PI/180;
  let distance=0;
  for(let i=1;i<coordinates.length;i++){
