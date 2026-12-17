@@ -120,9 +120,9 @@ for s in (-1,1):
     uv("Aerodynamic side mirror",(s*1.00,-1.02,1.10),(.15,.22,.115),BLUE)
     cube("Mirror repeater",(s*1.145,-1.04,1.105),(.012,.12,.018),WHITE,.006)
     # Roof rails.
-    line("Roof rail",[(s*.65,-.25,1.52),(s*.66,.45,1.54),(s*.65,1.40,1.52)],.018,SILVER)
+    line("Roof rail",[(s*.65,-.25,1.52),(s*.66,.45,1.54),(s*.65,1.40,1.52)],.010,BLACK)
     for yy in (-.18,.48,1.32):
-        cube("Roof rail foot",(s*.65,yy,1.515),(.07,.09,.045),BLACK,.012)
+        cube("Roof rail foot",(s*.65,yy,1.515),(.045,.06,.025),BLACK,.008)
 
 # Front fascia: sculpted 2014 A-C series Levorg nose, grille and hawk-eye optics.
 # Layered lens geometry replaces the earlier flat generic lamps.
@@ -140,39 +140,39 @@ for i in range(6):
     uv("Emblem star",(cos(a)*.047,-2.426,.795+sin(a)*.028),(.009,.007,.009),WHITE)
 for side in (-1,1):
     # Long, swept-back hawk-eye outline with a pointed inner tip.
-    outline=[(side*.55,.865),(side*.72,.935),(side*1.29,.895),(side*1.22,.735),(side*.96,.685),(side*.70,.715)]
+    outline=[(side*.37,.865),(side*.48,.935),(side*.86,.895),(side*.82,.735),(side*.64,.685),(side*.47,.715)]
     front_layer("Hawk-eye headlamp smoked housing",outline,BLACK,-2.352)
-    inner=[(side*.62,.855),(side*.76,.902),(side*1.245,.872),(side*1.17,.755),(side*.94,.718),(side*.73,.742)]
+    inner=[(side*.42,.855),(side*.51,.902),(side*.83,.872),(side*.78,.755),(side*.63,.718),(side*.49,.742)]
     front_layer("Headlamp clear lens",inner,GLASS,-2.360)
     # Bright C-shaped perimeter signature, projector and separate reflector.
-    line("Headlamp LED upper brow",[(side*.68,-2.371,.864),(side*.82,-2.372,.902),(side*1.15,-2.372,.88),(side*1.22,-2.372,.845)],.018,WHITE)
-    line("Headlamp LED lower hook",[(side*1.20,-2.372,.78),(side*1.08,-2.372,.735),(side*.89,-2.372,.735)],.012,WHITE)
-    uv("Bi-xenon projector chrome ring",(side*.94,-2.379,.817),(.105,.018,.064),SILVER)
-    uv("Bi-xenon projector dark glass",(side*.94,-2.395,.817),(.076,.012,.047),DARK)
-    uv("Projector lens",(side*.94,-2.407,.817),(.043,.009,.032),WHITE)
-    uv("Outer high beam reflector",(side*1.145,-2.379,.818),(.055,.012,.045),SILVER)
-    line("Amber corner indicator",[(side*1.22,-2.377,.82),(side*1.17,-2.377,.79)],.018,AMBER)
+    line("Headlamp LED upper brow",[(side*.46,-2.371,.864),(side*.55,-2.372,.902),(side*.77,-2.372,.88),(side*.82,-2.372,.845)],.018,WHITE)
+    line("Headlamp LED lower hook",[(side*.80,-2.372,.78),(side*.72,-2.372,.735),(side*.59,-2.372,.735)],.012,WHITE)
+    uv("Bi-xenon projector chrome ring",(side*.63,-2.379,.817),(.080,.018,.052),SILVER)
+    uv("Bi-xenon projector dark glass",(side*.63,-2.395,.817),(.058,.012,.038),DARK)
+    uv("Projector lens",(side*.63,-2.407,.817),(.034,.009,.026),WHITE)
+    uv("Outer high beam reflector",(side*.77,-2.379,.818),(.043,.012,.035),SILVER)
+    line("Amber corner indicator",[(side*.82,-2.377,.82),(side*.78,-2.377,.79)],.018,AMBER)
 front("Lower central air intake",[(-.80,.49),(-.70,.37),(.70,.37),(.80,.49),(.66,.56),(-.66,.56)],BLACK,-2.36)
 for side in (-1,1):
-    front_layer("Vertical fog lamp bezel",[(side*.97,.56),(side*1.25,.56),(side*1.30,.39),(side*.99,.39)],BLACK,-2.375)
-    front_layer("Fog lamp glass",[(side*1.02,.525),(side*1.20,.525),(side*1.22,.455),(side*1.03,.455)],GLASS,-2.386)
-    uv("Round fog lamp",(side*1.12,-2.402,.49),(.055,.018,.038),WHITE)
-    line("Bumper upper character crease",[(side*.58,-2.355,.58),(side*.86,-2.345,.60),(side*1.30,-2.30,.67)],.014,BLUE)
-cube("Front lower splitter",(0,-2.37,.31),(2.45,.16,.05),BLACK,.02)
+    front_layer("Vertical fog lamp bezel",[(side*.65,.56),(side*.82,.56),(side*.85,.39),(side*.66,.39)],BLACK,-2.375)
+    front_layer("Fog lamp glass",[(side*.68,.525),(side*.80,.525),(side*.81,.455),(side*.69,.455)],GLASS,-2.386)
+    uv("Round fog lamp",(side*.745,-2.402,.49),(.042,.018,.032),WHITE)
+    line("Bumper upper character crease",[(side*.55,-2.355,.58),(side*.70,-2.345,.60),(side*.86,-2.30,.67)],.014,BLUE)
+cube("Front lower splitter",(0,-2.37,.31),(1.78,.12,.045),BLACK,.02)
 
 # Rear: wrap-around C-shaped 2014 Levorg combination lamps and sculpted tailgate.
 def rear_layer(name,coords,mat,y):
     return panel(name,[(x,y,z) for x,z in coords],mat)
 for side in (-1,1):
-    outer=[(side*.52,.99),(side*.77,1.015),(side*.91,.94),(side*.91,.78),(side*.78,.70),(side*.56,.73),(side*.48,.82)]
+    outer=[(side*.39,.99),(side*.58,1.015),(side*.68,.94),(side*.68,.78),(side*.585,.70),(side*.42,.73),(side*.36,.82)]
     rear_layer("Rear lamp dark gasket",outer,BLACK,2.355)
-    lens=[(side*.55,.965),(side*.76,.985),(side*.875,.925),(side*.875,.79),(side*.77,.735),(side*.58,.755),(side*.52,.83)]
+    lens=[(side*.41,.965),(side*.57,.985),(side*.655,.925),(side*.655,.79),(side*.58,.735),(side*.435,.755),(side*.39,.83)]
     rear_layer("Rear combination lamp red lens",lens,RED,2.372)
     # Red outer perimeter and clear central reverse/indicator section.
-    line("Rear lamp upper light guide",[(side*.56,2.386,.95),(side*.73,2.386,.97),(side*.85,2.386,.91)],.018,RED)
-    line("Rear lamp lower light guide",[(side*.85,2.386,.80),(side*.75,2.386,.755),(side*.60,2.386,.77)],.014,RED)
-    rear_layer("Rear reverse indicator clear strip",[(side*.61,.875),(side*.79,.895),(side*.84,.86),(side*.82,.82),(side*.64,.825)],WHITE,2.389)
-    line("Tail lamp red inner bar",[(side*.59,2.397,.845),(side*.77,2.397,.85)],.012,RED)
+    line("Rear lamp upper light guide",[(side*.42,2.386,.95),(side*.55,2.386,.97),(side*.64,2.386,.91)],.018,RED)
+    line("Rear lamp lower light guide",[(side*.64,2.386,.80),(side*.56,2.386,.755),(side*.45,2.386,.77)],.014,RED)
+    rear_layer("Rear reverse indicator clear strip",[(side*.46,.875),(side*.59,.895),(side*.63,.86),(side*.615,.82),(side*.48,.825)],WHITE,2.389)
+    line("Tail lamp red inner bar",[(side*.44,2.397,.845),(side*.58,2.397,.85)],.012,RED)
     cyl("Polished exhaust outlet",(side*.73,2.37,.30),.075,.16,SILVER,rot=(pi/2,0,0))
     cyl("Exhaust dark bore",(side*.73,2.455,.30),.05,.012,BLACK,rot=(pi/2,0,0))
 cube("Rear hatch centre garnish",(0,2.33,.78),(1.30,.05,.25),BLUE,.05)
