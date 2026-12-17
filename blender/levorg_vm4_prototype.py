@@ -104,15 +104,15 @@ for s in (-1,1):
       [(-.34,1.43),(.34,1.43),(.34,1.02),(-.34,1.02)],
       [(.45,1.42),(1.02,1.39),(1.02,1.02),(.45,1.02)],
       [(1.12,1.39),(1.88,1.05),(1.88,1.00),(1.12,1.02)]]
-    for i,q in enumerate(panes): panel("Side glazing pane "+str(i),[(s*.925,y,z) for y,z in q],GLASS)
+    for i,q in enumerate(panes): panel("Side glazing pane "+str(i),[(s*(.925-(z-1.02)*.39),y,z) for y,z in q],GLASS)
     for y,z,h in [(-.48,1.22,.43),(.40,1.22,.42),(1.08,1.20,.38)]:
-        cube("Black window pillar",(s*.934,y,z),(.025,.055,h),BLACK,.010)
+        cube("Black window pillar",(s*(.925-(z-1.02)*.39),y,z),(.018,.045,h),BLACK,.008)
     # Structural pillars connect the side glazing to the roof.
     line("A pillar",[(s*.91,-1.29,1.00),(s*.73,-.49,1.475)],.035,BLACK)
     line("B pillar",[(s*.935,-.40,1.02),(s*.72,-.40,1.47)],.035,BLACK)
     line("C pillar",[(s*.935,.98,1.02),(s*.73,.96,1.47)],.035,BLACK)
     line("D pillar",[(s*.925,2.02,.94),(s*.76,1.46,1.47)],.045,BLACK)
-    line("Window lower bright trim",[(s*.936,-1.18,1.015),(s*.94,-.35,1.02),(s*.94,.52,1.02),(s*.936,1.65,1.005)],.009,SILVER)
+    line("Window lower bright trim",[(s*.90,-1.18,1.015),(s*.90,-.35,1.02),(s*.90,.52,1.02),(s*.89,1.65,1.005)],.006,SILVER)
     line("Door shoulder crease",[(s*.89,-1.60,.88),(s*.91,-.70,.91),(s*.91,.55,.91),(s*.87,1.72,.88)],.012,BLUE)
     cube("Side sill extension",(s*.88,.12,.34),(.10,2.75,.10),BLACK,.025)
     for y in (-.42,.92): cube("Door handle",(s*.914,y,.91),(.025,.16,.04),BLUE,.012)
@@ -120,9 +120,7 @@ for s in (-1,1):
     uv("Aerodynamic side mirror",(s*1.00,-1.02,1.10),(.15,.22,.115),BLUE)
     cube("Mirror repeater",(s*1.145,-1.04,1.105),(.012,.12,.018),WHITE,.006)
     # Roof rails.
-    line("Roof rail",[(s*.65,-.25,1.52),(s*.66,.45,1.54),(s*.65,1.40,1.52)],.010,BLACK)
-    for yy in (-.18,.48,1.32):
-        cube("Roof rail foot",(s*.65,yy,1.515),(.045,.06,.025),BLACK,.008)
+    # Roof rails omitted: VM4 roofline kept clean and low.
 
 # Front fascia: sculpted 2014 A-C series Levorg nose, grille and hawk-eye optics.
 # Layered lens geometry replaces the earlier flat generic lamps.
@@ -176,12 +174,12 @@ for side in (-1,1):
     cyl("Polished exhaust outlet",(side*.73,2.37,.30),.075,.16,SILVER,rot=(pi/2,0,0))
     cyl("Exhaust dark bore",(side*.73,2.455,.30),.05,.012,BLACK,rot=(pi/2,0,0))
 cube("Rear hatch centre garnish",(0,2.33,.78),(1.30,.05,.25),BLUE,.05)
-cube("Rear bumper valance",(0,2.31,.46),(2.12,.14,.22),BLUE,.06)
-cube("Rear diffuser",(0,2.39,.31),(1.48,.12,.10),BLACK,.025)
-cube("Roof spoiler mounts",(-.55,1.48,1.49),(.10,.15,.12),BLACK,.025)
-cube("Roof spoiler mounts",(.55,1.48,1.49),(.10,.15,.12),BLACK,.025)
-cube("Roof spoiler",(0,1.62,1.60),(1.72,.30,.085),BLUE,.04)
-cube("High mount brake light",(0,1.78,1.60),(.70,.014,.018),RED,.006)
+cube("Rear bumper valance",(0,2.31,.43),(1.92,.10,.16),BLUE,.035)
+cube("Rear diffuser",(0,2.37,.32),(1.40,.08,.07),BLACK,.018)
+cube("Roof spoiler mounts",(-.48,1.53,1.49),(.07,.10,.065),BLACK,.018)
+cube("Roof spoiler mounts",(.48,1.53,1.49),(.07,.10,.065),BLACK,.018)
+cube("Roof spoiler",(0,1.68,1.545),(1.48,.18,.055),BLUE,.025)
+cube("High mount brake light",(0,1.775,1.545),(.52,.010,.012),RED,.004)
 line("Rear wiper",[(0,2.39,1.00),(.36,2.39,1.02)],.012,BLACK)
 uv("Rear Subaru badge",(0,2.405,.80),(.10,.015,.06),SILVER)
 # Body surfacing: restrained shoulder and lower door sculpting, not decorative flat blocks.
