@@ -167,7 +167,7 @@ jobs:
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | tee godot/build/apk-badging.txt
           grep -Fq "package: name='com.nakhodka.roadrace'" godot/build/apk-badging.txt
-          grep -Fq "sdkVersion:'24'" godot/build/apk-badging.txt
+          grep -Fq "sdkVersion:'23'" godot/build/apk-badging.txt
           grep -Fq "targetSdkVersion:'35'" godot/build/apk-badging.txt
           grep -q "native-code:.*arm64-v8a" godot/build/apk-badging.txt
           "$BUILD_TOOLS/aapt" dump permissions "$APK" | tee godot/build/apk-permissions.txt
