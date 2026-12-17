@@ -67,6 +67,16 @@ func _build_body() -> void:
 	_add_box(body, "ExhaustLeft", Vector3(-0.57, 0.34, 2.20), Vector3(0.18, 0.09, 0.12), CHROME, 0.04, 0.28)
 	_add_box(body, "ExhaustRight", Vector3(0.57, 0.34, 2.20), Vector3(0.18, 0.09, 0.12), CHROME, 0.04, 0.28)
 
+
+	# Subtle hood creases and wagon side character lines.
+	for side in [-1.0, 1.0]:
+		_add_box(body, "HoodCrease_%s" % side, Vector3(side * 0.53, 0.997, -1.43), Vector3(0.018, 0.012, 1.05), _material(Color(0.045, 0.085, 0.23), 0.58, 0.30), 0.01, 0.30)
+		_add_box(body, "DoorCharacterLine_%s" % side, Vector3(side * 0.923, 0.73, 0.24), Vector3(0.014, 0.018, 1.78), _material(Color(0.07, 0.10, 0.19), 0.52, 0.34), 0.01, 0.34)
+		_add_box(body, "WindowBeltTrim_%s" % side, Vector3(side * 0.785, 1.075, 0.26), Vector3(0.025, 0.025, 1.72), CHROME, 0.008, 0.30)
+	for index in range(5):
+		_add_box(body, "GrilleSlat_%d" % index, Vector3(0, 0.685 + float(index) * 0.035, -2.226), Vector3(0.52, 0.012, 0.018), METAL, 0.004, 0.30)
+	_add_box(body, "RearDiffuser", Vector3(0, 0.355, 2.12), Vector3(1.18, 0.075, 0.12), DARK, 0.025, 0.72)
+
 	_build_interior(body)
 
 func _build_interior(parent: Node3D) -> void:
