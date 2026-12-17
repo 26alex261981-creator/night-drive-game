@@ -158,9 +158,7 @@ jobs:
             --ks "$HOME/.android/roadrace-release.jks" \
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
-            --min-sdk-version 24 \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
+            # Ask apksigner to emit the legacy JAR signature too; this does not\n            # lower the app manifest minSdk (which remains API 24).\n            --min-sdk-version 23 \\\n            --v1-signing-enabled true \\\n            --v2-signing-enabled true \
             --v3-signing-enabled true \
             --out "$SIGNED" "$ALIGNED"
           mv "$SIGNED" "$APK"
