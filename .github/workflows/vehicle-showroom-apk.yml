@@ -100,12 +100,11 @@ jobs:
           godot --headless --path godot --script res://scripts/validate_game.gd
 
       - name: Export standalone showroom APK
-        env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/../.android/debug.keystore
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           set -euo pipefail
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
           mkdir -p godot/build
           godot --headless --path godot --export-debug "Android" build/NakhodkaCarShowroom.apk --verbose
           test -s godot/build/NakhodkaCarShowroom.apk
