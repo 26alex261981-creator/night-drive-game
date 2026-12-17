@@ -275,7 +275,12 @@ func _attach_vehicle_model() -> void:
 		push_warning("Vehicle model scene root must inherit Node3D; keeping procedural fallback.")
 		instance.queue_free()
 		return
+	# Add to the tree before searching: procedural model nodes are created in its _ready().
+	_model_root = Node3D.new()
+	_model_root.name = "VehicleModel"
+	add_child(_model_root)
 	var candidate := instance as Node3D
+	_model_root.add_child(candidate)
 	var body := candidate.find_child("body", true, false) as Node3D
 	var required_wheels := ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]
 	var found_wheels: Array[Node3D] = []
@@ -283,17 +288,15 @@ func _attach_vehicle_model() -> void:
 		var wheel := candidate.find_child(wheel_name, true, false) as Node3D
 		if wheel == null:
 			push_warning("Vehicle model is missing '%s'; keeping procedural fallback." % wheel_name)
-			candidate.queue_free()
+			_model_root.queue_free()
+			_model_root = null
 			return
 		found_wheels.append(wheel)
 	if body == null:
 		push_warning("Vehicle model is missing 'body'; keeping procedural fallback.")
-		candidate.queue_free()
+		_model_root.queue_free()
+		_model_root = null
 		return
-	_model_root = Node3D.new()
-	_model_root.name = "VehicleModel"
-	add_child(_model_root)
-	_model_root.add_child(candidate)
 	_model_body = body
 	_model_wheels = found_wheels
 	for node_name in ["BodyMesh", "CabinMesh"]:
