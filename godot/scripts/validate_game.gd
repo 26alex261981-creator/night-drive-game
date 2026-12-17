@@ -33,7 +33,7 @@ func _run_checks() -> void:
 		return
 
 	var car := VehicleController.new()
-	car.vehicle_model_scene = _make_test_vehicle_model()
+	car.vehicle_model_scene = load("res://scenes/vehicles/levorg_vm4_procedural.tscn") as PackedScene
 	test_root.add_child(car)
 	# The live scene runs _ready(); calling this again verifies idempotence.
 	car.build_visual_rig()
@@ -43,6 +43,13 @@ func _run_checks() -> void:
 	if car._model_wheels.size() != 4 or car._model_body == null:
 		_fail("Custom vehicle model naming contract was not resolved.")
 		return
+	if car._model_body.get_child_count() < 20:
+		_fail("Levorg body assembly is missing expected exterior details.")
+		return
+	for wheel_name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
+		if car._model_root.find_child(wheel_name, true, false) == null:
+			_fail("Levorg model missing wheel node: " + wheel_name)
+			return
 	if (car.get_node("BodyMesh") as Node3D).visible:
 		_fail("Procedural body was not hidden after custom model attachment.")
 		return
@@ -71,7 +78,7 @@ func _run_checks() -> void:
 		_fail("Expected two rear-wheel skid smoke emitters, got %d." % smoke_count)
 		return
 
-	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, vehicle camera/chassis/4 wheels=OK." % [route.size(), road.mesh.get_surface_count()])
+	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, Levorg model/body/details/4 wheels=OK." % [route.size(), road.mesh.get_surface_count()])
 	quit(0)
 
 func _fail(message: String) -> void:
