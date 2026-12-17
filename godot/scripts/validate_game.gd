@@ -53,6 +53,9 @@ func _run_checks() -> void:
 	if car._model_root.find_child("BrakeDisc", true, false) == null or car._model_root.find_child("BrakeCaliper", true, false) == null:
 		_fail("Levorg wheel brake details are missing.")
 		return
+	if car._model_root.find_child("SteeringWheel", true, false) == null or car._model_root.find_child("FrontSeatBack_0.37", true, false) == null:
+		_fail("Levorg cabin interior is missing.")
+		return
 	for wheel_name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
 		if car._model_root.find_child(wheel_name, true, false) == null:
 			_fail("Levorg model missing wheel node: " + wheel_name)
@@ -109,6 +112,9 @@ func _run_checks() -> void:
 		return
 	if honda.find_child("BrakeDisc", true, false) == null or honda.find_child("BrakeCaliper", true, false) == null:
 		_fail("Honda CR-Z wheel brake details are missing.")
+		return
+	if honda.find_child("SteeringWheel", true, false) == null or honda.find_child("RearBench", true, false) == null:
+		_fail("Honda CR-Z cabin interior is missing.")
 		return
 
 	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels=OK." % [route.size(), road.mesh.get_surface_count()])
