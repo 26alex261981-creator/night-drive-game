@@ -23,8 +23,8 @@ jobs:
         run: |
           set -euo pipefail
           KENNEY_REV="2f2e5f2646dda89cb21d4e8539bab60c6e955dc8"
-          curl --fail --location --retry 3 \\
-            "https://github.com/KenneyNL/Starter-Kit-Racing/archive/${KENNEY_REV}.tar.gz" \\
+          curl --fail --location --retry 3 \
+            "https://github.com/KenneyNL/Starter-Kit-Racing/archive/${KENNEY_REV}.tar.gz" \
             --output /tmp/kenney-racing-audio.tar.gz
           mkdir -p /tmp/kenney-audio godot/audio/kenney
           tar -xzf /tmp/kenney-racing-audio.tar.gz --strip-components=1 -C /tmp/kenney-audio
