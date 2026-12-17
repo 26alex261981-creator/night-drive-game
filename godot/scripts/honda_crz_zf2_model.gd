@@ -1,8 +1,8 @@
 extends Node3D
-## Procedural visual block-out of a 2013 Honda CR-Z ZF2 facelift.
+## Procedural visual block-out of a 2013 Honda CR-Z ZF2 facelift.\n## Factory paint target: Honda B584P Deep Sapphire Blue II Metallic.\n## Registration: Т717СЕ 125.
 ## Approximate meter-scale dimensions; physics is supplied by VehicleController.
 
-const PAINT := Color(0.015, 0.075, 0.29)
+const PAINT := Color("#001E40")
 const GLASS := Color(0.012, 0.032, 0.052)
 const DARK := Color(0.018, 0.022, 0.029)
 const RUBBER := Color(0.012, 0.014, 0.017)
@@ -112,7 +112,7 @@ func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, co
 	if color is StandardMaterial3D:
 		box.material = color
 	else:
-		box.material = _material(color as Color, 0.62 if color == PAINT else 0.12, roughness)
+		box.material = _material(color as Color, 0.76 if color == PAINT else 0.12, 0.24 if color == PAINT else roughness)
 	mesh_instance.mesh = box
 	mesh_instance.position = pos
 	mesh_instance.rotation_degrees = rotation_deg
