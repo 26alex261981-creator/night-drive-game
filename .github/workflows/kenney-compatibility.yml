@@ -48,9 +48,9 @@ jobs:
           s = s.replace('config/features=PackedStringArray("4.6", "Forward Plus")',
                         'config/features=PackedStringArray("4.8", "Mobile")')
           if '[rendering]' not in s:
-              s += '\\n[rendering]\\n'
+              s += chr(10) + '[rendering]' + chr(10)
           if 'renderer/rendering_method=' not in s:
-              s += 'renderer/rendering_method="mobile"\\n'
+              s += 'renderer/rendering_method="mobile"' + chr(10)
           else:
               import re
               s = re.sub(r'^renderer/rendering_method=.*$',
