@@ -40,3 +40,20 @@ Source: https://github.com/Seerban/godot-vehicle
 - First Android performance target: Poco F3 / Adreno 650.
 - The route, road generation, terrain, collision, vehicle simulation and mobile controls remain project-owned.
 - Third-party models, textures, audio, plugins, and scripts require explicit license records. Never assume that a repository's MIT code license also covers assets credited to other creators.
+
+
+## Godot 4.8 compatibility research (documentation checked 2026-12-17)
+
+Official references:
+- Kenney Starter Kit Racing asset listing: https://store.godotengine.org/asset/kenney/starter-kit-racing/
+- Godot 4.6 to 4.7 migration guide: https://docs.godotengine.org/en/4.8/tutorials/migrating/upgrading_to_godot_4.7.html
+- Godot 4.7 to 4.8 migration guide: https://docs.godotengine.org/en/4.8/tutorials/migrating/upgrading_to_godot_4.8.html
+- Godot 4.8 renderer overview: https://docs.godotengine.org/en/4.8/tutorials/rendering/renderers.html
+
+Findings:
+- Kenney's official asset listing identifies Godot 4.6 as its minimum/target version, labels the asset unstable/experimental, and describes its arcade controller, GridMap track and CC0 art/audio. It does not certify Godot 4.8 specifically.
+- Godot's 4.6-to-4.7 migration guide says migration is relatively safe for most games/apps. Its listed GDScript incompatibility includes a RichTextLabel ImageUpdateMask enum rename; the Kenney controller and vehicle scene inspected so far do not use RichTextLabel.
+- Godot's 4.7-to-4.8 migration guide says migration is relatively safe for most games/apps. The listed removed GDScript methods are GDScriptTextDocument editor stubs, not normal runtime vehicle APIs. Other listed changes concern Image compression API and editor/GDExtension behavior; no known use has been found in the inspected Kenney runtime controller/vehicle scene.
+- This is a source-level risk assessment, not proof of import/runtime compatibility. Kenney's project uses Forward Plus, while this project targets Mobile. Godot's renderer documentation confirms Mobile and Forward+ differ in feature/performance support; materials, shaders, lighting, shadows, particles and environment must be checked under Mobile.
+- Provisional conclusion: no documented blocker has been identified in the inspected Kenney runtime scripts/scenes for Godot 4.8. Compatibility is likely manageable, but remains unverified until the pinned asset copy imports cleanly in Godot 4.8 Mobile and the vehicle/effects scenes pass runtime tests.
+- Do not mark the asset as Godot 4.8-compatible in project metadata or claim device compatibility until those tests pass.
