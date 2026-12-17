@@ -33,9 +33,19 @@ func _run_checks() -> void:
 		return
 
 	var car := VehicleController.new()
+	car.vehicle_model_scene = _make_test_vehicle_model()
 	test_root.add_child(car)
 	# The live scene runs _ready(); calling this again verifies idempotence.
 	car.build_visual_rig()
+	if car.get_node_or_null("VehicleModel") == null:
+		_fail("Custom vehicle model scene was not attached.")
+		return
+	if car._model_wheels.size() != 4 or car._model_body == null:
+		_fail("Custom vehicle model naming contract was not resolved.")
+		return
+	if (car.get_node("BodyMesh") as Node3D).visible:
+		_fail("Procedural body was not hidden after custom model attachment.")
+		return
 
 	if car.get_node_or_null("FollowCamera") == null:
 		_fail("Vehicle visual rig did not create FollowCamera.")
@@ -67,3 +77,25 @@ func _run_checks() -> void:
 func _fail(message: String) -> void:
 	push_error("GAME SMOKE TEST FAILED: " + message)
 	quit(1)
+
+func _make_test_vehicle_model() -> PackedScene:
+	var root_node := Node3D.new()
+	root_node.name = "TestVehicleModel"
+	var body := MeshInstance3D.new()
+	body.name = "body"
+	body.mesh = BoxMesh.new()
+	root_node.add_child(body)
+	body.owner = root_node
+	var wheel_names := ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]
+	for wheel_name in wheel_names:
+		var wheel := MeshInstance3D.new()
+		wheel.name = wheel_name
+		wheel.mesh = CylinderMesh.new()
+		root_node.add_child(wheel)
+		wheel.owner = root_node
+	var packed := PackedScene.new()
+	var pack_error := packed.pack(root_node)
+	root_node.free()
+	if pack_error != OK:
+		_fail("Could not pack custom vehicle model fixture.")
+	return packed
