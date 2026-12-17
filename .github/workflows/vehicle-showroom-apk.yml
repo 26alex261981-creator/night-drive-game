@@ -78,6 +78,7 @@ jobs:
           sed -i 's#package/name="Nakhodka Road Race"#package/name="Nakhodka Car Showroom"#' godot/export_presets.cfg
           sed -i 's#architectures/armeabi-v7a=true#architectures/armeabi-v7a=false#' godot/export_presets.cfg
           sed -i 's#permissions/internet=true#permissions/internet=false#' godot/export_presets.cfg
+          sed -i 's#gradle_build/min_sdk="23"#gradle_build/min_sdk="24"#' godot/export_presets.cfg
           sed -i "s#^version/code=.*#version/code=${GITHUB_RUN_NUMBER}#" godot/export_presets.cfg
           grep -F 'run/main_scene="res://scenes/vehicle_showroom.tscn"' godot/project.godot
           grep -F 'package/unique_name="com.nakhodka.roadrace.showroom"' godot/export_presets.cfg
