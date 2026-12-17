@@ -40,6 +40,8 @@ handbrake={
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+rendering/scaling_3d/mode=0
+rendering/scaling_3d/scale=0.85
 textures/vram_compression/import_etc2_astc=true
 textures/default_filters/use_nearest_mipmap_filter=false
 environment/defaults/default_clear_color=Color(0.47, 0.68, 0.86, 1)
