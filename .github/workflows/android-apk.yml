@@ -154,11 +154,15 @@ jobs:
           # APK must be aligned before signing. Use one persistent private key
           # so every release has the same signer and can update the installed app.
           "$BUILD_TOOLS/zipalign" -f -v 4 "$APK" "$ALIGNED"
+          # Add a JAR signature for legacy APK parsers. This does not change
+          # the app's manifest minSdkVersion, which remains API 24.
           "$BUILD_TOOLS/apksigner" sign \
             --ks "$HOME/.android/roadrace-release.jks" \
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
-            # Ask apksigner to emit the legacy JAR signature too; this does not\n            # lower the app manifest minSdk (which remains API 24).\n            --min-sdk-version 23 \\\n            --v1-signing-enabled true \\\n            --v2-signing-enabled true \
+            --min-sdk-version 23 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
             --v3-signing-enabled true \
             --out "$SIGNED" "$ALIGNED"
           mv "$SIGNED" "$APK"
