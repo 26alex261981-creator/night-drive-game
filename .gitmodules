@@ -1,0 +1,3 @@
+[submodule "godot/assets/kenney_starter_kit_racing"]
+	path = godot/assets/kenney_starter_kit_racing
+	url = https://github.com/KenneyNL/Starter-Kit-Racing.git
