@@ -21,6 +21,7 @@ var _steer_angle := 0.0
 var _wheel_nodes: Array[Node3D] = []
 var _wheel_anchors: Array[Vector3] = []
 var _camera: Camera3D
+var _rear_smoke: Array[CPUParticles3D] = []
 
 func _ready() -> void:
 	mass = 1450.0
@@ -93,6 +94,10 @@ func _physics_process(delta: float) -> void:
 		apply_force(tire_force, hit_position - global_position)
 		wheel_node.global_position = hit_position + global_transform.basis.y * 0.34
 		wheel_node.rotation.y = _steer_angle if i < 2 else 0.0
+		if i >= 2 and _rear_smoke.size() == 2:
+			var smoke := _rear_smoke[i - 2]
+			var sliding := absf(lateral_speed) > 1.8 and speed_kmh > 12.0
+			smoke.emitting = handbrake and sliding and not hit.is_empty()
 
 func _build_chassis() -> void:
 	var collision := CollisionShape3D.new()
@@ -153,6 +158,12 @@ func _build_wheels() -> void:
 		wheel.material_override = rubber
 		add_child(wheel)
 		_wheel_nodes.append(wheel)
+		if i >= 2:
+			var smoke := _make_skid_smoke()
+			smoke.name = "RearSkidSmoke_%d" % (i - 2)
+			smoke.position = anchor + Vector3(0.0, -0.02, 0.0)
+			add_child(smoke)
+			_rear_smoke.append(smoke)
 
 func _build_camera() -> void:
 	_camera = Camera3D.new()
@@ -162,3 +173,35 @@ func _build_camera() -> void:
 	_camera.current = true
 	_camera.fov = 72.0
 	add_child(_camera)
+
+
+func _make_skid_smoke() -> CPUParticles3D:
+	# Lightweight Kenney-inspired skid presentation, implemented natively for Godot Mobile.
+	var particles := CPUParticles3D.new()
+	particles.amount = 18
+	particles.lifetime = 0.55
+	particles.explosiveness = 0.0
+	particles.emitting = false
+	particles.local_coords = false
+	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	particles.emission_sphere_radius = 0.11
+	particles.direction = Vector3(0.0, 1.0, 0.0)
+	particles.spread = 34.0
+	particles.initial_velocity_min = 0.25
+	particles.initial_velocity_max = 0.85
+	particles.gravity = Vector3(0.0, 0.65, 0.0)
+	particles.scale_amount_min = 0.10
+	particles.scale_amount_max = 0.22
+	particles.color = Color(0.58, 0.60, 0.62, 0.38)
+	var puff := SphereMesh.new()
+	puff.radius = 0.12
+	puff.height = 0.24
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(0.72, 0.74, 0.76, 0.42)
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	material.no_depth_test = false
+	puff.material = material
+	particles.mesh = puff
+	return particles
