@@ -124,34 +124,57 @@ for s in (-1,1):
     for yy in (-.18,.48,1.32):
         cube("Roof rail foot",(s*.65,yy,1.515),(.07,.09,.045),BLACK,.012)
 
-# Front fascia, hexagonal Subaru grille and hawk-eye lamps.
+# Front fascia: sculpted 2014 A-C series Levorg nose, grille and hawk-eye optics.
+# Layered lens geometry replaces the earlier flat generic lamps.
 def front(name,coords,mat,y=-2.355): return panel(name,[(x,y,z) for x,z in coords],mat)
-gr=[(-.56,.83),(-.46,.96),(.46,.96),(.56,.83),(.47,.59),(-.47,.59)]
-front("Chrome hexagonal grille surround",gr,SILVER,-2.355)
-front("Dark hex grille insert",[(x*.91,.77+(z-.77)*.91) for x,z in gr],DARK,-2.372)
-for z in (.64,.70,.76,.82,.88): cube("Grille chrome slat",(0,-2.386,z),(.82,.018,.012),SILVER,.004)
-uv("Subaru oval badge",(0,-2.405,.785),(.12,.018,.073),SILVER)
+def front_layer(name,coords,mat,y):
+    return panel(name,[(x,y,z) for x,z in coords],mat)
+gr=[(-.56,.84),(-.48,.96),(.48,.96),(.56,.84),(.47,.61),(-.47,.61)]
+front("Levorg chrome hex grille surround",gr,SILVER,-2.355)
+front("Deep black hex grille",[(x*.92,.785+(z-.785)*.91) for x,z in gr],DARK,-2.373)
+for z in (.65,.71,.77,.83,.89):
+    line("Grille horizontal chrome rib",[(-.43,-2.388,z),(.43,-2.388,z)],.009,SILVER)
+uv("Subaru oval emblem",(0,-2.405,.795),(.125,.018,.075),SILVER)
 for i in range(6):
-    a=2*pi*i/6; uv("Badge star",(cos(a)*.045,-2.426,.785+sin(a)*.026),(.009,.007,.009),WHITE)
-for s in (-1,1):
-    front("Hawk eye headlamp lens",[(s*.57,.88),(s*.77,.95),(s*1.29,.88),(s*1.20,.70),(s*.77,.67),(s*.59,.74)],GLASS,-2.345)
-    line("LED headlamp signature",[(s*.68,-2.37,.84),(s*.84,-2.37,.89),(s*1.18,-2.37,.84)],.016,WHITE)
-    uv("Projector lens",(s*.93,-2.38,.79),(.075,.018,.055),SILVER)
-    uv("Projector core",(s*.93,-2.40,.79),(.032,.01,.03),WHITE)
-    uv("Amber indicator",(s*1.15,-2.375,.75),(.05,.015,.025),AMBER)
-front("Lower central intake",[(-.80,.49),(-.68,.34),(.68,.34),(.80,.49),(.66,.56),(-.66,.56)],BLACK,-2.36)
-for s in (-1,1):
-    front("Fog lamp recess",[(s*.95,.55),(s*1.26,.55),(s*1.30,.40),(s*.98,.39)],BLACK,-2.37)
-    cube("Lower DRL",(s*1.12,-2.395,.475),(.18,.018,.022),WHITE,.008)
-    cube("Front bumper corner",(s*1.32,-2.27,.57),(.08,.18,.34),BLUE,.03)
+    a=2*pi*i/6
+    uv("Emblem star",(cos(a)*.047,-2.426,.795+sin(a)*.028),(.009,.007,.009),WHITE)
+for side in (-1,1):
+    # Long, swept-back hawk-eye outline with a pointed inner tip.
+    outline=[(side*.55,.865),(side*.72,.935),(side*1.29,.895),(side*1.22,.735),(side*.96,.685),(side*.70,.715)]
+    front_layer("Hawk-eye headlamp smoked housing",outline,BLACK,-2.352)
+    inner=[(side*.62,.855),(side*.76,.902),(side*1.245,.872),(side*1.17,.755),(side*.94,.718),(side*.73,.742)]
+    front_layer("Headlamp clear lens",inner,GLASS,-2.360)
+    # Bright C-shaped perimeter signature, projector and separate reflector.
+    line("Headlamp LED upper brow",[(side*.68,-2.371,.864),(side*.82,-2.372,.902),(side*1.15,-2.372,.88),(side*1.22,-2.372,.845)],.018,WHITE)
+    line("Headlamp LED lower hook",[(side*1.20,-2.372,.78),(side*1.08,-2.372,.735),(side*.89,-2.372,.735)],.012,WHITE)
+    uv("Bi-xenon projector chrome ring",(side*.94,-2.379,.817),(.105,.018,.064),SILVER)
+    uv("Bi-xenon projector dark glass",(side*.94,-2.395,.817),(.076,.012,.047),DARK)
+    uv("Projector lens",(side*.94,-2.407,.817),(.043,.009,.032),WHITE)
+    uv("Outer high beam reflector",(side*1.145,-2.379,.818),(.055,.012,.045),SILVER)
+    line("Amber corner indicator",[(side*1.22,-2.377,.82),(side*1.17,-2.377,.79)],.018,AMBER)
+front("Lower central air intake",[(-.80,.49),(-.70,.37),(.70,.37),(.80,.49),(.66,.56),(-.66,.56)],BLACK,-2.36)
+for side in (-1,1):
+    front_layer("Vertical fog lamp bezel",[(side*.97,.56),(side*1.25,.56),(side*1.30,.39),(side*.99,.39)],BLACK,-2.375)
+    front_layer("Fog lamp glass",[(side*1.02,.525),(side*1.20,.525),(side*1.22,.455),(side*1.03,.455)],GLASS,-2.386)
+    uv("Round fog lamp",(side*1.12,-2.402,.49),(.055,.018,.038),WHITE)
+    line("Bumper upper character crease",[(side*.58,-2.355,.58),(side*.86,-2.345,.60),(side*1.30,-2.30,.67)],.014,BLUE)
 cube("Front lower splitter",(0,-2.37,.31),(2.45,.16,.05),BLACK,.02)
-# Rear lamp clusters, hatch details and roof spoiler.
-for s in (-1,1):
-    uv("Wraparound rear lamp",(s*.67,2.355,.87),(.20,.07,.16),RED)
-    cube("Rear LED light blade",(s*.68,2.414,.92),(.22,.016,.035),RED,.012)
-    cube("Rear clear reverse lamp",(s*.68,2.414,.81),(.13,.014,.035),WHITE,.01)
-    cyl("Polished exhaust outlet",(s*.73,2.37,.30),.075,.16,SILVER,rot=(pi/2,0,0))
-    cyl("Exhaust dark bore",(s*.73,2.455,.30),.05,.012,BLACK,rot=(pi/2,0,0))
+
+# Rear: wrap-around C-shaped 2014 Levorg combination lamps and sculpted tailgate.
+def rear_layer(name,coords,mat,y):
+    return panel(name,[(x,y,z) for x,z in coords],mat)
+for side in (-1,1):
+    outer=[(side*.52,.99),(side*.77,1.015),(side*.91,.94),(side*.91,.78),(side*.78,.70),(side*.56,.73),(side*.48,.82)]
+    rear_layer("Rear lamp dark gasket",outer,BLACK,2.355)
+    lens=[(side*.55,.965),(side*.76,.985),(side*.875,.925),(side*.875,.79),(side*.77,.735),(side*.58,.755),(side*.52,.83)]
+    rear_layer("Rear combination lamp red lens",lens,RED,2.372)
+    # Red outer perimeter and clear central reverse/indicator section.
+    line("Rear lamp upper light guide",[(side*.56,2.386,.95),(side*.73,2.386,.97),(side*.85,2.386,.91)],.018,RED)
+    line("Rear lamp lower light guide",[(side*.85,2.386,.80),(side*.75,2.386,.755),(side*.60,2.386,.77)],.014,RED)
+    rear_layer("Rear reverse indicator clear strip",[(side*.61,.875),(side*.79,.895),(side*.84,.86),(side*.82,.82),(side*.64,.825)],WHITE,2.389)
+    line("Tail lamp red inner bar",[(side*.59,2.397,.845),(side*.77,2.397,.85)],.012,RED)
+    cyl("Polished exhaust outlet",(side*.73,2.37,.30),.075,.16,SILVER,rot=(pi/2,0,0))
+    cyl("Exhaust dark bore",(side*.73,2.455,.30),.05,.012,BLACK,rot=(pi/2,0,0))
 cube("Rear hatch centre garnish",(0,2.33,.78),(1.30,.05,.25),BLUE,.05)
 cube("Rear bumper valance",(0,2.31,.46),(2.12,.14,.22),BLUE,.06)
 cube("Rear diffuser",(0,2.39,.31),(1.48,.12,.10),BLACK,.025)
@@ -161,7 +184,11 @@ cube("Roof spoiler",(0,1.62,1.60),(1.72,.30,.085),BLUE,.04)
 cube("High mount brake light",(0,1.78,1.60),(.70,.014,.018),RED,.006)
 line("Rear wiper",[(0,2.39,1.00),(.36,2.39,1.02)],.012,BLACK)
 uv("Rear Subaru badge",(0,2.405,.80),(.10,.015,.06),SILVER)
-
+# Body surfacing: restrained shoulder and lower door sculpting, not decorative flat blocks.
+for side in (-1,1):
+    line("Upper shoulder highlight",[(side*.88,-1.72,.91),(side*.925,-1.05,.935),(side*.93,-.20,.94),(side*.925,.78,.925),(side*.88,1.72,.89)],.018,BLUE)
+    line("Lower door concave crease",[(side*.89,-1.55,.57),(side*.925,-.75,.55),(side*.925,.40,.55),(side*.88,1.55,.58)],.012,BLUE)
+    line("Rear quarter haunch crease",[(side*.91,.72,.87),(side*.94,1.18,.91),(side*.90,1.66,.86)],.018,BLUE)
 # Wheels: four detailed 18-inch assemblies with twin spokes and tyre sidewalls.
 for s in (-1,1):
     for y in (-1.325,1.325):
