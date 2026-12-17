@@ -1,28 +1,42 @@
 # Racing foundation evaluation
 
-This note records why the project is not being replaced wholesale by a third-party demo.
+This note records the integration decision and the concrete inspection of Kenney's source. The canonical Nakhodka route and our vehicle simulation remain authoritative.
 
-## Kenney Starter Kit Racing
+## Kenney Starter Kit Racing — inspected source
 
 Source: https://github.com/KenneyNL/Starter-Kit-Racing
 
-- Engine target: Godot 4.6; MIT project license.
-- Included vehicle/track models and sounds are stated to be CC0.
-- Useful reusable material: simple vehicle presentation, skid/smoke effects, audio examples, and low-poly props.
-- Not suitable as the core simulation or track foundation: its vehicle motion is arcade-style and based around a physics sphere; its sample course is a GridMap. Replacing our canonical 261-point route with that GridMap would violate the project requirements and is not planned.
+Pinned source revision inspected: `2f2e5f2646dda89cb21d4e8539bab60c6e955dc8`.
 
-## Seerban godot-vehicle
+- Engine target: Godot 4.6; project license MIT. Included 3D models, sprites and sounds are stated to be CC0; the skid sound is separately credited to Landeplage and stated CC0.
+- The vehicle scene is `scenes/vehicle.tscn`; it instances `scripts/vehicle.gd`, a default GLB, smoke particles, skid/engine/impact audio, a `RigidBody3D` sphere and a `RayCast3D`.
+- The controller is deliberately arcade-style: a 1000 kg sphere with high angular damping and a single ground ray, with the visual body positioned separately. It is not a wheel-by-wheel suspension/tire simulation and must not replace our existing four-wheel raycast controller.
+- The sample course in `scenes/main.tscn` is a `GridMap` built from a mesh library. We will not use it as the Nakhodka route: our canonical GeoJSON route remains unchanged.
+- The README's model adapter convention expects a `body` plus four named wheel nodes (`wheel-front-left`, `wheel-front-right`, `wheel-back-left`, `wheel-back-right`). This is a useful art-rig convention for later Levorg/CR-Z models.
+- Useful reusable ideas: replaceable vehicle art, smoke/skid presentation, engine/impact/skid audio, and sample low-poly props. These are candidates for selective porting, not a wholesale game replacement.
+- Godot 4.8 compatibility has not yet been established by an import test. The source project currently declares Godot 4.6 and Forward Plus; our Android project uses Godot 4.8 and Mobile renderer. Import and renderer compatibility must be validated before assets are copied into the runtime project.
+
+## Seerban godot-vehicle — physics reference
 
 Source: https://github.com/Seerban/godot-vehicle
 
 - Engine target: Godot 4.6; repository code is MIT licensed.
 - More useful as a vehicle-physics reference: individual raycast wheels, suspension spring/damping, anti-roll behavior, per-wheel longitudinal/lateral tire grip, drivetrain bias, engine output, braking, drag, and downforce.
-- The project is explicitly WIP and its full game depends on a global singleton, custom component resources, Terrain3D, and other assets with separate attribution/license requirements.
-- Do not copy the entire game or its external art pack. Evaluate and port only the self-contained physics concepts/classes after checking their dependencies and adapting coordinate conventions to this project.
+- The project is WIP and its full game depends on a global singleton, custom component resources, Terrain3D, and other assets with separate attribution/license requirements.
+- Do not copy the entire game or its external art pack. Port only self-contained physics concepts/classes after checking dependencies and adapting coordinate conventions.
 
-## Project decision
+## Integration decision and safeguards
 
-- Keep the Nakhodka route and road generation independent of third-party track editors.
-- Use Godot 4.8 stable with the Mobile renderer as the Android baseline; validate on Poco F3 / Adreno 650 before locking the renderer.
-- Prefer a modular custom AWD raycast vehicle setup inspired by the more complete wheel/tire model, with replaceable licensed GLB vehicle art.
-- Treat third-party models, textures, audio, plugins, and scripts as separate assets with explicit license records. Never assume that a repository's MIT code license also covers assets credited to other creators.
+1. Keep the canonical 261-vertex route and 41 ordered Yandex checkpoints unchanged.
+2. Keep our existing four-wheel raycast vehicle controller as the simulation base; do not substitute Kenney's sphere controller.
+3. Evaluate Kenney as a visual/effects/audio asset source. Before copying its binary assets, pin the exact source revision and preserve its MIT/CC0 notices and third-party sound credit.
+4. Build a dedicated adapter scene for each final vehicle model. The model must not own physics; it attaches to our existing chassis/physics rig.
+5. Validate the imported asset project under Godot 4.8 Mobile and on Poco F3 / Adreno 650 before enabling it in the shipping scene.
+6. The game must remain fully offline. No runtime asset downloads or network dependencies.
+
+## Project baseline
+
+- Godot 4.8 stable, Mobile renderer, experimental branch only until device validation.
+- First Android performance target: Poco F3 / Adreno 650.
+- The route, road generation, terrain, collision, vehicle simulation and mobile controls remain project-owned.
+- Third-party models, textures, audio, plugins, and scripts require explicit license records. Never assume that a repository's MIT code license also covers assets credited to other creators.
