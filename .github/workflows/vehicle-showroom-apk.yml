@@ -1,0 +1,128 @@
+name: Vehicle showroom Android APK
+
+on:
+  push:
+    branches: [upgrade/godot-4.8-mobile-renderer]
+    paths:
+      - "godot/scripts/vehicle_showroom.gd"
+      - "godot/scenes/vehicle_showroom.tscn"
+      - "godot/scripts/levorg_vm4_model.gd"
+      - "godot/scripts/honda_crz_zf2_model.gd"
+      - "godot/scenes/vehicles/**"
+      - ".github/workflows/vehicle-showroom-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  showroom-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Install Android platform packages
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.1" "cmdline-tools;latest" "cmake;3.10.2.4988404" "ndk;28.1.13356709"
+          yes | sdkmanager --licenses
+
+      - name: Install Godot 4.8 and Android export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          use-dotnet: false
+          include-templates: true
+          cache: true
+
+      - name: Configure Android export environment
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot" "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          test -f "$HOME/.local/share/godot/export_templates/4.8.stable/android_debug.apk"
+          test -f "$HOME/.local/share/godot/export_templates/4.8.stable/android_source.zip"
+
+      - name: Configure standalone showroom app
+        run: |
+          set -euo pipefail
+          sed -i 's#run/main_scene="res://scenes/main.tscn"#run/main_scene="res://scenes/vehicle_showroom.tscn"#' godot/project.godot
+          sed -i 's#config/name="Nakhodka Road Race"#config/name="Nakhodka Road Race - Car Showroom"#' godot/project.godot
+          sed -i 's#export_path="build/NakhodkaRoadRace.apk"#export_path="build/NakhodkaCarShowroom.apk"#' godot/export_presets.cfg
+          sed -i 's#package/unique_name="com.nakhodka.roadrace"#package/unique_name="com.nakhodka.roadrace.showroom"#' godot/export_presets.cfg
+          sed -i 's#package/name="Nakhodka Road Race"#package/name="Nakhodka Car Showroom"#' godot/export_presets.cfg
+          sed -i 's#architectures/armeabi-v7a=true#architectures/armeabi-v7a=false#' godot/export_presets.cfg
+          sed -i 's#permissions/internet=true#permissions/internet=false#' godot/export_presets.cfg
+          sed -i 's#gradle_build/min_sdk="23"#gradle_build/min_sdk="24"#' godot/export_presets.cfg
+          sed -i "s#^version/code=.*#version/code=${GITHUB_RUN_NUMBER}#" godot/export_presets.cfg
+          grep -F 'run/main_scene="res://scenes/vehicle_showroom.tscn"' godot/project.godot
+          grep -F 'package/unique_name="com.nakhodka.roadrace.showroom"' godot/export_presets.cfg
+
+      - name: Import project and install Gradle template
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path godot --quit
+          TEMPLATE="$HOME/.local/share/godot/export_templates/4.8.stable/android_source.zip"
+          mkdir -p godot/android/build
+          unzip -q "$TEMPLATE" -d godot/android/build
+          chmod +x godot/android/build/gradlew
+          echo '4.8.stable' > godot/android/.build_version
+          touch godot/android/build/.gdignore
+          test -f godot/android/build/gradlew
+          test -f godot/android/build/build.gradle
+
+      - name: Validate showroom and both car models
+        run: |
+          godot --headless --path godot --script res://scripts/validate_game.gd
+
+      - name: Export standalone showroom APK
+        run: |
+          set -euo pipefail
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
+          mkdir -p godot/build
+          godot --headless --path godot --export-debug "Android" build/NakhodkaCarShowroom.apk --verbose
+          test -s godot/build/NakhodkaCarShowroom.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose godot/build/NakhodkaCarShowroom.apk
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging godot/build/NakhodkaCarShowroom.apk | tee godot/build/showroom-badging.txt
+          grep -Fq "package: name='com.nakhodka.roadrace.showroom'" godot/build/showroom-badging.txt
+          grep -q "native-code:.*arm64-v8a" godot/build/showroom-badging.txt
+          sha256sum godot/build/NakhodkaCarShowroom.apk > godot/build/SHA256SUMS.txt
+          unzip -t godot/build/NakhodkaCarShowroom.apk | tail -2
+
+      - name: Upload standalone showroom APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nakhodka-Car-Showroom-Android
+          path: |
+            godot/build/NakhodkaCarShowroom.apk
+            godot/build/showroom-badging.txt
+            godot/build/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

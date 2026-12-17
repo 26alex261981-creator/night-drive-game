@@ -11,6 +11,7 @@ class_name VehicleController
 @export var tire_grip := 7.5
 @export var handbrake_grip := 2.2
 @export var max_speed_kmh := 190.0
+@export var vehicle_model_scene: PackedScene
 
 const WHEEL_X := 0.79
 const WHEEL_Z_FRONT := -1.38
@@ -21,6 +22,12 @@ var _steer_angle := 0.0
 var _wheel_nodes: Array[Node3D] = []
 var _wheel_anchors: Array[Vector3] = []
 var _camera: Camera3D
+var _rear_smoke: Array[CPUParticles3D] = []
+var _engine_audio: AudioStreamPlayer3D
+var _skid_audio: AudioStreamPlayer3D
+var _model_root: Node3D
+var _model_body: Node3D
+var _model_wheels: Array[Node3D] = []
 
 func _ready() -> void:
 	mass = 1450.0
@@ -30,6 +37,7 @@ func _ready() -> void:
 	can_sleep = false
 	continuous_cd = true
 	build_visual_rig()
+	_build_audio()
 
 func build_visual_rig() -> void:
 	if get_node_or_null("ChassisCollision") == null:
@@ -38,6 +46,7 @@ func build_visual_rig() -> void:
 		_build_wheels()
 	if not is_instance_valid(_camera):
 		_build_camera()
+	_attach_vehicle_model()
 
 func _physics_process(delta: float) -> void:
 	var steer_input := Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
@@ -46,6 +55,7 @@ func _physics_process(delta: float) -> void:
 	var braking_input := Input.get_action_strength("brake")
 	var handbrake := Input.is_action_pressed("handbrake")
 	var speed_kmh := linear_velocity.length() * 3.6
+	var is_skidding := false
 	var drive := throttle
 	if speed_kmh >= max_speed_kmh and drive > 0.0:
 		drive = 0.0
@@ -62,8 +72,14 @@ func _physics_process(delta: float) -> void:
 		var wheel_node := _wheel_nodes[i]
 		if hit.is_empty():
 			wheel_node.visible = false
+			if _model_wheels.size() == 4:
+				_model_wheels[i].visible = false
+			if i >= 2 and _rear_smoke.size() == 2:
+				_rear_smoke[i - 2].emitting = false
 			continue
 		wheel_node.visible = true
+		if _model_wheels.size() == 4:
+			_model_wheels[i].visible = true
 		var hit_position: Vector3 = hit.position
 		var distance := ray_start.distance_to(hit_position)
 		var compression := clampf(suspension_rest_length - distance, 0.0, 0.38)
@@ -80,6 +96,8 @@ func _physics_process(delta: float) -> void:
 		var lateral_speed := point_velocity.dot(wheel_right)
 		var longitudinal_speed := point_velocity.dot(wheel_forward)
 		var grip := handbrake_grip if handbrake and i >= 2 else tire_grip
+		if i >= 2 and absf(lateral_speed) > 2.3 and speed_kmh > 18.0:
+			is_skidding = true
 		var lateral_force := -lateral_speed * mass * grip * 0.25
 		var longitudinal_force := 0.0
 		if i < 2:
@@ -93,6 +111,15 @@ func _physics_process(delta: float) -> void:
 		apply_force(tire_force, hit_position - global_position)
 		wheel_node.global_position = hit_position + global_transform.basis.y * 0.34
 		wheel_node.rotation.y = _steer_angle if i < 2 else 0.0
+		if _model_wheels.size() == 4:
+			_model_wheels[i].global_position = wheel_node.global_position
+			_model_wheels[i].global_rotation = wheel_node.global_rotation
+		if i >= 2 and _rear_smoke.size() == 2:
+			var smoke := _rear_smoke[i - 2]
+			smoke.global_position = wheel_node.global_position
+			var sliding := absf(lateral_speed) > 1.8 and speed_kmh > 12.0
+			smoke.emitting = handbrake and sliding and not hit.is_empty()
+	_update_audio(speed_kmh, throttle, is_skidding)
 
 func _build_chassis() -> void:
 	var collision := CollisionShape3D.new()
@@ -153,6 +180,12 @@ func _build_wheels() -> void:
 		wheel.material_override = rubber
 		add_child(wheel)
 		_wheel_nodes.append(wheel)
+		if i >= 2:
+			var smoke := _make_skid_smoke()
+			smoke.name = "RearSkidSmoke_%d" % (i - 2)
+			smoke.position = anchor + Vector3(0.0, -0.02, 0.0)
+			add_child(smoke)
+			_rear_smoke.append(smoke)
 
 func _build_camera() -> void:
 	_camera = Camera3D.new()
@@ -162,3 +195,114 @@ func _build_camera() -> void:
 	_camera.current = true
 	_camera.fov = 72.0
 	add_child(_camera)
+
+
+func _make_skid_smoke() -> CPUParticles3D:
+	# Lightweight Kenney-inspired skid presentation, implemented natively for Godot Mobile.
+	var particles := CPUParticles3D.new()
+	particles.amount = 18
+	particles.lifetime = 0.55
+	particles.explosiveness = 0.0
+	particles.emitting = false
+	particles.local_coords = false
+	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	particles.emission_sphere_radius = 0.11
+	particles.direction = Vector3(0.0, 1.0, 0.0)
+	particles.spread = 34.0
+	particles.initial_velocity_min = 0.25
+	particles.initial_velocity_max = 0.85
+	particles.gravity = Vector3(0.0, 0.65, 0.0)
+	particles.scale_amount_min = 0.10
+	particles.scale_amount_max = 0.22
+	particles.color = Color(0.58, 0.60, 0.62, 0.38)
+	var puff := SphereMesh.new()
+	puff.radius = 0.12
+	puff.height = 0.24
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(0.72, 0.74, 0.76, 0.42)
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	material.no_depth_test = false
+	puff.material = material
+	particles.mesh = puff
+	return particles
+
+
+func _build_audio() -> void:
+	var engine_path := "res://audio/kenney/engine.ogg"
+	if ResourceLoader.exists(engine_path):
+		var engine_stream := load(engine_path) as AudioStreamOggVorbis
+		if engine_stream != null:
+			engine_stream.loop = true
+			_engine_audio = AudioStreamPlayer3D.new()
+			_engine_audio.name = "EngineAudio"
+			_engine_audio.stream = engine_stream
+			_engine_audio.volume_db = -9.0
+			_engine_audio.max_distance = 90.0
+			_engine_audio.unit_size = 8.0
+			add_child(_engine_audio)
+			_engine_audio.play()
+
+	var skid_path := "res://audio/kenney/skid.ogg"
+	if ResourceLoader.exists(skid_path):
+		var skid_stream := load(skid_path) as AudioStreamOggVorbis
+		if skid_stream != null:
+			skid_stream.loop = true
+			_skid_audio = AudioStreamPlayer3D.new()
+			_skid_audio.name = "SkidAudio"
+			_skid_audio.stream = skid_stream
+			_skid_audio.volume_db = -12.0
+			_skid_audio.max_distance = 55.0
+			_skid_audio.unit_size = 6.0
+			add_child(_skid_audio)
+
+func _update_audio(speed_kmh: float, throttle: float, is_skidding: bool) -> void:
+	if is_instance_valid(_engine_audio):
+		var speed_ratio := clampf(speed_kmh / max_speed_kmh, 0.0, 1.0)
+		_engine_audio.pitch_scale = 0.82 + speed_ratio * 0.78 + maxf(throttle, 0.0) * 0.12
+	if is_instance_valid(_skid_audio):
+		if is_skidding and not _skid_audio.playing:
+			_skid_audio.play()
+		elif not is_skidding and _skid_audio.playing:
+			_skid_audio.stop()
+
+func _attach_vehicle_model() -> void:
+	if vehicle_model_scene == null or is_instance_valid(_model_root):
+		return
+	var instance := vehicle_model_scene.instantiate()
+	if not (instance is Node3D):
+		push_warning("Vehicle model scene root must inherit Node3D; keeping procedural fallback.")
+		instance.queue_free()
+		return
+	# Add to the tree before searching: procedural model nodes are created in its _ready().
+	_model_root = Node3D.new()
+	_model_root.name = "VehicleModel"
+	add_child(_model_root)
+	var candidate := instance as Node3D
+	_model_root.add_child(candidate)
+	var body := candidate.find_child("body", true, false) as Node3D
+	var required_wheels := ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]
+	var found_wheels: Array[Node3D] = []
+	for wheel_name in required_wheels:
+		var wheel := candidate.find_child(wheel_name, true, false) as Node3D
+		if wheel == null:
+			push_warning("Vehicle model is missing '%s'; keeping procedural fallback." % wheel_name)
+			_model_root.queue_free()
+			_model_root = null
+			return
+		found_wheels.append(wheel)
+	if body == null:
+		push_warning("Vehicle model is missing 'body'; keeping procedural fallback.")
+		_model_root.queue_free()
+		_model_root = null
+		return
+	_model_body = body
+	_model_wheels = found_wheels
+	for node_name in ["BodyMesh", "CabinMesh"]:
+		var fallback := get_node_or_null(node_name) as Node3D
+		if fallback != null:
+			fallback.visible = false
+	for wheel in _wheel_nodes:
+		wheel.visible = false
+	print("Attached custom vehicle model using body + four-wheel naming contract.")

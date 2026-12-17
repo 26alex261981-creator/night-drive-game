@@ -33,9 +33,36 @@ func _run_checks() -> void:
 		return
 
 	var car := VehicleController.new()
+	car.vehicle_model_scene = load("res://scenes/vehicles/levorg_vm4_procedural.tscn") as PackedScene
 	test_root.add_child(car)
 	# The live scene runs _ready(); calling this again verifies idempotence.
 	car.build_visual_rig()
+	if car.get_node_or_null("VehicleModel") == null:
+		_fail("Custom vehicle model scene was not attached.")
+		return
+	if car._model_wheels.size() != 4 or car._model_body == null:
+		_fail("Custom vehicle model naming contract was not resolved.")
+		return
+	if car._model_body.get_child_count() < 20:
+		_fail("Levorg body assembly is missing expected exterior details.")
+		return
+	var levorg_shell := car._model_root.find_child("LowerBody", true, false) as MeshInstance3D
+	if levorg_shell == null or levorg_shell.mesh == null or levorg_shell.mesh.get_surface_count() == 0 or levorg_shell.mesh.surface_get_material(0) == null:
+		_fail("Levorg curved body shell or paint material is missing.")
+		return
+	if car._model_root.find_child("BrakeDisc", true, false) == null or car._model_root.find_child("BrakeCaliper", true, false) == null:
+		_fail("Levorg wheel brake details are missing.")
+		return
+	if car._model_root.find_child("SteeringWheel", true, false) == null or car._model_root.find_child("RearBench", true, false) == null:
+		_fail("Levorg cabin interior is missing.")
+		return
+	for wheel_name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
+		if car._model_root.find_child(wheel_name, true, false) == null:
+			_fail("Levorg model missing wheel node: " + wheel_name)
+			return
+	if (car.get_node("BodyMesh") as Node3D).visible:
+		_fail("Procedural body was not hidden after custom model attachment.")
+		return
 
 	if car.get_node_or_null("FollowCamera") == null:
 		_fail("Vehicle visual rig did not create FollowCamera.")
@@ -53,10 +80,78 @@ func _run_checks() -> void:
 			wheel_mesh_count += 1
 	if wheel_mesh_count != 4:
 		_fail("Expected four wheel meshes, got %d." % wheel_mesh_count)
+	var smoke_count := 0
+	for node in car.get_children():
+		if node is CPUParticles3D and node.name.begins_with("RearSkidSmoke_"):
+			smoke_count += 1
+	if smoke_count != 2:
+		_fail("Expected two rear-wheel skid smoke emitters, got %d." % smoke_count)
+		return
 
-	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, vehicle camera/chassis/4 wheels=OK." % [route.size(), road.mesh.get_surface_count()])
+	var honda_scene := load("res://scenes/vehicles/honda_crz_zf2_procedural.tscn") as PackedScene
+	if honda_scene == null:
+		_fail("Honda CR-Z procedural scene failed to load.")
+		return
+	var honda := honda_scene.instantiate() as Node3D
+	test_root.add_child(honda)
+	var honda_body := honda.find_child("body", true, false) as Node3D
+	if honda_body == null or honda_body.get_child_count() < 20:
+		_fail("Honda CR-Z body assembly is missing.")
+		return
+	for wheel_name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
+		if honda.find_child(wheel_name, true, false) == null:
+			_fail("Honda CR-Z model missing wheel node: " + wheel_name)
+			return
+	var honda_plate := honda.find_child("RearPlateText", true, false) as MeshInstance3D
+	if honda_plate == null or not (honda_plate.mesh is TextMesh) or (honda_plate.mesh as TextMesh).text != "Т717СЕ 125":
+		_fail("Honda CR-Z registration plate is incorrect.")
+		return
+	var honda_shell := honda.find_child("MainShell", true, false) as MeshInstance3D
+	if honda_shell == null or honda_shell.mesh == null or honda_shell.mesh.get_surface_count() == 0 or honda_shell.mesh.surface_get_material(0) == null:
+		_fail("Honda CR-Z curved shell or factory paint material is missing.")
+		return
+	if honda.find_child("BrakeDisc", true, false) == null or honda.find_child("BrakeCaliper", true, false) == null:
+		_fail("Honda CR-Z wheel brake details are missing.")
+		return
+	if honda.find_child("SteeringWheel", true, false) == null or honda.find_child("RearBench", true, false) == null:
+		_fail("Honda CR-Z cabin interior is missing.")
+		return
+
+	var showroom_scene := load("res://scenes/vehicle_showroom.tscn") as PackedScene
+	if showroom_scene == null:
+		_fail("Vehicle showroom scene failed to load.")
+		return
+	var showroom := showroom_scene.instantiate() as Node3D
+	test_root.add_child(showroom)
+	if showroom.get_node_or_null("ShowroomCamera") == null or showroom.get_node_or_null("Subaru_Levorg_VM4_2014") == null or showroom.get_node_or_null("Honda_CR-Z_ZF2_2013") == null:
+		_fail("Vehicle showroom did not instantiate both display cars and camera.")
+		return
+
+	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK." % [route.size(), road.mesh.get_surface_count()])
 	quit(0)
 
 func _fail(message: String) -> void:
 	push_error("GAME SMOKE TEST FAILED: " + message)
 	quit(1)
+
+func _make_test_vehicle_model() -> PackedScene:
+	var root_node := Node3D.new()
+	root_node.name = "TestVehicleModel"
+	var body := MeshInstance3D.new()
+	body.name = "body"
+	body.mesh = BoxMesh.new()
+	root_node.add_child(body)
+	body.owner = root_node
+	var wheel_names := ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]
+	for wheel_name in wheel_names:
+		var wheel := MeshInstance3D.new()
+		wheel.name = wheel_name
+		wheel.mesh = CylinderMesh.new()
+		root_node.add_child(wheel)
+		wheel.owner = root_node
+	var packed := PackedScene.new()
+	var pack_error := packed.pack(root_node)
+	root_node.free()
+	if pack_error != OK:
+		_fail("Could not pack custom vehicle model fixture.")
+	return packed
