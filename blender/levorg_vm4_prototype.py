@@ -1,3 +1,4 @@
+import os
 import bpy, math
 from mathutils import Vector
 from math import sin, cos, pi
