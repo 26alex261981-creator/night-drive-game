@@ -2,7 +2,7 @@ name: Godot project validation
 
 on:
   push:
-    branches: [godot-dev]
+    branches: [godot-dev, upgrade/godot-4.8-mobile-renderer]
     paths:
       - "godot/**"
       - ".github/workflows/godot-check.yml"
@@ -21,7 +21,7 @@ jobs:
       - name: Install Godot
         uses: chickensoft-games/setup-godot@v2
         with:
-          version: 4.5.1
+          version: 4.8
           use-dotnet: false
           cache: true
       - name: Import project and parse resources
