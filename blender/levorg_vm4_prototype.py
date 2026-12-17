@@ -13,7 +13,7 @@ def mat(n,c,metal=0,rough=.32):
  p=m.node_tree.nodes.get('Principled BSDF'); p.inputs['Base Color'].default_value=(*c,1); p.inputs['Metallic'].default_value=metal; p.inputs['Roughness'].default_value=rough
  return m
 blue=mat('Lapis deep navy metallic',(.012,.035,.12),.72,.22)
-glass=mat('Dark tinted glass',(.009,.018,.027),.25,.13)
+glass=mat('Dark tinted glass',(.018,.032,.048),.18,.18)
 black=mat('Piano black trim',(.006,.009,.013),.18,.25)
 rubber=mat('Tyre rubber',(.012,.014,.016),.02,.78)
 rim=mat('Gunmetal alloy',(.24,.28,.33),.82,.22)
@@ -42,7 +42,7 @@ def cube(n,loc,scale,m,bev=.025):
 def uv(n,loc,scale,m):
  bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=16,location=loc); o=bpy.context.object; o.name=n; o.scale=scale
  bpy.ops.object.transform_apply(location=False,rotation=False,scale=True); bpy.ops.object.shade_smooth(); return assign(o,m)
-def cyl(n,loc,r,depth,m,rot=(pi/2,0,0),v=64):
+def cyl(n,loc,r,depth,m,rot=(0,pi/2,0),v=64):
  bpy.ops.mesh.primitive_cylinder_add(vertices=v,radius=r,depth=depth,location=loc,rotation=rot); o=bpy.context.object; o.name=n
  bpy.ops.object.shade_smooth(); return assign(o,m)
 def curve(n,pts,bevel,m):
@@ -111,7 +111,7 @@ for s in (-1,1):
  curve('Window lower chrome',[(s*.81,-1.19,1.005),(s*.82,-.4,1.015),(s*.82,.5,1.015),(s*.81,1.62,1.00)],.012,silver)
  # body side character crease and rocker
  curve('Shoulder character line',[(s*.89,-1.58,.89),(s*.91,-.75,.91),(s*.91,.55,.91),(s*.87,1.72,.88)],.014,blue)
- cube('Sport side skirt',(s*.86,.12,.39),(.11,2.65,.13),black,.04)
+ cube('Sport side skirt',(s*.89,.12,.34),(.10,2.65,.10),black,.035)
  # door handles
  for y in (-.46,.88):
   cube('Body colour door handle',(s*.914,y,.91),(.035,.17,.045),blue,.018)
@@ -166,7 +166,8 @@ for s in (-1,1):
  cyl('Exhaust polished tip',(s*.78,2.36,.31),.085,.16,silver)
  cyl('Exhaust dark bore',(s*.78,2.45,.31),.057,.012,black)
 # roof spoiler with brake light
-cube('Rear roof spoiler',(0,1.88,1.48),(1.72,.34,.12),blue,.07)
+for s in (-1,1): cube('Spoiler mounting pedestal',(s*.57,1.86,1.24),(.10,.12,.48),black,.035)
+cube('Rear roof spoiler',(0,1.88,1.50),(1.72,.34,.12),blue,.07)
 cube('High mount brake lamp',(0,2.055,1.45),(.75,.018,.025),red,.01)
 # rear wiper and hatch handle
 cube('Rear wiper arm',(0,2.405,1.02),(.52,.025,.025),black,.01)
@@ -179,28 +180,28 @@ cube('Rear registration plate',(0,2.415,.64),(.62,.025,.13),plate,.012)
 # Wheels: 225/45R18 proportions, five twin-spoke style alloys.
 for s in (-1,1):
  for y in (-1.32,1.33):
-  x=s*.79; z=.47
+  x=s*.94; z=.47
   cyl('225 45 R18 tyre',(x,y,z),.337,.245,rubber)
-  cyl('Alloy rim face',(x+s*.128,y,z),.268,.035,rim)
-  cyl('Brake disc',(x+s*.095,y,z),.218,.018,silver)
-  cyl('Centre hub',(x+s*.155,y,z),.068,.035,silver)
+  cyl('Alloy rim face',(x+s*.132,y,z),.268,.035,rim)
+  cyl('Brake disc',(x-s*.025,y,z),.218,.018,silver)
+  cyl('Centre hub',(x+s*.164,y,z),.068,.035,silver)
   for k in range(10):
    a=2*pi*k/10
    # paired narrow spokes on wheel plane
    for off in (-.025,.025):
     yy=y+cos(a)*.16+off*sin(a); zz=z+sin(a)*.16-off*cos(a)
-    sp=cube('Twin spoke alloy',(x+s*.165,yy,zz),(.022,.205,.028),silver,.009)
+    sp=cube('Twin spoke alloy',(x+s*.171,yy,zz),(.022,.205,.028),silver,.009)
     sp.rotation_euler[0]=a
   # visible dark wheel barrel and lug nuts
   for k in range(5):
    a=2*pi*k/5
-   uv('Wheel lug',(x+s*.178,y+cos(a)*.09,z+sin(a)*.09),(.012,.012,.012),black)
+   uv('Wheel lug',(x+s*.184,y+cos(a)*.09,z+sin(a)*.09),(.012,.012,.012),black)
   # wheel arch lip follows tyre arc
   pts=[]
   for k in range(25):
    a=pi*k/24
-   pts.append((s*1.56,y-.405*cos(a),z+.405*sin(a)))
-  curve('Wheel arch protective lip',pts,.022,black)
+   pts.append((s*.905,y+.405*cos(a),z+.405*sin(a)))
+  curve('Wheel arch protective lip',pts,.024,black)
 
 # Roof rails, shark-fin antenna, side marker and model-specific badges.
 for s in (-1,1):
