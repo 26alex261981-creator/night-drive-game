@@ -22,6 +22,8 @@ var _wheel_nodes: Array[Node3D] = []
 var _wheel_anchors: Array[Vector3] = []
 var _camera: Camera3D
 var _rear_smoke: Array[CPUParticles3D] = []
+var _engine_audio: AudioStreamPlayer3D
+var _skid_audio: AudioStreamPlayer3D
 
 func _ready() -> void:
 	mass = 1450.0
@@ -31,6 +33,7 @@ func _ready() -> void:
 	can_sleep = false
 	continuous_cd = true
 	build_visual_rig()
+	_build_audio()
 
 func build_visual_rig() -> void:
 	if get_node_or_null("ChassisCollision") == null:
@@ -47,6 +50,7 @@ func _physics_process(delta: float) -> void:
 	var braking_input := Input.get_action_strength("brake")
 	var handbrake := Input.is_action_pressed("handbrake")
 	var speed_kmh := linear_velocity.length() * 3.6
+	var is_skidding := false
 	var drive := throttle
 	if speed_kmh >= max_speed_kmh and drive > 0.0:
 		drive = 0.0
@@ -83,6 +87,8 @@ func _physics_process(delta: float) -> void:
 		var lateral_speed := point_velocity.dot(wheel_right)
 		var longitudinal_speed := point_velocity.dot(wheel_forward)
 		var grip := handbrake_grip if handbrake and i >= 2 else tire_grip
+		if i >= 2 and absf(lateral_speed) > 2.3 and speed_kmh > 18.0:
+			is_skidding = true
 		var lateral_force := -lateral_speed * mass * grip * 0.25
 		var longitudinal_force := 0.0
 		if i < 2:
@@ -100,6 +106,7 @@ func _physics_process(delta: float) -> void:
 			var smoke := _rear_smoke[i - 2]
 			var sliding := absf(lateral_speed) > 1.8 and speed_kmh > 12.0
 			smoke.emitting = handbrake and sliding and not hit.is_empty()
+	_update_audio(speed_kmh, throttle, is_skidding)
 
 func _build_chassis() -> void:
 	var collision := CollisionShape3D.new()
@@ -207,3 +214,42 @@ func _make_skid_smoke() -> CPUParticles3D:
 	puff.material = material
 	particles.mesh = puff
 	return particles
+
+
+func _build_audio() -> void:
+	var engine_path := "res://audio/kenney/engine.ogg"
+	if ResourceLoader.exists(engine_path):
+		var engine_stream := load(engine_path) as AudioStreamOggVorbis
+		if engine_stream != null:
+			engine_stream.loop = true
+			_engine_audio = AudioStreamPlayer3D.new()
+			_engine_audio.name = "EngineAudio"
+			_engine_audio.stream = engine_stream
+			_engine_audio.volume_db = -9.0
+			_engine_audio.max_distance = 90.0
+			_engine_audio.unit_size = 8.0
+			add_child(_engine_audio)
+			_engine_audio.play()
+
+	var skid_path := "res://audio/kenney/skid.ogg"
+	if ResourceLoader.exists(skid_path):
+		var skid_stream := load(skid_path) as AudioStreamOggVorbis
+		if skid_stream != null:
+			skid_stream.loop = true
+			_skid_audio = AudioStreamPlayer3D.new()
+			_skid_audio.name = "SkidAudio"
+			_skid_audio.stream = skid_stream
+			_skid_audio.volume_db = -12.0
+			_skid_audio.max_distance = 55.0
+			_skid_audio.unit_size = 6.0
+			add_child(_skid_audio)
+
+func _update_audio(speed_kmh: float, throttle: float, is_skidding: bool) -> void:
+	if is_instance_valid(_engine_audio):
+		var speed_ratio := clampf(speed_kmh / max_speed_kmh, 0.0, 1.0)
+		_engine_audio.pitch_scale = 0.82 + speed_ratio * 0.78 + maxf(throttle, 0.0) * 0.12
+	if is_instance_valid(_skid_audio):
+		if is_skidding and not _skid_audio.playing:
+			_skid_audio.play()
+		elif not is_skidding and _skid_audio.playing:
+			_skid_audio.stop()
