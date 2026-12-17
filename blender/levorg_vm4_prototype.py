@@ -145,8 +145,11 @@ def area(loc,power,size):
     bpy.ops.object.light_add(type='AREA', location=loc); o=bpy.context.object; o.data.energy=power; o.data.shape='DISK'; o.data.size=size
     o.rotation_euler=(Vector((0,0,.7))-o.location).to_track_quat('-Z','Y').to_euler()
 area((1,-4,7),1300,5); area((-5,-1,4),950,4); area((2,5,5),1200,3)
-scene=bpy.context.scene; scene.render.engine='BLENDER_EEVEE_NEXT'
-scene.eevee.taa_render_samples=64
+scene=bpy.context.scene; scene.render.engine='BLENDER_WORKBENCH'
+scene.display.shading.light='STUDIO'
+scene.display.shading.color_type='MATERIAL'
+scene.display.shading.show_shadows=True
+scene.display.shading.show_cavity=True
 scene.render.resolution_x=1400; scene.render.resolution_y=900; scene.render.resolution_percentage=100
 scene.world.color=(.16,.16,.16)
 scene.view_settings.view_transform='AgX'
