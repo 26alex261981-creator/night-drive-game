@@ -104,6 +104,7 @@ func _physics_process(delta: float) -> void:
 		wheel_node.rotation.y = _steer_angle if i < 2 else 0.0
 		if i >= 2 and _rear_smoke.size() == 2:
 			var smoke := _rear_smoke[i - 2]
+			smoke.global_position = wheel_node.global_position
 			var sliding := absf(lateral_speed) > 1.8 and speed_kmh > 12.0
 			smoke.emitting = handbrake and sliding and not hit.is_empty()
 	_update_audio(speed_kmh, throttle, is_skidding)
