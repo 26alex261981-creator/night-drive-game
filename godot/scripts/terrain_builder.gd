@@ -17,6 +17,10 @@ var _base_height := 0.0
 
 func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Dictionary:
 	_origin_pixel = _geo_to_global_pixel(route_origin_lon, route_origin_lat)
+	# FileAccess.open() does not create parent directories; create the DEM cache first.
+	var cache_dir_error := DirAccess.make_dir_recursive("user://dem_cache")
+	if cache_dir_error != OK:
+		push_warning("DEM cache directory unavailable; terrain tiles will be used without disk caching: %s" % error_string(cache_dir_error))
 	var pending_requests: Array[Dictionary] = []
 
 	for tile_y in range(TILE_Y_MIN, TILE_Y_MAX + 1):
