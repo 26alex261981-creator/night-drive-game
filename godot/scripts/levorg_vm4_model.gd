@@ -5,6 +5,7 @@ extends Node3D
 const BODY_BLUE := Color(0.018, 0.055, 0.20)
 const GLASS := Color(0.018, 0.045, 0.065, 0.88)
 const RUBBER := Color(0.012, 0.014, 0.018)
+const DARK := Color(0.018, 0.022, 0.029)
 const METAL := Color(0.42, 0.46, 0.50)
 const CHROME := Color(0.62, 0.67, 0.72)
 const FRONT_Z := -1.38
