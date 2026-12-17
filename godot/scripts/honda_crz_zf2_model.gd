@@ -64,6 +64,16 @@ func _build_body() -> void:
 	_add_plate_text(body, "RearPlateText", Vector3(0, 0.56, 2.093), Vector3.ZERO)
 	_add_box(body, "Exhaust", Vector3(0.55, 0.34, 2.04), Vector3(0.16, 0.08, 0.12), ALLOY, 0.035, 0.25)
 
+
+	# Coupe-specific bonnet creases, beltline trim and rear diffuser details.
+	for side in [-1.0, 1.0]:
+		_add_box(body, "HoodCrease_%s" % side, Vector3(side * 0.50, 0.944, -1.24), Vector3(0.018, 0.012, 0.91), _material(Color(0.015, 0.045, 0.085), 0.78, 0.24), 0.008, 0.24)
+		_add_box(body, "DoorCharacterLine_%s" % side, Vector3(side * 0.904, 0.72, 0.12), Vector3(0.012, 0.018, 1.12), _material(Color(0.025, 0.055, 0.095), 0.72, 0.28), 0.008, 0.28)
+		_add_box(body, "WindowBeltTrim_%s" % side, Vector3(side * 0.766, 1.055, 0.10), Vector3(0.024, 0.022, 1.35), ALLOY, 0.006, 0.28)
+	for index in range(4):
+		_add_box(body, "LowerGrilleSlat_%d" % index, Vector3(0, 0.515 + float(index) * 0.026, -2.105), Vector3(0.72, 0.009, 0.018), ALLOY, 0.003, 0.30)
+	_add_box(body, "RearDiffuser", Vector3(0, 0.34, 1.96), Vector3(1.22, 0.075, 0.10), DARK, 0.02, 0.72)
+
 	_build_interior(body)
 
 func _build_interior(parent: Node3D) -> void:
