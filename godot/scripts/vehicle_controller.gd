@@ -11,6 +11,7 @@ class_name VehicleController
 @export var tire_grip := 7.5
 @export var handbrake_grip := 2.2
 @export var max_speed_kmh := 190.0
+@export var vehicle_model_scene: PackedScene
 
 const WHEEL_X := 0.79
 const WHEEL_Z_FRONT := -1.38
@@ -24,6 +25,9 @@ var _camera: Camera3D
 var _rear_smoke: Array[CPUParticles3D] = []
 var _engine_audio: AudioStreamPlayer3D
 var _skid_audio: AudioStreamPlayer3D
+var _model_root: Node3D
+var _model_body: Node3D
+var _model_wheels: Array[Node3D] = []
 
 func _ready() -> void:
 	mass = 1450.0
@@ -42,6 +46,7 @@ func build_visual_rig() -> void:
 		_build_wheels()
 	if not is_instance_valid(_camera):
 		_build_camera()
+	_attach_vehicle_model()
 
 func _physics_process(delta: float) -> void:
 	var steer_input := Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
@@ -67,10 +72,14 @@ func _physics_process(delta: float) -> void:
 		var wheel_node := _wheel_nodes[i]
 		if hit.is_empty():
 			wheel_node.visible = false
+			if _model_wheels.size() == 4:
+				_model_wheels[i].visible = false
 			if i >= 2 and _rear_smoke.size() == 2:
 				_rear_smoke[i - 2].emitting = false
 			continue
 		wheel_node.visible = true
+		if _model_wheels.size() == 4:
+			_model_wheels[i].visible = true
 		var hit_position: Vector3 = hit.position
 		var distance := ray_start.distance_to(hit_position)
 		var compression := clampf(suspension_rest_length - distance, 0.0, 0.38)
@@ -102,6 +111,9 @@ func _physics_process(delta: float) -> void:
 		apply_force(tire_force, hit_position - global_position)
 		wheel_node.global_position = hit_position + global_transform.basis.y * 0.34
 		wheel_node.rotation.y = _steer_angle if i < 2 else 0.0
+		if _model_wheels.size() == 4:
+			_model_wheels[i].global_position = wheel_node.global_position
+			_model_wheels[i].global_rotation = wheel_node.global_rotation
 		if i >= 2 and _rear_smoke.size() == 2:
 			var smoke := _rear_smoke[i - 2]
 			smoke.global_position = wheel_node.global_position
@@ -254,3 +266,40 @@ func _update_audio(speed_kmh: float, throttle: float, is_skidding: bool) -> void
 			_skid_audio.play()
 		elif not is_skidding and _skid_audio.playing:
 			_skid_audio.stop()
+
+func _attach_vehicle_model() -> void:
+	if vehicle_model_scene == null or is_instance_valid(_model_root):
+		return
+	var instance := vehicle_model_scene.instantiate()
+	if not (instance is Node3D):
+		push_warning("Vehicle model scene root must inherit Node3D; keeping procedural fallback.")
+		instance.queue_free()
+		return
+	var candidate := instance as Node3D
+	var body := candidate.find_child("body", true, false) as Node3D
+	var required_wheels := ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]
+	var found_wheels: Array[Node3D] = []
+	for wheel_name in required_wheels:
+		var wheel := candidate.find_child(wheel_name, true, false) as Node3D
+		if wheel == null:
+			push_warning("Vehicle model is missing '%s'; keeping procedural fallback." % wheel_name)
+			candidate.queue_free()
+			return
+		found_wheels.append(wheel)
+	if body == null:
+		push_warning("Vehicle model is missing 'body'; keeping procedural fallback.")
+		candidate.queue_free()
+		return
+	_model_root = Node3D.new()
+	_model_root.name = "VehicleModel"
+	add_child(_model_root)
+	_model_root.add_child(candidate)
+	_model_body = body
+	_model_wheels = found_wheels
+	for node_name in ["BodyMesh", "CabinMesh"]:
+		var fallback := get_node_or_null(node_name) as Node3D
+		if fallback != null:
+			fallback.visible = false
+	for wheel in _wheel_nodes:
+		wheel.visible = false
+	print("Attached custom vehicle model using body + four-wheel naming contract.")
