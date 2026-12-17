@@ -2,7 +2,8 @@ import bpy, math
 from mathutils import Vector
 from math import sin, cos, pi
 
-# Subaru Levorg VM4 2014 - high-detail game asset prototype.
+# Subaru Levorg VM4 2014 - Blender build for Nakhodka Road Race.
+# Built from the current procedural Levorg script; validation is performed by CI.
 # Reference proportions: 4690 x 1780 x 1490 mm; wheelbase 2650 mm.
 # Coordinates: X width, Y length (front = -Y), Z up.
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
@@ -244,5 +245,8 @@ for o in bpy.context.scene.objects:
 bpy.context.view_layer.objects.active=shell
 bpy.ops.wm.save_as_mainfile(filepath='/tmp/Levorg_VM4_Blender_Prototype.blend')
 bpy.ops.export_scene.gltf(filepath='/tmp/Levorg_VM4_Prototype.glb',export_format='GLB',use_selection=True)
+# Compatibility copy requested by the original modeling brief.
+import shutil
+shutil.copyfile('/tmp/Levorg_VM4_Prototype.glb','/tmp/car_model.glb')
 scene.render.filepath='/tmp/Levorg_VM4_preview.png'
 bpy.ops.render.render(write_still=True)
