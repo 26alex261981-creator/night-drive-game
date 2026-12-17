@@ -210,7 +210,7 @@ def area(loc,power,size):
     o.rotation_euler=(Vector((0,0,.7))-o.location).to_track_quat("-Z","Y").to_euler()
 area((1,-4,7),1800,5); area((-5,-1,4),1200,4); area((2,5,5),1500,3)
 scene=bpy.context.scene
-scene.render.engine="BLENDER_EEVEE_NEXT"
+scene.render.engine="BLENDER_EEVEE"
 scene.eevee.taa_render_samples=32
 scene.render.resolution_x=1600; scene.render.resolution_y=1000; scene.render.resolution_percentage=100
 scene.render.image_settings.file_format="PNG"; scene.view_settings.view_transform="AgX"
