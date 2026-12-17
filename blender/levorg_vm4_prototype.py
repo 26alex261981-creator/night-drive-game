@@ -20,8 +20,8 @@ def material(name,color,metal=0.0,rough=.35):
     p=m.node_tree.nodes.get("Principled BSDF")
     p.inputs["Base Color"].default_value=(*color,1); p.inputs["Metallic"].default_value=metal; p.inputs["Roughness"].default_value=rough
     return m
-BLUE=material("Deep sapphire blue metallic",(.012,.035,.115),.78,.23)
-GLASS=material("Smoked automotive glass",(.012,.025,.038),.25,.16)
+BLUE=material("Deep sapphire blue metallic",(.012,.035,.115),.48,.30)
+GLASS=material("Smoked automotive glass",(.004,.009,.016),.05,.22)
 BLACK=material("Piano black trim",(.006,.009,.013),.18,.25)
 TIRE=material("Tyre rubber",(.012,.014,.016),.0,.82)
 RIM=material("Machined graphite alloy",(.22,.26,.31),.82,.22)
@@ -104,15 +104,15 @@ for s in (-1,1):
       [(-.34,1.43),(.34,1.43),(.34,1.02),(-.34,1.02)],
       [(.45,1.42),(1.02,1.39),(1.02,1.02),(.45,1.02)],
       [(1.12,1.39),(1.88,1.05),(1.88,1.00),(1.12,1.02)]]
-    for i,q in enumerate(panes): panel("Side glazing pane "+str(i),[(s*.805,y,z) for y,z in q],GLASS)
+    for i,q in enumerate(panes): panel("Side glazing pane "+str(i),[(s*.925,y,z) for y,z in q],GLASS)
     for y,z,h in [(-.48,1.22,.43),(.40,1.22,.42),(1.08,1.20,.38)]:
-        cube("Black window pillar",(s*.812,y,z),(.035,.055,h),BLACK,.012)
+        cube("Black window pillar",(s*.934,y,z),(.025,.055,h),BLACK,.010)
     # Structural pillars connect the side glazing to the roof.
-    line("A pillar",[(s*.79,-1.29,1.00),(s*.73,-.49,1.475)],.035,BLACK)
-    line("B pillar",[(s*.815,-.40,1.02),(s*.72,-.40,1.47)],.035,BLACK)
-    line("C pillar",[(s*.81,.98,1.02),(s*.73,.96,1.47)],.035,BLACK)
-    line("D pillar",[(s*.80,2.02,.94),(s*.76,1.46,1.47)],.045,BLACK)
-    line("Window lower bright trim",[(s*.81,-1.18,1.015),(s*.82,-.35,1.02),(s*.82,.52,1.02),(s*.81,1.65,1.005)],.009,SILVER)
+    line("A pillar",[(s*.91,-1.29,1.00),(s*.73,-.49,1.475)],.035,BLACK)
+    line("B pillar",[(s*.935,-.40,1.02),(s*.72,-.40,1.47)],.035,BLACK)
+    line("C pillar",[(s*.935,.98,1.02),(s*.73,.96,1.47)],.035,BLACK)
+    line("D pillar",[(s*.925,2.02,.94),(s*.76,1.46,1.47)],.045,BLACK)
+    line("Window lower bright trim",[(s*.936,-1.18,1.015),(s*.94,-.35,1.02),(s*.94,.52,1.02),(s*.936,1.65,1.005)],.009,SILVER)
     line("Door shoulder crease",[(s*.89,-1.60,.88),(s*.91,-.70,.91),(s*.91,.55,.91),(s*.87,1.72,.88)],.012,BLUE)
     cube("Side sill extension",(s*.88,.12,.34),(.10,2.75,.10),BLACK,.025)
     for y in (-.42,.92): cube("Door handle",(s*.914,y,.91),(.025,.16,.04),BLUE,.012)
