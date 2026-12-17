@@ -55,13 +55,18 @@ def curve(n,pts,bevel,m):
 # Each section stores y, half-width at sill, half-width at belt, lower/upper heights.
 stations=[
 (-2.345,.70,.77,.39,.83),(-2.28,.79,.84,.37,.91),(-2.12,.84,.89,.36,.98),
-(-1.82,.87,.90,.35,1.00),(-1.40,.88,.90,.34,1.01),(-.70,.89,.90,.34,1.00),
-(.35,.89,.90,.34,1.00),(1.25,.88,.90,.35,1.01),(1.78,.86,.89,.36,1.00),
+(-1.82,.87,.90,.35,1.00),(-1.72,.88,.90,.34,1.01),(-1.60,.88,.90,.34,1.01),(-1.48,.88,.90,.34,1.01),(-1.32,.88,.90,.34,1.01),(-1.16,.88,.90,.34,1.01),(-1.04,.88,.90,.34,1.01),(-.70,.89,.90,.34,1.00),
+(.35,.89,.90,.34,1.00),(.91,.88,.90,.35,1.01),(1.05,.88,.90,.35,1.01),(1.18,.88,.90,.35,1.01),(1.33,.88,.90,.35,1.01),(1.48,.88,.90,.35,1.01),(1.62,.87,.89,.36,1.00),(1.78,.86,.89,.36,1.00),
 (2.12,.82,.86,.38,.96),(2.30,.73,.78,.41,.88),(2.345,.62,.68,.43,.78)]
 verts=[]; faces=[]; N=12
 for y,wb,wt,z0,zt in stations:
  # cross section around the body, rounded shoulders and undercut rocker
- ring=[(0,z0),(.58,z0),(.82,z0+.06),(wb,z0+.20),(wt,zt-.10),(wt-.07,zt),(0,zt+.015),
+ side_z=z0+.20
+ for wy in (-1.32,1.33):
+  dy=abs(y-wy)
+  if dy < .405:
+   side_z=.337+math.sqrt(max(0,.405*.405-dy*dy))+.025
+ ring=[(0,z0),(.58,z0),(.82,z0+.06),(wb,side_z),(wt,zt-.10),(wt-.07,zt),(0,zt+.015),
        (-(wt-.07),zt),(-wt,zt-.10),(-wb,z0+.20),(-.82,z0+.06),(-.58,z0)]
  for x,z in ring: verts.append((x,y,z))
 for i in range(len(stations)-1):
@@ -166,9 +171,9 @@ for s in (-1,1):
  cyl('Exhaust polished tip',(s*.78,2.36,.31),.085,.16,silver)
  cyl('Exhaust dark bore',(s*.78,2.45,.31),.057,.012,black)
 # roof spoiler with brake light
-for s in (-1,1): cube('Spoiler mounting pedestal',(s*.57,1.86,1.24),(.10,.12,.48),black,.035)
-cube('Rear roof spoiler',(0,1.88,1.50),(1.72,.34,.12),blue,.07)
-cube('High mount brake lamp',(0,2.055,1.45),(.75,.018,.025),red,.01)
+for s in (-1,1): cube('Spoiler mounting pedestal',(s*.57,1.63,1.48),(.10,.16,.22),black,.035)
+cube('Rear roof spoiler',(0,1.79,1.61),(1.72,.34,.12),blue,.07)
+cube('High mount brake lamp',(0,1.965,1.57),(.75,.018,.025),red,.01)
 # rear wiper and hatch handle
 cube('Rear wiper arm',(0,2.405,1.02),(.52,.025,.025),black,.01)
 uv('Rear Subaru badge',(0,2.405,.82),(.12,.02,.075),silver)
@@ -180,7 +185,7 @@ cube('Rear registration plate',(0,2.415,.64),(.62,.025,.13),plate,.012)
 # Wheels: 225/45R18 proportions, five twin-spoke style alloys.
 for s in (-1,1):
  for y in (-1.32,1.33):
-  x=s*.94; z=.47
+  x=s*.82; z=.337
   cyl('225 45 R18 tyre',(x,y,z),.337,.245,rubber)
   cyl('Alloy rim face',(x+s*.132,y,z),.268,.035,rim)
   cyl('Brake disc',(x-s*.025,y,z),.218,.018,silver)
@@ -200,12 +205,12 @@ for s in (-1,1):
   pts=[]
   for k in range(25):
    a=pi*k/24
-   pts.append((s*.905,y+.405*cos(a),z+.405*sin(a)))
+   pts.append((s*.91,y+.405*cos(a),z+.405*sin(a)))
   curve('Wheel arch protective lip',pts,.024,black)
 
 # Roof rails, shark-fin antenna, side marker and model-specific badges.
 for s in (-1,1):
- curve('Silver roof rail',[(s*.68,-.35,1.53),(s*.69,.20,1.55),(s*.68,1.18,1.52)],.025,silver)
+ curve('Silver roof rail',[(s*.65,-.30,1.505),(s*.66,.20,1.515),(s*.65,1.12,1.505)],.018,silver)
 uv('Shark fin antenna',(0,1.53,1.53),(.075,.13,.09),black)
 for s in (-1,1):
  uv('Front fender side repeater',(s*.91,-1.62,.80),(.025,.07,.025),amber)
@@ -214,12 +219,12 @@ cube('Front number plate',(0,-2.405,.43),(.62,.025,.13),plate,.01)
 def text_obj(txt,loc,rot,size,material=black):
  cu=bpy.data.curves.new('Registration lettering','FONT'); cu.body=txt; cu.size=size; cu.extrude=.0008
  ob=bpy.data.objects.new('Registration '+txt,cu); bpy.context.collection.objects.link(ob); ob.location=loc; ob.rotation_euler=rot; cu.materials.append(material)
-text_obj('P490OK 125',(-.265,-2.423,.405),(pi/2,0,0),.064)
+text_obj('Р490ОК 125',(-.265,-2.423,.405),(pi/2,0,0),.064)
 
 # Undertray, realistic studio presentation and camera views.
 cube('Underbody',(0,0,.245),(1.55,3.95,.16),black,.04)
 floor=mat('Studio floor',(.055,.065,.08),.12,.48)
-cube('Studio floor',(0,0,-.10),(200,200,.1),floor,0)
+cube('Studio floor',(0,0,-.05),(200,200,.1),floor,0)
 bpy.ops.object.camera_add(location=(6.8,-8.0,4.0)); cam=bpy.context.object
 cam.rotation_euler=(Vector((0,0,.82))-cam.location).to_track_quat('-Z','Y').to_euler()
 cam.data.type='ORTHO'; cam.data.ortho_scale=7.1; bpy.context.scene.camera=cam
