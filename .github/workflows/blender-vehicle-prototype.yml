@@ -1,0 +1,35 @@
+name: Blender vehicle prototype
+on:
+  workflow_dispatch:
+  push:
+    branches: [upgrade/godot-4.8-mobile-renderer]
+    paths:
+      - 'blender/**'
+      - '.github/workflows/blender-vehicle-prototype.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+      - name: Generate Levorg model, GLB and preview
+        run: blender -b -t 2 --python blender/levorg_vm4_prototype.py
+      - name: Package outputs
+        run: |
+          mkdir -p output
+          cp /tmp/Levorg_VM4_Blender_Prototype.blend output/
+          cp /tmp/Levorg_VM4_Prototype.glb output/
+          cp /tmp/Levorg_VM4_preview.png output/
+          cd output && zip -9 ../Levorg_VM4_Blender_Prototype.zip *
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Levorg-VM4-Blender-Prototype
+          path: |
+            output/*
+            Levorg_VM4_Blender_Prototype.zip
+          retention-days: 30
