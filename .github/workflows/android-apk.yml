@@ -6,6 +6,11 @@ on:
     paths:
       - "godot/**"
       - ".github/workflows/android-apk.yml"
+  pull_request:
+    branches: [godot-dev]
+    paths:
+      - "godot/**"
+      - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
 permissions:
