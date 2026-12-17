@@ -32,6 +32,10 @@ jobs:
           cp /tmp/Levorg_VM4_Blender_Prototype.blend output/
           cp /tmp/Levorg_VM4_Prototype.glb output/
           cp /tmp/Levorg_VM4_preview.png output/
+          cp /tmp/car_check_front34.png output/
+          cp /tmp/car_check_side.png output/
+          cp /tmp/car_check_rear.png output/
+          cp /tmp/car_check_top.png output/
           cd output && zip -9 ../Levorg_VM4_Blender_Prototype.zip *
       - uses: actions/upload-artifact@v4
         with:
