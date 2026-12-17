@@ -53,7 +53,7 @@ func _run_checks() -> void:
 	if car._model_root.find_child("BrakeDisc", true, false) == null or car._model_root.find_child("BrakeCaliper", true, false) == null:
 		_fail("Levorg wheel brake details are missing.")
 		return
-	if car._model_root.find_child("SteeringWheel", true, false) == null or car._model_root.find_child("FrontSeatBack_0.37", true, false) == null:
+	if car._model_root.find_child("SteeringWheel", true, false) == null or car._model_root.find_child("RearBench", true, false) == null:
 		_fail("Levorg cabin interior is missing.")
 		return
 	for wheel_name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
