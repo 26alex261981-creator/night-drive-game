@@ -13,13 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blender and glTF dependencies
+      - name: Install Blender, glTF and headless render dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender python3-numpy
+          sudo apt-get install -y blender python3-numpy libegl1 libegl-mesa0 libgl1 libglx-mesa0
       - name: Generate Levorg model, GLB and preview
         env:
           PYTHONPATH: /usr/lib/python3/dist-packages
+          LIBGL_ALWAYS_SOFTWARE: "1"
         run: blender -b -t 2 --python blender/levorg_vm4_prototype.py
       - name: Verify and package outputs
         run: |
