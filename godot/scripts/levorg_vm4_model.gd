@@ -108,12 +108,15 @@ func _build_wheel(node_name: String, x: float, z: float) -> void:
 		bar.material_override = _material(Color(0.68, 0.72, 0.77), 0.85, 0.23)
 		pivot.add_child(bar)
 
-func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color, bevel: float, roughness: float, rotation_deg: Vector3 = Vector3.ZERO) -> void:
+func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Variant, bevel: float, roughness: float, rotation_deg: Vector3 = Vector3.ZERO) -> void:
 	var mesh_instance := MeshInstance3D.new()
 	mesh_instance.name = node_name
 	var box := BoxMesh.new()
 	box.size = size
-	box.material = _material(color, 0.62 if color == BODY_BLUE else 0.12, roughness)
+	if color is StandardMaterial3D:
+		box.material = color
+	else:
+		box.material = _material(color as Color, 0.62 if color == BODY_BLUE else 0.12, roughness)
 	mesh_instance.mesh = box
 	mesh_instance.position = pos
 	mesh_instance.rotation_degrees = rotation_deg
