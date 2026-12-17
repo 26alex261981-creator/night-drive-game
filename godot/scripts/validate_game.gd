@@ -53,6 +53,13 @@ func _run_checks() -> void:
 			wheel_mesh_count += 1
 	if wheel_mesh_count != 4:
 		_fail("Expected four wheel meshes, got %d." % wheel_mesh_count)
+	var smoke_count := 0
+	for node in car.get_children():
+		if node is CPUParticles3D and node.name.begins_with("RearSkidSmoke_"):
+			smoke_count += 1
+	if smoke_count != 2:
+		_fail("Expected two rear-wheel skid smoke emitters, got %d." % smoke_count)
+		return
 
 	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, vehicle camera/chassis/4 wheels=OK." % [route.size(), road.mesh.get_surface_count()])
 	quit(0)
