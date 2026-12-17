@@ -43,6 +43,11 @@ func _build_body() -> void:
 	_add_box(body, "RearBumper", Vector3(0, 0.48, 2.18), Vector3(1.78, 0.24, 0.20), Color(0.025, 0.03, 0.04), 0.08, 0.62)
 	_add_box(body, "Grille", Vector3(0, 0.76, -2.205), Vector3(0.68, 0.22, 0.035), Color(0.012, 0.016, 0.022), 0.025, 0.25)
 	_add_box(body, "GrilleBar", Vector3(0, 0.80, -2.23), Vector3(0.66, 0.025, 0.025), CHROME, 0.01, 0.22)
+	_add_box(body, "FrontPlate", Vector3(0, 0.53, -2.305), Vector3(0.48, 0.13, 0.025), Color(0.88, 0.89, 0.86), 0.015, 0.55)
+	_add_box(body, "RearPlate", Vector3(0, 0.58, 2.245), Vector3(0.48, 0.13, 0.025), Color(0.88, 0.89, 0.86), 0.015, 0.55)
+	_add_plate_text(body, "FrontPlateText", Vector3(0, 0.53, -2.322), Vector3(0, PI, 0))
+	_add_plate_text(body, "RearPlateText", Vector3(0, 0.58, 2.262), Vector3.ZERO)
+	_add_box(body, "FrontBadge", Vector3(0, 0.79, -2.255), Vector3(0.18, 0.095, 0.028), Color(0.035, 0.10, 0.24), 0.025, 0.22)
 	# Headlights and tail lamps, emissive but modest for mobile rendering.
 	var head := _emissive_material(Color(0.78, 0.88, 1.0), 1.5)
 	var tail := _emissive_material(Color(0.8, 0.018, 0.025), 0.9)
@@ -127,3 +132,20 @@ func _emissive_material(color: Color, energy: float) -> StandardMaterial3D:
 	mat.emission = color
 	mat.emission_energy_multiplier = energy
 	return mat
+
+
+func _add_plate_text(parent: Node3D, node_name: String, pos: Vector3, rotation: Vector3) -> void:
+	var label := MeshInstance3D.new()
+	label.name = node_name
+	var text_mesh := TextMesh.new()
+	text_mesh.text = "Р490ОК 125"
+	text_mesh.font_size = 32
+	text_mesh.pixel_size = 0.0018
+	text_mesh.depth = 0.002
+	text_mesh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text_mesh.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	text_mesh.material = _material(Color(0.025, 0.03, 0.035), 0.0, 0.6)
+	label.mesh = text_mesh
+	label.position = pos
+	label.rotation = rotation
+	parent.add_child(label)
