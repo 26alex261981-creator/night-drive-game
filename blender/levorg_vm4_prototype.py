@@ -45,7 +45,7 @@ def uv(name,loc,scale,mat):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=16,location=loc); o=bpy.context.object; o.name=name; o.scale=scale
     bpy.ops.object.transform_apply(location=False,rotation=False,scale=True); bpy.ops.object.shade_smooth()
     return finish(o,mat)
-def cyl(name,loc,r,depth,mat,rot=(pi/2,0,0),verts=64):
+def cyl(name,loc,r,depth,mat,rot=(0,pi/2,0),verts=64):
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts,radius=r,depth=depth,location=loc,rotation=rot)
     o=bpy.context.object; o.name=name; bpy.ops.object.shade_smooth(); return finish(o,mat)
 def line(name,pts,r,mat):
@@ -106,6 +106,11 @@ for s in (-1,1):
     for i,q in enumerate(panes): panel("Side glazing pane "+str(i),[(s*.805,y,z) for y,z in q],GLASS)
     for y,z,h in [(-.48,1.22,.43),(.40,1.22,.42),(1.08,1.20,.38)]:
         cube("Black window pillar",(s*.812,y,z),(.035,.055,h),BLACK,.012)
+    # Structural pillars connect the side glazing to the roof.
+    line("A pillar",[(s*.79,-1.29,1.00),(s*.73,-.49,1.475)],.035,BLACK)
+    line("B pillar",[(s*.815,-.40,1.02),(s*.72,-.40,1.47)],.035,BLACK)
+    line("C pillar",[(s*.81,.98,1.02),(s*.73,.96,1.47)],.035,BLACK)
+    line("D pillar",[(s*.80,1.72,1.00),(s*.76,.98,1.47)],.035,BLACK)
     line("Window lower bright trim",[(s*.81,-1.18,1.015),(s*.82,-.35,1.02),(s*.82,.52,1.02),(s*.81,1.65,1.005)],.009,SILVER)
     line("Door shoulder crease",[(s*.89,-1.60,.88),(s*.91,-.70,.91),(s*.91,.55,.91),(s*.87,1.72,.88)],.012,BLUE)
     cube("Side sill extension",(s*.88,.12,.34),(.10,2.75,.10),BLACK,.025)
@@ -115,6 +120,8 @@ for s in (-1,1):
     cube("Mirror repeater",(s*1.145,-1.04,1.105),(.012,.12,.018),WHITE,.006)
     # Roof rails.
     line("Roof rail",[(s*.65,-.25,1.52),(s*.66,.25,1.54),(s*.65,1.12,1.52)],.018,SILVER)
+    for yy in (-.18,.48,1.02):
+        cube("Roof rail foot",(s*.65,yy,1.515),(.07,.09,.045),BLACK,.012)
 
 # Front fascia, hexagonal Subaru grille and hawk-eye lamps.
 def front(name,coords,mat,y=-2.355): return panel(name,[(x,y,z) for x,z in coords],mat)
@@ -139,11 +146,11 @@ for s in (-1,1):
 cube("Front lower splitter",(0,-2.37,.31),(2.45,.16,.05),BLACK,.02)
 # Rear lamp clusters, hatch details and roof spoiler.
 for s in (-1,1):
-    uv("Wraparound rear lamp",(s*.79,2.355,.87),(.22,.07,.17),RED)
-    cube("Rear LED light blade",(s*.86,2.414,.92),(.22,.016,.035),RED,.012)
-    cube("Rear clear reverse lamp",(s*.82,2.414,.81),(.13,.014,.035),WHITE,.01)
-    cyl("Polished exhaust outlet",(s*.73,2.37,.30),.075,.16,SILVER)
-    cyl("Exhaust dark bore",(s*.73,2.455,.30),.05,.012,BLACK)
+    uv("Wraparound rear lamp",(s*.67,2.355,.87),(.20,.07,.16),RED)
+    cube("Rear LED light blade",(s*.68,2.414,.92),(.22,.016,.035),RED,.012)
+    cube("Rear clear reverse lamp",(s*.68,2.414,.81),(.13,.014,.035),WHITE,.01)
+    cyl("Polished exhaust outlet",(s*.73,2.37,.30),.075,.16,SILVER,rot=(pi/2,0,0))
+    cyl("Exhaust dark bore",(s*.73,2.455,.30),.05,.012,BLACK,rot=(pi/2,0,0))
 cube("Rear hatch centre garnish",(0,2.33,.78),(1.30,.05,.25),BLUE,.05)
 cube("Rear bumper valance",(0,2.31,.46),(2.12,.14,.22),BLUE,.06)
 cube("Rear diffuser",(0,2.39,.31),(1.48,.12,.10),BLACK,.025)
