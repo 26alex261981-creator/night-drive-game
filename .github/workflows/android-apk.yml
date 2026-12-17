@@ -19,6 +19,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Stage pinned Kenney audio assets for offline APK
+        run: |
+          set -euo pipefail
+          KENNEY_REV="2f2e5f2646dda89cb21d4e8539bab60c6e955dc8"
+          curl --fail --location --retry 3 \\
+            "https://github.com/KenneyNL/Starter-Kit-Racing/archive/${KENNEY_REV}.tar.gz" \\
+            --output /tmp/kenney-racing-audio.tar.gz
+          mkdir -p /tmp/kenney-audio godot/audio/kenney
+          tar -xzf /tmp/kenney-racing-audio.tar.gz --strip-components=1 -C /tmp/kenney-audio
+          install -m 0644 /tmp/kenney-audio/audio/engine.ogg godot/audio/kenney/engine.ogg
+          install -m 0644 /tmp/kenney-audio/audio/skid.ogg godot/audio/kenney/skid.ogg
+          test -s godot/audio/kenney/engine.ogg
+          test -s godot/audio/kenney/skid.ogg
+          sha256sum godot/audio/kenney/*.ogg
+
       - name: Install Java 17
         uses: actions/setup-java@v4
         with:
