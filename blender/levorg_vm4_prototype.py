@@ -2,164 +2,241 @@ import bpy, math
 from mathutils import Vector
 from math import sin, cos, pi
 
-# Nakhodka Road Race - Subaru Levorg VM4 2014 visual prototype
-# Units: metres. Blender coordinates: X width, Y length (front is -Y), Z up.
+# Subaru Levorg VM4 2014 - high-detail game asset prototype.
+# Reference proportions: 4690 x 1780 x 1490 mm; wheelbase 2650 mm.
+# Coordinates: X width, Y length (front = -Y), Z up.
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
-for d in bpy.data.materials: bpy.data.materials.remove(d)
+for d in list(bpy.data.materials): bpy.data.materials.remove(d)
 
-def mat(name, color, metallic=0.0, rough=0.35):
-    m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True
-    bs=m.node_tree.nodes.get('Principled BSDF'); bs.inputs['Base Color'].default_value=(*color,1)
-    bs.inputs['Metallic'].default_value=metallic; bs.inputs['Roughness'].default_value=rough
-    return m
-blue=mat('Deep navy metallic', (0.012,0.035,0.105), .78,.23)
-glass=mat('Smoked automotive glass',(0.012,.025,.038),.35,.16)
-black=mat('Black trim',(0.008,.012,.016),.15,.3)
-rubber=mat('Tyre rubber',(.012,.014,.017),.05,.8)
-alloy=mat('Machined alloy',(.42,.46,.5),.82,.22)
-silver=mat('Bright chrome',(.65,.68,.72),.85,.18)
-red=mat('Tail lamp red',(.55,.012,.018),.35,.2)
-white=mat('LED white',(.8,.9,1),.2,.18)
-dark=mat('Grille black',(.012,.018,.022),.25,.3)
-plate=mat('Plate white',(.82,.84,.82),.1,.4)
+def mat(n,c,metal=0,rough=.32):
+ m=bpy.data.materials.new(n); m.diffuse_color=(*c,1); m.use_nodes=True
+ p=m.node_tree.nodes.get('Principled BSDF'); p.inputs['Base Color'].default_value=(*c,1); p.inputs['Metallic'].default_value=metal; p.inputs['Roughness'].default_value=rough
+ return m
+blue=mat('Lapis deep navy metallic',(.012,.035,.12),.72,.22)
+glass=mat('Dark tinted glass',(.009,.018,.027),.25,.13)
+black=mat('Piano black trim',(.006,.009,.013),.18,.25)
+rubber=mat('Tyre rubber',(.012,.014,.016),.02,.78)
+rim=mat('Gunmetal alloy',(.24,.28,.33),.82,.22)
+silver=mat('Bright metal',(.65,.69,.74),.85,.18)
+red=mat('Tail lamp red',(.58,.012,.018),.28,.2)
+white=mat('LED white',(.85,.94,1),.15,.16)
+amber=mat('Indicator amber',(1,.19,.015),.15,.22)
+dark=mat('Grille mesh',(.008,.012,.016),.12,.3)
+plate=mat('Registration plate',(.86,.88,.84),.05,.4)
+rubber_black=black
+
 def assign(o,m): o.data.materials.append(m); return o
-def cube(name, loc, scale, material, bevel=.04):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=loc); o=bpy.context.object; o.name=name; o.dimensions=scale
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    if bevel:
-        mod=o.modifiers.new('Soft stamped edges','BEVEL'); mod.width=bevel; mod.segments=3
-        o.modifiers.new('Weighted corner normals','WEIGHTED_NORMAL')
-    return assign(o,material)
-def uv(name, loc, scale, material):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, location=loc); o=bpy.context.object; o.name=name; o.scale=scale
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True); bpy.ops.object.shade_smooth(); return assign(o,material)
-def cyl(name, loc, radius, depth, material, rot=(pi/2,0,0), vertices=48):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=depth, location=loc, rotation=rot)
-    o=bpy.context.object; o.name=name; bpy.ops.object.shade_smooth(); return assign(o,material)
-# Main body: low, long wagon shell with shoulders and tapered ends.
+def mesh_obj(name,verts,faces,material,smooth=False):
+ me=bpy.data.meshes.new(name+' mesh'); me.from_pydata(verts,[],faces); me.materials.append(material); me.update()
+ ob=bpy.data.objects.new(name,me); bpy.context.collection.objects.link(ob)
+ if smooth:
+  for p in me.polygons:p.use_smooth=True
+ return ob
+def cube(n,loc,scale,m,bev=.025):
+ bpy.ops.mesh.primitive_cube_add(size=1,location=loc); o=bpy.context.object; o.name=n; o.dimensions=scale
+ bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+ if bev:
+  b=o.modifiers.new('Stamped edge radii','BEVEL'); b.width=bev; b.segments=3
+  o.modifiers.new('Weighted normals','WEIGHTED_NORMAL')
+ return assign(o,m)
+def uv(n,loc,scale,m):
+ bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=16,location=loc); o=bpy.context.object; o.name=n; o.scale=scale
+ bpy.ops.object.transform_apply(location=False,rotation=False,scale=True); bpy.ops.object.shade_smooth(); return assign(o,m)
+def cyl(n,loc,r,depth,m,rot=(pi/2,0,0),v=64):
+ bpy.ops.mesh.primitive_cylinder_add(vertices=v,radius=r,depth=depth,location=loc,rotation=rot); o=bpy.context.object; o.name=n
+ bpy.ops.object.shade_smooth(); return assign(o,m)
+def curve(n,pts,bevel,m):
+ cu=bpy.data.curves.new(n,'CURVE'); cu.dimensions='3D'; cu.bevel_depth=bevel; cu.bevel_resolution=3
+ sp=cu.splines.new('POLY'); sp.points.add(len(pts)-1)
+ for p,co in zip(sp.points,pts):p.co=(*co,1)
+ ob=bpy.data.objects.new(n,cu); bpy.context.collection.objects.link(ob); cu.materials.append(m); return ob
+
+# Main shell: a shaped station loft, with shoulder, haunches and tapered bumpers.
+# Each section stores y, half-width at sill, half-width at belt, lower/upper heights.
 stations=[
-(-2.28,1.48,1.42,.68),(-2.05,1.68,1.53,.82),(-1.55,1.78,1.58,.91),
-(-.65,1.82,1.58,.92),(.65,1.82,1.58,.92),(1.55,1.76,1.54,.86),(2.12,1.62,1.48,.72),(2.28,1.45,1.40,.66)]
-verts=[]; faces=[]; rings=12
-for y,w,zside,ztop in stations:
-    for j in range(rings):
-        a=2*pi*j/rings
-        # cross section rounded-rectangle-ish elliptical lower body
-        x=w*cos(a); z=.47+(ztop-.47)*(sin(a)*.5+.5) if sin(a)>0 else .47-(.47-.24)*(-sin(a))
-        verts.append((x,y,z))
+(-2.345,.70,.77,.39,.83),(-2.28,.79,.84,.37,.91),(-2.12,.84,.89,.36,.98),
+(-1.82,.87,.90,.35,1.00),(-1.40,.88,.90,.34,1.01),(-.70,.89,.90,.34,1.00),
+(.35,.89,.90,.34,1.00),(1.25,.88,.90,.35,1.01),(1.78,.86,.89,.36,1.00),
+(2.12,.82,.86,.38,.96),(2.30,.73,.78,.41,.88),(2.345,.62,.68,.43,.78)]
+verts=[]; faces=[]; N=12
+for y,wb,wt,z0,zt in stations:
+ # cross section around the body, rounded shoulders and undercut rocker
+ ring=[(0,z0),(.58,z0),(.82,z0+.06),(wb,z0+.20),(wt,zt-.10),(wt-.07,zt),(0,zt+.015),
+       (-(wt-.07),zt),(-wt,zt-.10),(-wb,z0+.20),(-.82,z0+.06),(-.58,z0)]
+ for x,z in ring: verts.append((x,y,z))
 for i in range(len(stations)-1):
-    for j in range(rings): a=i*rings+j; b=i*rings+(j+1)%rings; faces.append((a,b,b+rings,a+rings))
-faces += [tuple(range(rings-1,-1,-1)),tuple((len(stations)-1)*rings+j for j in range(rings))]
-me=bpy.data.meshes.new('Levorg stamped body mesh'); me.from_pydata(verts,[],faces); me.materials.append(blue)
-body=bpy.data.objects.new('Subaru Levorg VM4 body shell',me); bpy.context.collection.objects.link(body)
-for p in me.polygons:p.use_smooth=True
-bev=body.modifiers.new('Body edge radii','BEVEL'); bev.width=.045; bev.segments=3
-body.modifiers.new('Body normals','WEIGHTED_NORMAL')
-# Cabin as a tapered wagon greenhouse, front windscreen toward -Y
-# lower cabin side line, roof is long and relatively flat
-cab_verts=[(-1.36,-1.18,.91),(1.36,-1.18,.91),(-1.23,-.48,1.53),(1.23,-.48,1.53),
-(-1.22,.93,1.52),(1.22,.93,1.52),(-1.43,1.63,.88),(1.43,1.63,.88)]
-cab_faces=[(0,1,3,2),(2,3,5,4),(4,5,7,6),(0,2,4,6),(1,7,5,3)]
-mesh=bpy.data.meshes.new('Long wagon cabin'); mesh.from_pydata(cab_verts,[],cab_faces); mesh.materials.append(glass)
-cabin=bpy.data.objects.new('Panoramic dark glass cabin',mesh); bpy.context.collection.objects.link(cabin)
-# Roof panel body-colour
-cube('Long flat roof', (0,.22,1.57),(2.42,1.48,.12),blue,.12)
-# Window pillars / chrome lower belt
-for x in [-1.29,1.29]:
-    for y,z,h in [(-.88,1.2,.58),(-.35,1.22,.56),(.78,1.2,.56),(1.43,1.14,.55)]:
-        cube('Window pillar', (x,y,z),(.065,.075,h),black,.025)
-    cube('Window lower bright trim',(x,.16,.96),(.035,2.15,.035),silver,.012)
-# bonnet character ridges
-for x in [-.55,.55]:
-    cube('Bonnet raised crease',(x,-1.72,.84),(.035,.88,.018),blue,.008)
-# Front fascia, grille and badge
-cube('Front grille surround',(0,-2.255,.66),(1.18,.09,.34),silver,.08)
-cube('Hex mesh grille',(0,-2.31,.66),(1.02,.035,.24),dark,.035)
-uv('Subaru badge',(0,-2.34,.68),(.105,.025,.07),silver)
-# Headlamp housings and LED elements
-for s in [-1,1]:
-    lamp=uv('Angular headlamp',(s*.99,-2.18,.79),(.42,.13,.14),black); lamp.rotation_euler[1]=s*.12
-    uv('LED projector',(s*.99,-2.30,.80),(.19,.035,.045),white)
-    cube('Lower fog lamp',(s*1.22,-2.24,.48),(.22,.08,.09),black,.035)
-# Front bumper lip and side intakes
-cube('Front lower lip',(0,-2.24,.37),(2.55,.16,.07),black,.025)
-for s in [-1,1]:
-    cube('Bumper side vent',(s*1.24,-2.30,.58),(.22,.035,.16),dark,.025)
-# Rear hatch glass / tail lights
-cube('Rear hatch glass',(0,2.17,1.02),(1.9,.035,.42),glass,.08)
-for s in [-1,1]:
-    uv('Wraparound tail lamp',(s*1.45,2.20,.82),(.31,.11,.12),red)
-    cube('Rear reflector',(s*1.23,2.27,.48),(.35,.035,.045),red,.015)
-cube('Rear bumper diffuser',(0,2.20,.34),(2.35,.13,.12),black,.035)
-# Side mirrors
-for s in [-1,1]:
-    cube('Mirror stem',(s*1.52,-.86,1.12),(.12,.24,.06),black,.025)
-    uv('Side mirror',(s*1.62,-.91,1.18),(.18,.22,.12),blue)
-# door seams and handles
-for s in [-1,1]:
-    for y in [-.42,.83]:
-        cube('Door handle',(s*1.59,y,1.01),(.035,.19,.035),silver,.015)
-    for y in [-.4,.83]:
-        cube('Door shutline',(s*1.585,y,.72),(.012,.012,.43),black,.004)
-# wheel arches, wheels, rims, spokes, brake discs
-for s in [-1,1]:
-  for y in [-1.38,1.32]:
-    x=s*1.52
-    # tyres along X axis
-    cyl('Performance tyre',(x,y,.48),.39,.25,rubber)
-    cyl('Alloy rim',(x+s*.135,y,.48),.285,.035,alloy)
-    cyl('Hub',(x+s*.16,y,.48),.075,.045,silver)
-    for k in range(10):
-        a=2*pi*k/10
-        # spoke coordinates in wheel plane YZ
-        spoke=cube('Split-spoke alloy',(x+s*.17,y+cos(a)*.16,.48+sin(a)*.16),(.025,.23,.045),silver,.012)
-        spoke.rotation_euler[0]=a
-    # brake disc behind wheel
-    cyl('Brake disc',(x-s*.025,y,.48),.235,.025,silver)
-    # arch lip approximation
-    bpy.ops.mesh.primitive_torus_add(major_radius=.405, minor_radius=.035, major_segments=48, minor_segments=10, location=(s*1.57,y,.48), rotation=(pi/2,0,0))
-    tor=bpy.context.object; tor.name='Wheel arch moulding'; tor.scale=(1,1,1); assign(tor,black)
-# roof rails
-for s in [-1,1]:
-    cube('Roof rail',(s*1.02,.22,1.69),(.055,1.72,.055),silver,.025)
-# Number plates
-cube('Front plate',(0,-2.37,.48),(.62,.025,.13),plate,.015)
-cube('Rear plate',(0,2.31,.56),(.62,.025,.13),plate,.015)
-# tiny dark text approximated as geometry label
-def text_obj(body_text, loc, rot, size):
-    cu=bpy.data.curves.new('Plate lettering','FONT'); cu.body=body_text; cu.size=size; cu.extrude=.0008
-    ob=bpy.data.objects.new('Registration '+body_text,cu); bpy.context.collection.objects.link(ob); ob.location=loc; ob.rotation_euler=rot
-    cu.materials.append(black)
-text_obj('P490OK 125',( -.25,-2.389,.445),(pi/2,0,0),.075)
-# underbody shadow tray
-cube('Underbody',(0,0,.27),(1.45,3.65,.16),black,.06)
-# ground and render
-ground=mat('Studio floor',(.045,.055,.07),.15,.5)
-cube('Studio floor',(0,0,-.10),(200,200,.1),ground,0)
-# camera
-bpy.ops.object.camera_add(location=(6.7,-8.2,4.5)); cam=bpy.context.object
-target=Vector((0,0,.78)); cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler()
-cam.data.type='ORTHO'; cam.data.ortho_scale=7.7; bpy.context.scene.camera=cam
-# lights
+ for j in range(N): a=i*N+j; b=i*N+(j+1)%N; faces.append((a,b,b+N,a+N))
+faces += [tuple(range(N-1,-1,-1)),tuple((len(stations)-1)*N+j for j in range(N))]
+shell=mesh_obj('Continuous Levorg stamped body',verts,faces,blue,True)
+sub=shell.modifiers.new('Panel edge smoothing','SUBSURF'); sub.levels=1
+shell.modifiers.new('Body normals','WEIGHTED_NORMAL')
+
+# Sculpted hood, front fenders and hood scoop.
+for s in (-1,1):
+ curve('Hood power crease',[(s*.28,-2.20,.91),(s*.34,-1.90,.99),(s*.48,-1.52,1.015),(s*.59,-1.20,1.005)],.012,blue)
+# Functional-looking central turbo intercooler scoop, characteristic VM4 detail.
+cube('Hood scoop raised base',(0,-1.83,1.015),(.78,.62,.11),blue,.11)
+cube('Hood scoop dark opening',(0,-1.82,1.078),(.53,.38,.018),black,.065)
+cube('Scoop inner shadow',(0,-1.83,1.089),(.40,.24,.012),dark,.045)
+for s in (-1,1):
+ cube('Scoop side lip',(s*.29,-1.83,1.105),(.035,.38,.025),blue,.012)
+
+# Greenhouse: long, gently tapered wagon roof, windshield and rear glass.
+# Side windows are real polygon panes separated by black pillars.
+roof_verts=[(-.77,-1.28,1.00),(.77,-1.28,1.00),(-.70,-.48,1.48),(.70,-.48,1.48),
+            (-.70,.94,1.47),(.70,.94,1.47),(-.78,1.72,.99),(.78,1.72,.99)]
+roof_faces=[(0,1,3,2),(2,3,5,4),(4,5,7,6)]
+mesh_obj('Dark glass greenhouse',roof_verts,roof_faces,glass)
+# Roof skin as gently crowned surface
+roof=mesh_obj('Body colour roof panel',[(-.72,-.43,1.49),(0,-.43,1.525),(.72,-.43,1.49),
+ (-.73,.98,1.485),(0,.98,1.515),(.73,.98,1.485)],[(0,1,4,3),(1,2,5,4)],blue,True)
+# Windshield front and rear screen
+mesh_obj('Raked front windshield',[(-.76,-1.29,1.005),(.76,-1.29,1.005),(.70,-.49,1.485),(-.70,-.49,1.485)],[(0,1,2,3)],glass)
+mesh_obj('Sloping rear hatch glass',[(-.70,.96,1.48),(.70,.96,1.48),(.78,1.73,1.00),(-.78,1.73,1.00)],[(0,1,2,3)],glass)
+# Side glazing panels, front quarter / front door / rear door / cargo window.
+for s in (-1,1):
+ x=s*.795
+ side_panels=[
+  [(-1.20,1.02),(-.55,1.43),(-.43,1.43),(-.43,1.02)],
+  [(-.36,1.43),(.38,1.43),(.38,1.02),(-.36,1.02)],
+  [(.48,1.42,),(1.02,1.39),(1.02,1.02),(.48,1.02)],
+  [(1.12,1.37),(1.66,1.04),(1.66,1.00),(1.12,1.02)]]
+ for k,p in enumerate(side_panels):
+  vv=[(x,y,z) for y,z in p]
+  mesh_obj('Side window pane '+str(k),vv,[(0,1,2,3)],glass)
+ # Pillars as narrow painted/black uprights on side plane
+ for y,z,h in [(-.48,1.23,.46),(.42,1.23,.43),(1.08,1.20,.39)]:
+  cube('Black window pillar',(s*.805,y,z),(.035,.065,h),black,.014)
+ # chrome lower window belt and upper surround
+ curve('Window lower chrome',[(s*.81,-1.19,1.005),(s*.82,-.4,1.015),(s*.82,.5,1.015),(s*.81,1.62,1.00)],.012,silver)
+ # body side character crease and rocker
+ curve('Shoulder character line',[(s*.89,-1.58,.89),(s*.91,-.75,.91),(s*.91,.55,.91),(s*.87,1.72,.88)],.014,blue)
+ cube('Sport side skirt',(s*.86,.12,.39),(.11,2.65,.13),black,.04)
+ # door handles
+ for y in (-.46,.88):
+  cube('Body colour door handle',(s*.914,y,.91),(.035,.17,.045),blue,.018)
+ # mirror stem and aerodynamic mirror with indicator
+ cube('Mirror mount',(s*.91,-1.00,1.04),(.13,.18,.09),black,.025)
+ uv('Side mirror housing',(s*1.00,-1.02,1.10),(.16,.23,.12),blue)
+ cube('Mirror indicator',(s*1.145,-1.03,1.105),(.012,.13,.025),white,.01)
+
+# Front fascia: hexagonal Subaru grille, chrome surround, headlamps with internal elements.
+def front_poly(name,coords,material,y=-2.352):
+ vv=[(x,y,z) for x,z in coords]; return mesh_obj(name,vv,[tuple(range(len(vv)))],material)
+# grille surround trapezoid / hex
+grille=[(-.57,.82),(-.47,.96),(.47,.96),(.57,.82),(.48,.57),(-.48,.57)]
+front_poly('Chrome hex grille surround',grille,silver,-2.36)
+front_poly('Hexagonal black grille insert',[(x*.91,.76+(z-.76)*.91) for x,z in grille],dark,-2.375)
+# grille horizontal bars and fine mesh
+for z in (.64,.70,.76,.82,.88):
+ cube('Grille horizontal slat',(0,-2.389,z),(.86,.018,.012),silver,.005)
+uv('Subaru oval badge',(0,-2.405,.785),(.13,.025,.082),silver)
+# Six star field approximated as tiny bright dots
+for i in range(6):
+ a=2*pi*i/6
+ uv('Subaru star',(cos(a)*.045,-2.432,.785+sin(a)*.026),(.012,.008,.012),white)
+# swept hawk-eye headlamp lenses, black bezels, projector and DRL
+for s in (-1,1):
+ pts=[(s*.57,.88),(s*.76,.94),(s*1.29,.88),(s*1.20,.70),(s*.77,.67),(s*.59,.74)]
+ front_poly('Hawk eye headlamp lens',pts,glass,-2.34)
+ # inner chrome outline and projector lenses
+ curve('Headlamp LED signature',[(s*.68,-2.365,.84),(s*.83,-2.37,.89),(s*1.19,-2.365,.84)],.018,white)
+ uv('Projector lens',(s*.91,-2.375,.79),(.085,.025,.065),silver)
+ uv('Projector centre',(s*.91,-2.399,.79),(.038,.012,.04),white)
+ uv('Turn signal',(s*1.15,-2.37,.75),(.055,.018,.028),amber)
+# Lower bumper: central intake and separate fog/DRL housings
+front_poly('Lower central air intake',[(-.80,.49),(-.68,.35),(.68,.35),(.80,.49),(.67,.56),(-.67,.56)],black,-2.36)
+for s in (-1,1):
+ front_poly('Fog lamp black bezel',[(s*.94,.55),(s*1.27,.55),(s*1.30,.40),(s*.97,.39)],black,-2.365)
+ cube('Lower LED DRL',(s*1.11,-2.39,.475),(.20,.018,.025),white,.01)
+ cube('Front bumper corner sculpt',(s*1.34,-2.28,.58),(.08,.17,.35),blue,.035)
+cube('Front splitter',(0,-2.36,.32),(2.52,.18,.055),black,.025)
+# Headlight washers
+for s in (-1,1): cube('Headlamp washer cap',(s*1.34,-2.30,.88),(.10,.025,.035),blue,.015)
+
+# Rear hatch, wraparound lamps, spoiler and bumper.
+cube('Rear hatch centre panel',(0,2.30,.79),(1.46,.055,.44),blue,.10)
+mesh_obj('Rear glass',[(-.74,1.77,1.00),(.74,1.77,1.00),(.68,2.18,1.02),(-.68,2.18,1.02)],[(0,1,2,3)],glass)
+for s in (-1,1):
+ # distinctive red C-shaped rear combination lamps
+ uv('Rear lamp outer',(s*.78,2.345,.88),(.24,.075,.19),red)
+ uv('Rear lamp clear segment',(s*.82,2.405,.82),(.12,.025,.055),white)
+ cube('Rear lamp red blade',(s*.88,2.405,.94),(.22,.018,.045),red,.02)
+ # dual exhaust tips
+ cyl('Exhaust polished tip',(s*.78,2.36,.31),.085,.16,silver)
+ cyl('Exhaust dark bore',(s*.78,2.45,.31),.057,.012,black)
+# roof spoiler with brake light
+cube('Rear roof spoiler',(0,1.88,1.48),(1.72,.34,.12),blue,.07)
+cube('High mount brake lamp',(0,2.055,1.45),(.75,.018,.025),red,.01)
+# rear wiper and hatch handle
+cube('Rear wiper arm',(0,2.405,1.02),(.52,.025,.025),black,.01)
+uv('Rear Subaru badge',(0,2.405,.82),(.12,.02,.075),silver)
+# rear bumper and diffuser
+cube('Rear bumper valance',(0,2.30,.46),(2.15,.14,.23),blue,.07)
+cube('Rear diffuser',(0,2.37,.32),(1.52,.12,.12),black,.035)
+cube('Rear registration plate',(0,2.415,.64),(.62,.025,.13),plate,.012)
+
+# Wheels: 225/45R18 proportions, five twin-spoke style alloys.
+for s in (-1,1):
+ for y in (-1.32,1.33):
+  x=s*.79; z=.47
+  cyl('225 45 R18 tyre',(x,y,z),.337,.245,rubber)
+  cyl('Alloy rim face',(x+s*.128,y,z),.268,.035,rim)
+  cyl('Brake disc',(x+s*.095,y,z),.218,.018,silver)
+  cyl('Centre hub',(x+s*.155,y,z),.068,.035,silver)
+  for k in range(10):
+   a=2*pi*k/10
+   # paired narrow spokes on wheel plane
+   for off in (-.025,.025):
+    yy=y+cos(a)*.16+off*sin(a); zz=z+sin(a)*.16-off*cos(a)
+    sp=cube('Twin spoke alloy',(x+s*.165,yy,zz),(.022,.205,.028),silver,.009)
+    sp.rotation_euler[0]=a
+  # visible dark wheel barrel and lug nuts
+  for k in range(5):
+   a=2*pi*k/5
+   uv('Wheel lug',(x+s*.178,y+cos(a)*.09,z+sin(a)*.09),(.012,.012,.012),black)
+  # wheel arch lip follows tyre arc
+  pts=[]
+  for k in range(25):
+   a=pi*k/24
+   pts.append((s*1.56,y-.405*cos(a),z+.405*sin(a)))
+  curve('Wheel arch protective lip',pts,.022,black)
+
+# Roof rails, shark-fin antenna, side marker and model-specific badges.
+for s in (-1,1):
+ curve('Silver roof rail',[(s*.68,-.35,1.53),(s*.69,.20,1.55),(s*.68,1.18,1.52)],.025,silver)
+uv('Shark fin antenna',(0,1.53,1.53),(.075,.13,.09),black)
+for s in (-1,1):
+ uv('Front fender side repeater',(s*.91,-1.62,.80),(.025,.07,.025),amber)
+# Front plate, correct Cyrillic visual string as geometric text
+cube('Front number plate',(0,-2.405,.43),(.62,.025,.13),plate,.01)
+def text_obj(txt,loc,rot,size,material=black):
+ cu=bpy.data.curves.new('Registration lettering','FONT'); cu.body=txt; cu.size=size; cu.extrude=.0008
+ ob=bpy.data.objects.new('Registration '+txt,cu); bpy.context.collection.objects.link(ob); ob.location=loc; ob.rotation_euler=rot; cu.materials.append(material)
+text_obj('P490OK 125',(-.265,-2.423,.405),(pi/2,0,0),.064)
+
+# Undertray, realistic studio presentation and camera views.
+cube('Underbody',(0,0,.245),(1.55,3.95,.16),black,.04)
+floor=mat('Studio floor',(.055,.065,.08),.12,.48)
+cube('Studio floor',(0,0,-.10),(200,200,.1),floor,0)
+bpy.ops.object.camera_add(location=(6.8,-8.0,4.0)); cam=bpy.context.object
+cam.rotation_euler=(Vector((0,0,.82))-cam.location).to_track_quat('-Z','Y').to_euler()
+cam.data.type='ORTHO'; cam.data.ortho_scale=7.1; bpy.context.scene.camera=cam
 def area(loc,power,size):
-    bpy.ops.object.light_add(type='AREA', location=loc); o=bpy.context.object; o.data.energy=power; o.data.shape='DISK'; o.data.size=size
-    o.rotation_euler=(Vector((0,0,.7))-o.location).to_track_quat('-Z','Y').to_euler()
-area((1,-4,7),1300,5); area((-5,-1,4),950,4); area((2,5,5),1200,3)
+ bpy.ops.object.light_add(type='AREA',location=loc); o=bpy.context.object; o.data.energy=power; o.data.shape='DISK'; o.data.size=size
+ o.rotation_euler=(Vector((0,0,.7))-o.location).to_track_quat('-Z','Y').to_euler()
+area((1,-4,7),1600,5); area((-5,-1,4),1100,4); area((2,5,5),1400,3)
 scene=bpy.context.scene; scene.render.engine='BLENDER_WORKBENCH'
-scene.display.shading.light='STUDIO'
-scene.display.shading.color_type='MATERIAL'
-scene.display.shading.show_shadows=True
-scene.display.shading.show_cavity=True
-scene.render.resolution_x=1400; scene.render.resolution_y=900; scene.render.resolution_percentage=100
-scene.world.color=(.16,.16,.16)
-scene.view_settings.view_transform='AgX'
-# Set origin sensibly and export model only
+scene.display.shading.light='STUDIO'; scene.display.shading.color_type='MATERIAL'
+scene.display.shading.show_shadows=True; scene.display.shading.show_cavity=True
+scene.render.resolution_x=1600; scene.render.resolution_y=1000; scene.render.resolution_percentage=100
+scene.world.color=(.16,.16,.16); scene.view_settings.view_transform='AgX'
+# export all vehicle geometry, excluding studio floor, camera and lights
 bpy.ops.object.select_all(action='DESELECT')
 for o in bpy.context.scene.objects:
-    if o.name not in ['Studio floor','Camera'] and o.type not in ['LIGHT','CAMERA']:
-        o.select_set(True)
-bpy.context.view_layer.objects.active=body
+ if o.name!='Studio floor' and o.type not in ('LIGHT','CAMERA'): o.select_set(True)
+bpy.context.view_layer.objects.active=shell
 bpy.ops.wm.save_as_mainfile(filepath='/tmp/Levorg_VM4_Blender_Prototype.blend')
-bpy.ops.export_scene.gltf(filepath='/tmp/Levorg_VM4_Prototype.glb', export_format='GLB', use_selection=True)
+bpy.ops.export_scene.gltf(filepath='/tmp/Levorg_VM4_Prototype.glb',export_format='GLB',use_selection=True)
 scene.render.filepath='/tmp/Levorg_VM4_preview.png'
 bpy.ops.render.render(write_still=True)
