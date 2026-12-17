@@ -29,8 +29,8 @@ Source: https://github.com/Seerban/godot-vehicle
 
 - Added two rear-wheel skid-smoke emitters to the project-owned four-wheel vehicle controller. They activate only while the handbrake is held, the vehicle is moving, rear tire lateral slip exceeds the threshold, and the wheel has ground contact. They shut off when contact is lost.
 - The effect is implemented with native `CPUParticles3D` and a small unshaded alpha billboard mesh. This avoids Forward+-only particle features and external runtime dependencies, making it suitable for the Mobile renderer and offline builds.
-- This is a native adaptation of the Kenney sample's skid-smoke presentation, not a copied Kenney binary asset. No Kenney audio or model binaries have been copied into the shipping project yet; those still require a selective asset pass and license/attribution check.
-- Extended `validate_game.gd` to require exactly two rear-wheel smoke emitters in addition to the existing four wheel meshes, chassis and camera.
+- The smoke effect is a native adaptation of the Kenney sample's skid-smoke presentation, not a copied Kenney binary asset. The vehicle now also supports the Kenney `engine.ogg` and `skid.ogg` loops. Android CI stages those two files from the pinned upstream revision before Godot import/export, and they are bundled into the APK for offline playback. The source files are not duplicated in Git; their CC0 and Landeplage credit notes are recorded in `godot/audio/kenney/THIRD_PARTY_NOTICES.md`.
+- Extended `validate_game.gd` to require exactly two rear-wheel smoke emitters in addition to the existing four wheel meshes, chassis and camera. Audio nodes are optional when source assets are not staged (for example in the headless source-only validation job); Android packaging stages them before import.
 - Device visual/performance validation on Poco F3 remains outstanding. Smoke density, alpha blending and CPU cost need an on-device check before tuning for release.
 
 ## Integration decision and safeguards
