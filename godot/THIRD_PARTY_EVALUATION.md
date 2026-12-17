@@ -25,6 +25,14 @@ Source: https://github.com/Seerban/godot-vehicle
 - The project is WIP and its full game depends on a global singleton, custom component resources, Terrain3D, and other assets with separate attribution/license requirements.
 - Do not copy the entire game or its external art pack. Port only self-contained physics concepts/classes after checking dependencies and adapting coordinate conventions.
 
+## First selective integration pass (2026-12-17)
+
+- Added two rear-wheel skid-smoke emitters to the project-owned four-wheel vehicle controller. They activate only while the handbrake is held, the vehicle is moving, rear tire lateral slip exceeds the threshold, and the wheel has ground contact. They shut off when contact is lost.
+- The effect is implemented with native `CPUParticles3D` and a small unshaded alpha billboard mesh. This avoids Forward+-only particle features and external runtime dependencies, making it suitable for the Mobile renderer and offline builds.
+- This is a native adaptation of the Kenney sample's skid-smoke presentation, not a copied Kenney binary asset. No Kenney audio or model binaries have been copied into the shipping project yet; those still require a selective asset pass and license/attribution check.
+- Extended `validate_game.gd` to require exactly two rear-wheel smoke emitters in addition to the existing four wheel meshes, chassis and camera.
+- Device visual/performance validation on Poco F3 remains outstanding. Smoke density, alpha blending and CPU cost need an on-device check before tuning for release.
+
 ## Integration decision and safeguards
 
 1. Keep the canonical 261-vertex route and 41 ordered Yandex checkpoints unchanged.
