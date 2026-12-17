@@ -36,3 +36,11 @@ The project-owned physics controller remains separate. The CI smoke test now ins
 - The Honda colour is represented as a dark blue metallic approximation. A display swatch is not a calibrated paint match; final appearance needs comparison under the game lighting and, ideally, a verified OEM paint sample.
 
 Both procedural scenes are covered by headless validation for curved body mesh/material, brake hardware, four wheel nodes and the Honda's exact plate text. CI has passed the Godot 4.8 import and smoke test after these geometry changes. The visual result has not yet been inspected in a real-time rendered device capture. It is not yet a selectable in-game vehicle; the current main scene still spawns the Levorg. Per-vehicle wheelbase, mass and chassis tuning should be configured before adding a car-selection screen.
+
+
+## Vehicle showroom preview
+
+A dedicated inspection scene is available at `scenes/vehicle_showroom.tscn`.
+Open it in Godot and run it to inspect the current Levorg VM4 and Honda CR-Z ZF2 procedural models side by side under a staged lighting setup. It does not replace `scenes/main.tscn` and is not used as the game's startup scene.
+
+The current procedural pass includes lofted body shells, vehicle-specific proportions, exterior character-line and grille details, glass, lights, wheel assemblies, brake discs/calipers, basic right-hand-drive cabin geometry, and the user-specified registration plates. These are still procedural blockout meshes rather than scanned/OEM production meshes; inspect the showroom on-device before treating proportions, materials or visual quality as final.
