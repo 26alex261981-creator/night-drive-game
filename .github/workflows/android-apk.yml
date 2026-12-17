@@ -205,6 +205,7 @@ jobs:
           name: NakhodkaRoadRace-APK-diagnostics
           path: |
             godot/build/apksigner-verification.txt
+            godot/build/apksigner-v1-compat-verification.txt
             godot/build/zipalign-verification.txt
             godot/build/apk-badging.txt
             godot/build/apk-permissions.txt
