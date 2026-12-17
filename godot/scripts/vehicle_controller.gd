@@ -63,6 +63,8 @@ func _physics_process(delta: float) -> void:
 		var wheel_node := _wheel_nodes[i]
 		if hit.is_empty():
 			wheel_node.visible = false
+			if i >= 2 and _rear_smoke.size() == 2:
+				_rear_smoke[i - 2].emitting = false
 			continue
 		wheel_node.visible = true
 		var hit_position: Vector3 = hit.position
