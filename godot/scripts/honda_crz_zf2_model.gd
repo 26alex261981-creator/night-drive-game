@@ -64,6 +64,33 @@ func _build_body() -> void:
 	_add_plate_text(body, "RearPlateText", Vector3(0, 0.56, 2.093), Vector3.ZERO)
 	_add_box(body, "Exhaust", Vector3(0.55, 0.34, 2.04), Vector3(0.16, 0.08, 0.12), ALLOY, 0.035, 0.25)
 
+	_build_interior(body)
+
+func _build_interior(parent: Node3D) -> void:
+	# Right-hand-drive cabin: dashboard, front seats, rear bench and steering wheel.
+	var interior := _material(Color(0.025, 0.030, 0.038), 0.08, 0.78)
+	var seat_material := _material(Color(0.055, 0.062, 0.072), 0.02, 0.88)
+	_add_box(parent, "Dashboard", Vector3(0, 1.00, -0.79), Vector3(1.38, 0.22, 0.34), interior, 0.06, 0.78)
+	_add_box(parent, "CenterConsole", Vector3(0, 0.91, -0.12), Vector3(0.30, 0.22, 0.82), interior, 0.05, 0.78)
+	for side in [-0.37, 0.37]:
+		_add_box(parent, "FrontSeatCushion_%s" % side, Vector3(side, 0.78, 0.18), Vector3(0.50, 0.16, 0.58), seat_material, 0.07, 0.88)
+		_add_box(parent, "FrontSeatBack_%s" % side, Vector3(side, 1.03, 0.43), Vector3(0.48, 0.56, 0.16), seat_material, 0.07, 0.88, Vector3(-8, 0, 0))
+		_add_box(parent, "FrontHeadrest_%s" % side, Vector3(side, 1.37, 0.47), Vector3(0.24, 0.19, 0.13), seat_material, 0.06, 0.88)
+	_add_box(parent, "RearBench", Vector3(0, 0.79, 1.22), Vector3(1.22, 0.18, 0.48), seat_material, 0.08, 0.88)
+	_add_box(parent, "RearSeatBack", Vector3(0, 1.02, 1.43), Vector3(1.20, 0.43, 0.15), seat_material, 0.07, 0.88)
+	var steering_ring := MeshInstance3D.new()
+	steering_ring.name = "SteeringWheel"
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.125
+	ring_mesh.outer_radius = 0.155
+	steering_ring.mesh = ring_mesh
+	steering_ring.position = Vector3(0.37, 1.15, -0.47)
+	steering_ring.rotation_degrees.x = 90
+	steering_ring.material_override = _material(Color(0.07, 0.075, 0.085), 0.28, 0.48)
+	parent.add_child(steering_ring)
+	_add_box(parent, "SteeringColumn", Vector3(0.37, 1.08, -0.40), Vector3(0.07, 0.07, 0.20), interior, 0.02, 0.7)
+	_add_box(parent, "InstrumentCluster", Vector3(0.37, 1.12, -0.78), Vector3(0.40, 0.11, 0.08), _material(Color(0.012, 0.018, 0.025), 0.18, 0.3), 0.025, 0.3)
+
 func _add_curved_shell(parent: Node3D, node_name: String, sections: Array, paint: Color) -> void:
 	# Smooth cross-section loft: rounded shoulders and a narrower upper body instead of a single box.
 	var surface := SurfaceTool.new()
