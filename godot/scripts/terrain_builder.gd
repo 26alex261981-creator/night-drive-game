@@ -17,6 +17,9 @@ var _base_height := 0.0
 
 func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Dictionary:
 	_origin_pixel = _geo_to_global_pixel(route_origin_lon, route_origin_lat)
+	# FileAccess.open() cannot create missing parent directories.
+	# Ensure the persistent DEM cache exists before any tile is downloaded.
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://dem_cache"))
 	# FileAccess.open() does not create parent directories; create the DEM cache first.
 	var cache_dir_error := DirAccess.make_dir_recursive("user://dem_cache")
 	if cache_dir_error != OK:
