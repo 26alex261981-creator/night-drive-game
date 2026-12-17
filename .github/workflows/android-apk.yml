@@ -78,8 +78,8 @@ jobs:
           echo "Java SDK: $JAVA_HOME"
           test -x "$ANDROID_HOME/platform-tools/adb"
           test -d "$ANDROID_HOME/platforms/android-35"
-          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          test -x "$ANDROID_HOME/build-tools/35.0.0/zipalign"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/apksigner"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/zipalign"
           test -x "$JAVA_HOME/bin/java"
           test -f "$HOME/.android/debug.keystore"
           test -f "$HOME/.local/share/godot/export_templates/4.5.1.stable/android_debug.apk"
@@ -172,7 +172,8 @@ jobs:
           BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.1"
           mkdir -p godot/build
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" 2>&1 | tee godot/build/apksigner-verification.txt
-          grep -q "Verified using v1 scheme (JAR signing): true" godot/build/apksigner-verification.txt
+          # V1 is legacy-only and is not required: the app minSdk is 24.
+          # Keep its result in the report for diagnosis, but gate on V2/V3.
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" godot/build/apksigner-verification.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" godot/build/apksigner-verification.txt
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" 2>&1 | tee godot/build/zipalign-verification.txt
