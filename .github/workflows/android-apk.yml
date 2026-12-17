@@ -38,7 +38,7 @@ jobs:
       - name: Install Godot and Android export templates
         uses: chickensoft-games/setup-godot@v2
         with:
-          version: 4.5.1
+          version: 4.8
           use-dotnet: false
           include-templates: true
 
@@ -65,7 +65,7 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US" \
               -keyalg RSA -keysize 2048 -validity 10000
           fi
-          cat > "$HOME/.config/godot/editor_settings-4.5.tres" <<EOF
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
           [resource]
           export/android/android_sdk_path = "$ANDROID_HOME"
@@ -82,9 +82,9 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/35.0.0/zipalign"
           test -x "$JAVA_HOME/bin/java"
           test -f "$HOME/.android/debug.keystore"
-          test -f "$HOME/.local/share/godot/export_templates/4.5.1.stable/android_debug.apk"
-          test -f "$HOME/.local/share/godot/export_templates/4.5.1.stable/android_source.zip"
-          ls -la "$HOME/.local/share/godot/export_templates/4.5.1.stable"
+          test -f "$HOME/.local/share/godot/export_templates/4.8.stable/android_debug.apk"
+          test -f "$HOME/.local/share/godot/export_templates/4.8.stable/android_source.zip"
+          ls -la "$HOME/.local/share/godot/export_templates/4.8.stable"
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android
 
       - name: Import project
@@ -97,11 +97,11 @@ jobs:
 
       - name: Install Godot Gradle Android build template
         run: |
-          TEMPLATE="$HOME/.local/share/godot/export_templates/4.5.1.stable/android_source.zip"
+          TEMPLATE="$HOME/.local/share/godot/export_templates/4.8.stable/android_source.zip"
           mkdir -p godot/android/build
           unzip -q "$TEMPLATE" -d godot/android/build
           chmod +x godot/android/build/gradlew
-          echo '4.5.1.stable' > godot/android/.build_version
+          echo '4.8.stable' > godot/android/.build_version
           touch godot/android/build/.gdignore
           test -f godot/android/.build_version
           test -f godot/android/build/gradlew
@@ -120,7 +120,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p godot/build
-          # Give every published build a monotonically increasing versionCode.
           sed -i "s/^version\/code=.*/version\/code=${GITHUB_RUN_NUMBER}/" godot/export_presets.cfg
           success=0
           for attempt in 1 2 3 4; do
@@ -150,12 +149,7 @@ jobs:
           ANDROID_KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
           ANDROID_KEY_PASSWORD="${{ secrets.ANDROID_KEY_PASSWORD }}"
           export ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD
-
-          # APK must be aligned before signing. Use one persistent private key
-          # so every release has the same signer and can update the installed app.
           "$BUILD_TOOLS/zipalign" -f -v 4 "$APK" "$ALIGNED"
-          # Add a JAR signature for legacy APK parsers. This does not change
-          # the app's manifest minSdkVersion, which remains API 24.
           "$BUILD_TOOLS/apksigner" sign \
             --ks "$HOME/.android/roadrace-release.jks" \
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
@@ -166,8 +160,6 @@ jobs:
             --v3-signing-enabled true \
             --out "$SIGNED" "$ALIGNED"
           mv "$SIGNED" "$APK"
-
-          # Verify the modern Android signing schemes used by targetSdk 35.
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee godot/build/apksigner-verification.txt
           grep -q "Verified using v1 scheme (JAR signing): true" godot/build/apksigner-verification.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" godot/build/apksigner-verification.txt
@@ -207,6 +199,7 @@ jobs:
 
       - name: Publish APK on GitHub Releases
         uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/godot-dev'
         with:
           tag_name: android-latest
           name: NakhodkaRoadRace Android APK
