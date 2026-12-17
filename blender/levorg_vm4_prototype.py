@@ -2,7 +2,7 @@ import bpy, math
 from mathutils import Vector
 from math import sin, cos, pi
 
-# Subaru Levorg VM4 2014 procedural Blender 4.x model
+# Subaru Levorg VM4 2014 procedural Blender 4.x model\n# BODY ARCHITECTURE: 5-door sport wagon, extended roof and full-height cargo rear.
 # Coordinates: X width, Y length (front=-Y), Z up. Units: metres.
 # Target proportions: 4.69 x 1.78 x 1.49 m, wheelbase 2.65 m.
 OUT_BLEND="/tmp/Levorg_VM4_Blender_Prototype.blend"
@@ -102,7 +102,7 @@ for s in (-1,1):
       [(-1.18,1.02),(-.53,1.43),(-.42,1.43),(-.42,1.02)],
       [(-.34,1.43),(.34,1.43),(.34,1.02),(-.34,1.02)],
       [(.45,1.42),(1.02,1.39),(1.02,1.02),(.45,1.02)],
-      [(1.12,1.36),(1.68,1.04),(1.68,1.00),(1.12,1.02)]]
+      [(1.12,1.39),(1.88,1.05),(1.88,1.00),(1.12,1.02)]]
     for i,q in enumerate(panes): panel("Side glazing pane "+str(i),[(s*.805,y,z) for y,z in q],GLASS)
     for y,z,h in [(-.48,1.22,.43),(.40,1.22,.42),(1.08,1.20,.38)]:
         cube("Black window pillar",(s*.812,y,z),(.035,.055,h),BLACK,.012)
@@ -120,7 +120,7 @@ for s in (-1,1):
     cube("Mirror repeater",(s*1.145,-1.04,1.105),(.012,.12,.018),WHITE,.006)
     # Roof rails.
     line("Roof rail",[(s*.65,-.25,1.52),(s*.66,.25,1.54),(s*.65,1.12,1.52)],.018,SILVER)
-    for yy in (-.18,.48,1.02):
+    for yy in (-.18,.48,1.32):
         cube("Roof rail foot",(s*.65,yy,1.515),(.07,.09,.045),BLACK,.012)
 
 # Front fascia, hexagonal Subaru grille and hawk-eye lamps.
