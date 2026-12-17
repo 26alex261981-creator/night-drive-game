@@ -6,6 +6,7 @@ const ROAD_WIDTH := 6.5
 func _ready() -> void:
 	_setup_environment()
 	_build_touch_controls()
+	_build_performance_overlay()
 	var route_points := RouteLoader.load_route(ROUTE_PATH)
 	if route_points.size() < 2:
 		return
@@ -37,6 +38,53 @@ func _ready() -> void:
 		float(terrain_result.min_height),
 		float(terrain_result.max_height)
 	])
+
+func _build_performance_overlay() -> void:
+	# Keep the telemetry visible in debug APKs so device performance can be measured.
+	if not OS.is_debug_build():
+		return
+	var layer := CanvasLayer.new()
+	layer.name = "PerformanceTelemetry"
+	layer.layer = 20
+	add_child(layer)
+
+	var panel := PanelContainer.new()
+	panel.position = Vector2(12.0, 12.0)
+	panel.custom_minimum_size = Vector2(220.0, 74.0)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.015, 0.025, 0.035, 0.76)
+	style.set_corner_radius_all(7)
+	style.content_margin_left = 9.0
+	style.content_margin_right = 9.0
+	style.content_margin_top = 6.0
+	style.content_margin_bottom = 6.0
+	panel.add_theme_stylebox_override("panel", style)
+	layer.add_child(panel)
+
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_color_override("font_color", Color(0.86, 1.0, 0.88))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(label)
+
+	var timer := Timer.new()
+	timer.wait_time = 0.5
+	timer.autostart = true
+	timer.timeout.connect(func() -> void:
+		label.text = _get_performance_text()
+	)
+	layer.add_child(timer)
+	label.text = _get_performance_text()
+
+func _get_performance_text() -> String:
+	var fps := Engine.get_frames_per_second()
+	var draw_calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var primitives := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var video_mb := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0
+	return "FPS: %d\nDraw calls: %d\nTriangles/indices: %d\nVRAM: %.0f MB" % [
+		fps, draw_calls, primitives, video_mb
+	]
 
 func _load_route_origin() -> Vector2:
 	var file := FileAccess.open(ROUTE_PATH, FileAccess.READ)
