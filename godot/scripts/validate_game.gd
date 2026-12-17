@@ -46,6 +46,13 @@ func _run_checks() -> void:
 	if car._model_body.get_child_count() < 20:
 		_fail("Levorg body assembly is missing expected exterior details.")
 		return
+	var levorg_shell := car._model_root.find_child("LowerBody", true, false) as MeshInstance3D
+	if levorg_shell == null or levorg_shell.mesh == null or levorg_shell.mesh.get_surface_count() == 0 or levorg_shell.mesh.surface_get_material(0) == null:
+		_fail("Levorg curved body shell or paint material is missing.")
+		return
+	if car._model_root.find_child("BrakeDisc", true, false) == null or car._model_root.find_child("BrakeCaliper", true, false) == null:
+		_fail("Levorg wheel brake details are missing.")
+		return
 	for wheel_name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
 		if car._model_root.find_child(wheel_name, true, false) == null:
 			_fail("Levorg model missing wheel node: " + wheel_name)
@@ -97,8 +104,11 @@ func _run_checks() -> void:
 		_fail("Honda CR-Z registration plate is incorrect.")
 		return
 	var honda_shell := honda.find_child("MainShell", true, false) as MeshInstance3D
-	if honda_shell == null or honda_shell.mesh == null or honda_shell.mesh.material == null:
-		_fail("Honda CR-Z factory paint material is missing.")
+	if honda_shell == null or honda_shell.mesh == null or honda_shell.mesh.get_surface_count() == 0 or honda_shell.mesh.surface_get_material(0) == null:
+		_fail("Honda CR-Z curved shell or factory paint material is missing.")
+		return
+	if honda.find_child("BrakeDisc", true, false) == null or honda.find_child("BrakeCaliper", true, false) == null:
+		_fail("Honda CR-Z wheel brake details are missing.")
 		return
 
 	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels=OK." % [route.size(), road.mesh.get_surface_count()])
