@@ -117,7 +117,17 @@ func _run_checks() -> void:
 		_fail("Honda CR-Z cabin interior is missing.")
 		return
 
-	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels=OK." % [route.size(), road.mesh.get_surface_count()])
+	var showroom_scene := load("res://scenes/vehicle_showroom.tscn") as PackedScene
+	if showroom_scene == null:
+		_fail("Vehicle showroom scene failed to load.")
+		return
+	var showroom := showroom_scene.instantiate() as Node3D
+	test_root.add_child(showroom)
+	if showroom.get_node_or_null("ShowroomCamera") == null or showroom.get_node_or_null("Subaru_Levorg_VM4_2014") == null or showroom.get_node_or_null("Honda_CR-Z_ZF2_2013") == null:
+		_fail("Vehicle showroom did not instantiate both display cars and camera.")
+		return
+
+	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK." % [route.size(), road.mesh.get_surface_count()])
 	quit(0)
 
 func _fail(message: String) -> void:
