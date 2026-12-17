@@ -176,11 +176,17 @@ jobs:
           APK="godot/build/NakhodkaRoadRace.apk"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.1"
           mkdir -p godot/build
+          # Verify the APK against its real minSdk (24): V2 and V3 must pass.
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" 2>&1 | tee godot/build/apksigner-verification.txt
-          # V1 is legacy-only and is not required: the app minSdk is 24.
-          # Keep its result in the report for diagnosis, but gate on V2/V3.
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" godot/build/apksigner-verification.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" godot/build/apksigner-verification.txt
+
+          # Separately force API 23 verification to exercise the legacy JAR/V1 signature.
+          # This is a compatibility check only; the app's actual manifest minSdk remains 24.
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" 2>&1 | tee godot/build/apksigner-v1-compat-verification.txt
+          grep -q "Verified using v1 scheme (JAR signing): true" godot/build/apksigner-v1-compat-verification.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" godot/build/apksigner-v1-compat-verification.txt
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" godot/build/apksigner-v1-compat-verification.txt
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" 2>&1 | tee godot/build/zipalign-verification.txt
           "$BUILD_TOOLS/aapt" dump badging "$APK" | tee godot/build/apk-badging.txt
           grep -Fq "package: name='com.nakhodka.roadrace'" godot/build/apk-badging.txt
