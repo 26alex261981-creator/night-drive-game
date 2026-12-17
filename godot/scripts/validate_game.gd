@@ -78,7 +78,30 @@ func _run_checks() -> void:
 		_fail("Expected two rear-wheel skid smoke emitters, got %d." % smoke_count)
 		return
 
-	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, Levorg model/body/details/4 wheels=OK." % [route.size(), road.mesh.get_surface_count()])
+	var honda_scene := load("res://scenes/vehicles/honda_crz_zf2_procedural.tscn") as PackedScene
+	if honda_scene == null:
+		_fail("Honda CR-Z procedural scene failed to load.")
+		return
+	var honda := honda_scene.instantiate() as Node3D
+	test_root.add_child(honda)
+	var honda_body := honda.find_child("body", true, false) as Node3D
+	if honda_body == null or honda_body.get_child_count() < 20:
+		_fail("Honda CR-Z body assembly is missing.")
+		return
+	for wheel_name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
+		if honda.find_child(wheel_name, true, false) == null:
+			_fail("Honda CR-Z model missing wheel node: " + wheel_name)
+			return
+	var honda_plate := honda.find_child("RearPlateText", true, false) as MeshInstance3D
+	if honda_plate == null or not (honda_plate.mesh is TextMesh) or (honda_plate.mesh as TextMesh).text != "Т717СЕ 125":
+		_fail("Honda CR-Z registration plate is incorrect.")
+		return
+	var honda_shell := honda.find_child("MainShell", true, false) as MeshInstance3D
+	if honda_shell == null or honda_shell.mesh == null or honda_shell.mesh.material == null:
+		_fail("Honda CR-Z factory paint material is missing.")
+		return
+
+	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels=OK." % [route.size(), road.mesh.get_surface_count()])
 	quit(0)
 
 func _fail(message: String) -> void:
