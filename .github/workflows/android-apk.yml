@@ -2,7 +2,7 @@ name: Godot Android APK
 
 on:
   push:
-    branches: [godot-dev]
+    branches: [godot-dev, upgrade/godot-4.8-mobile-renderer]
     paths:
       - "godot/**"
       - ".github/workflows/android-apk.yml"
