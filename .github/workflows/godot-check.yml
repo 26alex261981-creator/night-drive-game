@@ -21,7 +21,7 @@ jobs:
       - name: Install Godot
         uses: chickensoft-games/setup-godot@v2
         with:
-          version: 4.8
+          version: 4.8.0
           use-dotnet: false
           cache: true
       - name: Import project and parse resources
