@@ -23,7 +23,12 @@ func _build_body() -> void:
 	body.name = "body"
 	add_child(body)
 	# Compact 2+2 fastback coupe: short rear, low nose and tapered roof.
-	_add_box(body, "MainShell", Vector3(0, 0.64, 0.02), Vector3(1.76, 0.43, 3.92), PAINT, 0.18, 0.62)
+	_add_curved_shell(body, "MainShell", [
+		Vector4(-1.98, 0.72, 0.73, 0.84), Vector4(-1.55, 0.82, 0.80, 0.88),
+		Vector4(-0.92, 0.88, 0.83, 0.91), Vector4(0.0, 0.89, 0.83, 0.91),
+		Vector4(0.92, 0.86, 0.81, 0.89), Vector4(1.58, 0.80, 0.77, 0.86),
+		Vector4(1.98, 0.70, 0.70, 0.82)
+	], PAINT)
 	_add_box(body, "FrontHood", Vector3(0, 0.86, -1.25), Vector3(1.66, 0.14, 1.10), PAINT, 0.15, 0.58)
 	_add_box(body, "FrontFascia", Vector3(0, 0.58, -1.98), Vector3(1.70, 0.26, 0.16), DARK, 0.07, 0.60)
 	_add_box(body, "RearBumper", Vector3(0, 0.48, 1.98), Vector3(1.72, 0.24, 0.16), DARK, 0.07, 0.62)
@@ -59,6 +64,48 @@ func _build_body() -> void:
 	_add_plate_text(body, "RearPlateText", Vector3(0, 0.56, 2.093), Vector3.ZERO)
 	_add_box(body, "Exhaust", Vector3(0.55, 0.34, 2.04), Vector3(0.16, 0.08, 0.12), ALLOY, 0.035, 0.25)
 
+func _add_curved_shell(parent: Node3D, node_name: String, sections: Array, paint: Color) -> void:
+	# Smooth cross-section loft: rounded shoulders and a narrower upper body instead of a single box.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(sections.size() - 1):
+		var first: Vector4 = sections[i]
+		var second: Vector4 = sections[i + 1]
+		var profile_a := _shell_profile(first)
+		var profile_b := _shell_profile(second)
+		for j in range(profile_a.size()):
+			var next_j := (j + 1) % profile_a.size()
+			var a := Vector3(profile_a[j].x, profile_a[j].y, first.x)
+			var b := Vector3(profile_a[next_j].x, profile_a[next_j].y, first.x)
+			var c := Vector3(profile_b[next_j].x, profile_b[next_j].y, second.x)
+			var d := Vector3(profile_b[j].x, profile_b[j].y, second.x)
+			surface.add_vertex(a)
+			surface.add_vertex(b)
+			surface.add_vertex(c)
+			surface.add_vertex(a)
+			surface.add_vertex(c)
+			surface.add_vertex(d)
+	surface.generate_normals()
+	var mesh := surface.commit()
+	mesh.surface_set_material(0, _material(paint, 0.72, 0.27))
+	var shell := MeshInstance3D.new()
+	shell.name = node_name
+	shell.mesh = mesh
+	parent.add_child(shell)
+
+func _shell_profile(section: Vector4) -> PackedVector2Array:
+	var width := section.y
+	var shoulder := section.z
+	var top := section.w
+	return PackedVector2Array([
+		Vector2(-width, 0.40), Vector2(-width, 0.63),
+		Vector2(-width * 0.96, shoulder), Vector2(-width * 0.78, top),
+		Vector2(-width * 0.50, top + 0.025), Vector2(width * 0.50, top + 0.025),
+		Vector2(width * 0.78, top), Vector2(width * 0.96, shoulder),
+		Vector2(width, 0.63), Vector2(width, 0.40),
+		Vector2(width * 0.74, 0.36), Vector2(-width * 0.74, 0.36)
+	])
+
 func _build_wheel(node_name: String, x: float, z: float) -> void:
 	var pivot := Node3D.new()
 	pivot.name = node_name
@@ -84,6 +131,24 @@ func _build_wheel(node_name: String, x: float, z: float) -> void:
 	rim.rotation_degrees.z = 90
 	rim.material_override = _material(ALLOY, 0.82, 0.24)
 	pivot.add_child(rim)
+	var brake_disc := MeshInstance3D.new()
+	brake_disc.name = "BrakeDisc"
+	var disc_mesh := CylinderMesh.new()
+	disc_mesh.top_radius = 0.175
+	disc_mesh.bottom_radius = 0.175
+	disc_mesh.height = 0.025
+	brake_disc.mesh = disc_mesh
+	brake_disc.rotation_degrees.z = 90
+	brake_disc.material_override = _material(Color(0.24, 0.26, 0.29), 0.82, 0.34)
+	pivot.add_child(brake_disc)
+	var caliper := MeshInstance3D.new()
+	caliper.name = "BrakeCaliper"
+	var caliper_mesh := BoxMesh.new()
+	caliper_mesh.size = Vector3(0.075, 0.17, 0.095)
+	caliper.mesh = caliper_mesh
+	caliper.position = Vector3(0.035, 0.075, 0.16)
+	caliper.material_override = _material(Color(0.48, 0.055, 0.035), 0.42, 0.38)
+	pivot.add_child(caliper)
 	var hub := MeshInstance3D.new()
 	hub.name = "Hub"
 	var hub_mesh := CylinderMesh.new()
@@ -100,7 +165,7 @@ func _build_wheel(node_name: String, x: float, z: float) -> void:
 		var bar_mesh := BoxMesh.new()
 		bar_mesh.size = Vector3(0.032, 0.27, 0.04)
 		bar.mesh = bar_mesh
-		bar.rotation_degrees.z = float(spoke) * 72.0
+		bar.rotation_degrees.x = float(spoke) * 72.0
 		bar.material_override = _material(Color(0.72, 0.76, 0.80), 0.86, 0.22)
 		pivot.add_child(bar)
 
