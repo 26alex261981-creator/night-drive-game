@@ -2,6 +2,7 @@ extends Node3D
 
 const ROUTE_PATH := "res://data/route-centerline.geojson"
 const ROAD_WIDTH := 6.5
+const LEVORG_MODEL: PackedScene = preload("res://scenes/vehicles/levorg_vm4_procedural.tscn")
 
 func _ready() -> void:
 	_setup_environment()
@@ -95,6 +96,7 @@ func _add_flat_fallback(points: PackedVector3Array) -> void:
 func _add_start_car(start: Vector3, next_point: Vector3) -> void:
 	var car := VehicleController.new()
 	car.name = "Levorg_Player"
+	car.vehicle_model_scene = LEVORG_MODEL
 	add_child(car)
 	car.global_position = start + Vector3.UP * 0.37
 	var forward := (next_point - start).normalized()
