@@ -14,7 +14,7 @@ Pinned source revision inspected: `2f2e5f2646dda89cb21d4e8539bab60c6e955dc8`.
 - The sample course in `scenes/main.tscn` is a `GridMap` built from a mesh library. We will not use it as the Nakhodka route: our canonical GeoJSON route remains unchanged.
 - The README's model adapter convention expects a `body` plus four named wheel nodes (`wheel-front-left`, `wheel-front-right`, `wheel-back-left`, `wheel-back-right`). This is a useful art-rig convention for later Levorg/CR-Z models.
 - Useful reusable ideas: replaceable vehicle art, smoke/skid presentation, engine/impact/skid audio, and sample low-poly props. These are candidates for selective porting, not a wholesale game replacement.
-- Godot 4.8 compatibility has not yet been established by an import test. The source project currently declares Godot 4.6 and Forward Plus; our Android project uses Godot 4.8 and Mobile renderer. Import and renderer compatibility must be validated before assets are copied into the runtime project.
+- The pinned source has now passed an automated Godot 4.8 import and headless main-scene smoke test in both its original Forward Plus configuration and an isolated Mobile-renderer copy. The Mobile run emits expected SSAO/SSIL unsupported-feature warnings because the sample environment enables those Forward+-only effects. This establishes project import/runtime startup compatibility in headless CI, not visual quality or device compatibility.
 
 ## Seerban godot-vehicle — physics reference
 
@@ -55,5 +55,17 @@ Findings:
 - Godot's 4.6-to-4.7 migration guide says migration is relatively safe for most games/apps. Its listed GDScript incompatibility includes a RichTextLabel ImageUpdateMask enum rename; the Kenney controller and vehicle scene inspected so far do not use RichTextLabel.
 - Godot's 4.7-to-4.8 migration guide says migration is relatively safe for most games/apps. The listed removed GDScript methods are GDScriptTextDocument editor stubs, not normal runtime vehicle APIs. Other listed changes concern Image compression API and editor/GDExtension behavior; no known use has been found in the inspected Kenney runtime controller/vehicle scene.
 - This is a source-level risk assessment, not proof of import/runtime compatibility. Kenney's project uses Forward Plus, while this project targets Mobile. Godot's renderer documentation confirms Mobile and Forward+ differ in feature/performance support; materials, shaders, lighting, shadows, particles and environment must be checked under Mobile.
-- Provisional conclusion: no documented blocker has been identified in the inspected Kenney runtime scripts/scenes for Godot 4.8. Compatibility is likely manageable, but remains unverified until the pinned asset copy imports cleanly in Godot 4.8 Mobile and the vehicle/effects scenes pass runtime tests.
-- Do not mark the asset as Godot 4.8-compatible in project metadata or claim device compatibility until those tests pass.
+- Automated compatibility result (2026-12-17): pinned revision 2f2e5f2646dda89cb21d4e8539bab60c6e955dc8 imported successfully with Godot 4.8.0 in both Forward Plus and Mobile renderer configurations. The Mobile copy's main scene also passed a headless runtime smoke test. No import or GDScript parse blocker was observed. The only renderer-specific warnings were that SSAO and SSIL are unavailable in Mobile. This does not certify visual rendering, frame rate, touch controls, physics feel, or compatibility on Poco F3; those still require device testing.
+- Keep the asset's upstream metadata unchanged. Record only the verified scope above; do not claim visual/device compatibility until tested on Poco F3. Before selective runtime porting, disable or replace Forward+-only SSAO/SSIL in the Mobile environment and evaluate glow, shadows and particle effects.
+
+
+## Automated compatibility test
+
+Workflow: https://github.com/26alex261981-creator/night-drive-game/actions/workflows/kenney-compatibility.yml
+
+- The workflow downloads only the pinned Kenney revision into temporary CI directories; it does not modify the shipping project or introduce runtime network access.
+- Godot 4.8 original-project import: passed.
+- Godot 4.8 Mobile-copy import: passed.
+- Godot 4.8 Mobile main-scene headless smoke test: passed.
+- Expected warnings: SSAO is supported only by Forward+/Compatibility; SSIL is supported only by Forward+. The sample main-environment.tres enables both. Mobile adaptation should remove/replace these effects, not switch the Nakhodka project back to Forward+.
+- CI success is not a substitute for a visual/device test on the Poco F3.
