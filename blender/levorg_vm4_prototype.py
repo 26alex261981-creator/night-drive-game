@@ -236,4 +236,54 @@ for o in bpy.context.scene.objects:
 bpy.context.view_layer.objects.active=body
 bpy.ops.export_scene.gltf(filepath=OUT_GLB,export_format="GLB",use_selection=True,export_yup=True)
 bpy.ops.render.render(write_still=True)
+
+# ------------------------------------------------------------
+# Four-view quality checks and automatic geometry diagnostics.
+# The first render is the existing front three-quarter view.
+# ------------------------------------------------------------
+def set_camera_view(name, location, target, ortho_scale):
+    cam_obj = bpy.data.objects.get("CheckCamera")
+    if cam_obj is None:
+        bpy.ops.object.camera_add()
+        cam_obj = bpy.context.object
+        cam_obj.name = "CheckCamera"
+        cam_obj.data.name = "CheckCameraData"
+    cam_obj.location = location
+    cam_obj.rotation_euler = (Vector(target) - cam_obj.location).to_track_quat("-Z", "Y").to_euler()
+    cam_obj.data.type = "ORTHO"
+    cam_obj.data.ortho_scale = ortho_scale
+    scene.camera = cam_obj
+    scene.render.resolution_x = 1280
+    scene.render.resolution_y = 720
+    scene.render.resolution_percentage = 100
+    scene.render.filepath = os.path.join("/tmp", name)
+    bpy.ops.render.render(write_still=True)
+
+# Remove the temporary original camera from the render scene.
+# Render from consistent, centred vehicle coordinates.
+set_camera_view("car_check_front34.png", (6.6, -8.0, 4.0), (0, 0, .82), 7.1)
+set_camera_view("car_check_side.png", (7.8, 0.0, 2.3), (0, 0, .78), 6.2)
+set_camera_view("car_check_rear.png", (-6.4, 7.8, 3.8), (0, 0, .82), 7.1)
+set_camera_view("car_check_top.png", (0.0, 0.0, 10.0), (0, 0, .72), 5.8)
+
+# Diagnostics: report mesh counts, triangle count, bounding dimensions,
+# wheel object count and wheel positions without modifying geometry.
+bpy.context.view_layer.update()
+mesh_objects = [o for o in scene.objects if o.type == "MESH" and o.name != "Studio floor"]
+triangles = 0
+for obj in mesh_objects:
+    deps = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    mesh = deps.to_mesh()
+    triangles += sum(max(0, len(poly.vertices) - 2) for poly in mesh.polygons)
+    deps.to_mesh_clear()
+
+wheel_parts = [o for o in scene.objects if any(k in o.name.lower() for k in ("tyre", "alloy outer rim"))]
+wheel_centres = [o for o in scene.objects if o.name == "225 45 R18 tyre"]
+print("DIAGNOSTIC mesh_objects=", len(mesh_objects))
+print("DIAGNOSTIC triangle_count=", triangles)
+print("DIAGNOSTIC wheel_tyres=", len(wheel_centres))
+print("DIAGNOSTIC wheel_centres=", [tuple(round(v, 3) for v in o.location) for o in wheel_centres])
+print("DIAGNOSTIC target_triangles=15000..40000 (current count is informational)")
+print("CHECK_RENDER_FILES=/tmp/car_check_front34.png,/tmp/car_check_side.png,/tmp/car_check_rear.png,/tmp/car_check_top.png")
+
 print("LEVORG_BUILD_OK",OUT_BLEND,OUT_GLB,OUT_PNG)
