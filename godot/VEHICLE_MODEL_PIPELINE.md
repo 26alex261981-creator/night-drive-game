@@ -22,6 +22,8 @@ The names are case-sensitive. Wheel nodes are moved by the controller to the fou
 - Apply object transforms in the source DCC tool before export. Avoid animation tracks on the wheel nodes; the game controller owns steering and wheel contact placement.
 - Body and wheel meshes should use mobile-friendly materials and reasonable texture sizes. Avoid unnecessary transparent surfaces and high-cost shader features.
 
-## Current limitation
+## Current implementation status
 
-No final Levorg GLB has been committed or assigned yet. The adapter and an automated fixture test are in place, but the live game still uses its procedural fallback until a correctly prepared model is supplied. This document does not claim that a finished Subaru model exists.
+A first procedural Levorg VM4 visual block-out is now present at `scenes/vehicles/levorg_vm4_procedural.tscn`, implemented by `scripts/levorg_vm4_model.gd` and assigned to the player vehicle. It includes a dark-blue wagon silhouette, roof/glass, bumpers, grille, lighting, mirrors, roof rails, plate text, and four wheel assemblies with tire/rim/hub geometry. It is a low-poly procedural approximation, not a scan, OEM CAD model, or final photorealistic asset. Body proportions and detailed surfacing still need visual review and refinement.
+
+The project-owned physics controller remains separate. The CI smoke test now instantiates this actual model scene and verifies its body, four named wheels, exterior detail assembly, and fallback chassis hiding. Headless validation passed on the current adapter/model commit. Android device appearance and performance have not yet been verified.
