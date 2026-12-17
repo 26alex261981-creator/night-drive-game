@@ -92,10 +92,10 @@ for s in (-1,1):
 cube("Hood centre power bulge",(0,-1.77,1.015),(.88,.92,.035),BLUE,.09)
 # Cabin greenhouse with wagon roof, raked windshield and rear hatch glass.
 panel("Windshield",[(-.76,-1.30,1.00),(.76,-1.30,1.00),(.70,-.49,1.475),(-.70,-.49,1.475)],GLASS)
-panel("Rear hatch glass",[(-.70,.98,1.475),(.70,.98,1.475),(.78,1.78,1.00),(-.78,1.78,1.00)],GLASS)
-panel("Roof glass panoramic centre",[(-.68,-.42,1.49),(.68,-.42,1.49),(.68,.94,1.49),(-.68,.94,1.49)],GLASS)
+panel("Rear hatch glass",[(-.70,1.48,1.485),(.70,1.48,1.485),(.78,2.18,.91),(-.78,2.18,.91)],GLASS)
+panel("Roof glass panoramic centre",[(-.68,-.42,1.49),(.68,-.42,1.49),(.68,1.46,1.49),(-.68,1.46,1.49)],GLASS)
 # Roof outer skin, slightly crowned.
-panel("Painted roof panel",[(-.72,-.42,1.505),(0,-.42,1.535),(.72,-.42,1.505),(.72,.94,1.505),(0,.94,1.535),(-.72,.94,1.505)],BLUE)
+panel("Painted roof panel",[(-.72,-.42,1.505),(0,-.42,1.535),(.72,-.42,1.505),(.72,1.46,1.505),(0,1.46,1.535),(-.72,1.46,1.505)],BLUE)
 for s in (-1,1):
     # Four separate panes follow the long wagon profile.
     panes=[
@@ -110,7 +110,7 @@ for s in (-1,1):
     line("A pillar",[(s*.79,-1.29,1.00),(s*.73,-.49,1.475)],.035,BLACK)
     line("B pillar",[(s*.815,-.40,1.02),(s*.72,-.40,1.47)],.035,BLACK)
     line("C pillar",[(s*.81,.98,1.02),(s*.73,.96,1.47)],.035,BLACK)
-    line("D pillar",[(s*.80,1.72,1.00),(s*.76,.98,1.47)],.035,BLACK)
+    line("D pillar",[(s*.80,2.02,.94),(s*.76,1.46,1.47)],.045,BLACK)
     line("Window lower bright trim",[(s*.81,-1.18,1.015),(s*.82,-.35,1.02),(s*.82,.52,1.02),(s*.81,1.65,1.005)],.009,SILVER)
     line("Door shoulder crease",[(s*.89,-1.60,.88),(s*.91,-.70,.91),(s*.91,.55,.91),(s*.87,1.72,.88)],.012,BLUE)
     cube("Side sill extension",(s*.88,.12,.34),(.10,2.75,.10),BLACK,.025)
@@ -119,7 +119,7 @@ for s in (-1,1):
     uv("Aerodynamic side mirror",(s*1.00,-1.02,1.10),(.15,.22,.115),BLUE)
     cube("Mirror repeater",(s*1.145,-1.04,1.105),(.012,.12,.018),WHITE,.006)
     # Roof rails.
-    line("Roof rail",[(s*.65,-.25,1.52),(s*.66,.25,1.54),(s*.65,1.12,1.52)],.018,SILVER)
+    line("Roof rail",[(s*.65,-.25,1.52),(s*.66,.45,1.54),(s*.65,1.40,1.52)],.018,SILVER)
     for yy in (-.18,.48,1.32):
         cube("Roof rail foot",(s*.65,yy,1.515),(.07,.09,.045),BLACK,.012)
 
@@ -154,10 +154,10 @@ for s in (-1,1):
 cube("Rear hatch centre garnish",(0,2.33,.78),(1.30,.05,.25),BLUE,.05)
 cube("Rear bumper valance",(0,2.31,.46),(2.12,.14,.22),BLUE,.06)
 cube("Rear diffuser",(0,2.39,.31),(1.48,.12,.10),BLACK,.025)
-cube("Roof spoiler mounts",(-.55,1.69,1.52),(.10,.15,.18),BLACK,.025)
-cube("Roof spoiler mounts",(.55,1.69,1.52),(.10,.15,.18),BLACK,.025)
-cube("Roof spoiler",(0,1.82,1.64),(1.72,.32,.10),BLUE,.05)
-cube("High mount brake light",(0,1.99,1.62),(.70,.014,.018),RED,.006)
+cube("Roof spoiler mounts",(-.55,1.48,1.49),(.10,.15,.12),BLACK,.025)
+cube("Roof spoiler mounts",(.55,1.48,1.49),(.10,.15,.12),BLACK,.025)
+cube("Roof spoiler",(0,1.62,1.60),(1.72,.30,.085),BLUE,.04)
+cube("High mount brake light",(0,1.78,1.60),(.70,.014,.018),RED,.006)
 line("Rear wiper",[(0,2.39,1.00),(.36,2.39,1.02)],.012,BLACK)
 uv("Rear Subaru badge",(0,2.405,.80),(.10,.015,.06),SILVER)
 
