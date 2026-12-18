@@ -273,12 +273,52 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	crown_mesh.rings = 4
 	var pine_mesh := PrismMesh.new()
 	pine_mesh.size = Vector3(2.4, 4.8, 2.4)
+
+	var trunk_transforms: Array[Transform3D] = []
+	var crown_transforms: Array[Transform3D] = []
+	var pine_transforms: Array[Transform3D] = []
+	var building_clearance := _load_building_clearance_polygons(origin_lon, origin_lat)
+
+	var distance := 13.0
+	while distance < total - 12.0:
+		var point := _sample_route_distance(route_points, distance)
+		var tangent := _route_tangent_at(route_points, distance, total)
+		if tangent.length_squared() > 0.001:
+			var side := Vector3(-tangent.z, 0.0, tangent.x)
+			for sign_value in [-1.0, 1.0]:
+				if rng.randf() < 0.88:
+					var offset := rng.randf_range(22.0, 58.0)
+					var position: Vector3 = point + side * float(sign_value) * offset
+					if terrain.slope_for_local_position(position) > 0.62:
+						continue
+					if _is_near_building_footprint(position, building_clearance, 5.0):
+						continue
+					position.y = terrain.height_for_local_position(position)
+					var trunk_height := rng.randf_range(2.4, 3.8)
+					var crown_scale := rng.randf_range(2.1, 3.5)
+					var angle := rng.randf_range(0.0, TAU)
+					var scale_xz := rng.randf_range(0.78, 1.18)
+					var trunk_basis := Basis(Vector3.UP, angle).scaled(Vector3(scale_xz, trunk_height / 2.8, scale_xz))
+					var crown_basis := Basis(Vector3.UP, angle).scaled(Vector3(crown_scale, crown_scale * rng.randf_range(0.82, 1.18), crown_scale))
+					trunk_transforms.append(Transform3D(trunk_basis, position + Vector3.UP * (trunk_height * 0.5)))
+					if rng.randf() < 0.34:
+						var pine_scale := rng.randf_range(0.85, 1.25)
+						var pine_basis := Basis(Vector3.UP, angle).scaled(Vector3(pine_scale, pine_scale, pine_scale))
+						pine_transforms.append(Transform3D(pine_basis, position + Vector3.UP * (trunk_height + 1.0)))
+					else:
+						crown_transforms.append(Transform3D(crown_basis, position + Vector3.UP * (trunk_height + crown_scale * 0.35)))
+		distance += rng.randf_range(15.0, 23.0)
+
 	var trunks := MeshInstance3D.new()
 	trunks.name = "RoadsideTreeTrunks"
 	trunks.mesh = _combine_transformed_mesh(trunk_mesh, trunk_transforms)
 	var tree_ground_positions := PackedVector3Array()
 	for tree_transform in trunk_transforms:
-		tree_ground_positions.append(Vector3(tree_transform.origin.x, tree_transform.origin.y - tree_transform.basis.y.length() * 1.4, tree_transform.origin.z))
+		tree_ground_positions.append(Vector3(
+			tree_transform.origin.x,
+			tree_transform.origin.y - tree_transform.basis.y.length() * 1.4,
+			tree_transform.origin.z
+		))
 	trunks.set_meta("tree_count", trunk_transforms.size())
 	trunks.set_meta("tree_ground_positions", tree_ground_positions)
 	var bark := StandardMaterial3D.new()
@@ -306,8 +346,6 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	pines.material_override = pine_material
 	parent.add_child(pines)
 	return trunk_transforms.size()
-
-
 
 
 static func _combine_transformed_mesh(source_mesh: Mesh, transforms: Array[Transform3D]) -> ArrayMesh:
