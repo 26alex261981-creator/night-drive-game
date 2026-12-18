@@ -213,10 +213,9 @@ def route_from_overpass(anchors):
             raise RuntimeError("No single OSM way spans anchor leg %d (endpoint offsets %.1f/%.1f m)" % (i+1,da,db))
         ia=nearest_vertex_index(start_anchor,candidate)
         ib=nearest_vertex_index(end_anchor,candidate)
-        if ia<=ib:
-            part=candidate[ia:ib+1]
-        else:
-            part=list(reversed(candidate[ib:ia+1]))
+        lo=max(0,min(ia,ib)-1)
+        hi=min(len(candidate),max(ia,ib)+2)
+        part=candidate[lo:hi] if ia<=ib else list(reversed(candidate[lo:hi]))
         if len(part)<2:
             raise RuntimeError("OSM way has no distinct nodes between anchors %d and %d" % (i+1,i+2))
         selected.append(part)
