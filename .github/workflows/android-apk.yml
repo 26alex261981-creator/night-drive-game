@@ -170,13 +170,12 @@ jobs:
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
             --min-sdk-version 24 \
-            --v1-signing-enabled true \
+            --v1-signing-enabled false \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
             --out "$SIGNED" "$ALIGNED"
           mv "$SIGNED" "$APK"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee godot/build/apksigner-verification.txt
-          grep -q "Verified using v1 scheme (JAR signing): true" godot/build/apksigner-verification.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" godot/build/apksigner-verification.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" godot/build/apksigner-verification.txt
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
