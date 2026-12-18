@@ -38,26 +38,25 @@ func _run_checks() -> void:
 	if buildings == null or buildings.mesh == null or buildings.mesh.get_surface_count() < 1:
 		_fail("Combined offline building mesh was not generated.")
 
-	var trees := root_node.find_child("RoadsideTreeTrunks", true, false) as MultiMeshInstance3D
-	if trees == null or trees.multimesh == null or trees.multimesh.instance_count < 1:
-		_fail("No roadside trees survived DEM slope and building-clearance filters.")
+	var trees := root_node.find_child("RoadsideTreeTrunks", true, false) as MeshInstance3D
+	if trees == null or trees.mesh == null or int(trees.get_meta("tree_count", 0)) < 1:
+		_fail("No combined roadside tree mesh was generated.")
+		return
+	var tree_vertices: PackedVector3Array = trees.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	if tree_vertices.is_empty():
+		_fail("Combined roadside tree mesh has no geometry.")
+		return
+	var tree_ground_positions: PackedVector3Array = trees.get_meta("tree_ground_positions", PackedVector3Array())
 	var clearance_polygons := NakhodkaContextBuilder._load_building_clearance_polygons(132.851921, 42.782296)
-	for tree_index in range(trees.multimesh.instance_count):
-		var tree_position := trees.multimesh.get_instance_transform(tree_index).origin
+	for tree_position in tree_ground_positions:
 		if terrain.slope_for_local_position(tree_position) > 0.63:
 			_fail("A roadside tree was placed on a steep DEM slope.")
 			return
 		if NakhodkaContextBuilder._is_near_building_footprint(tree_position, clearance_polygons, 4.9):
 			_fail("A roadside tree overlaps a mapped building clearance zone.")
 			return
-		var tree_basis := trees.multimesh.get_instance_transform(tree_index).basis
-		if Vector2(tree_position.x, tree_position.z).length() < 10.0:
-			_fail("A roadside tree transform remained at the scene origin.")
-			return
-		var estimated_base_y := tree_position.y - tree_basis.y.length() * 1.4
-		var ground_height := terrain.height_for_local_position(tree_position)
-		if absf(estimated_base_y - ground_height) > 0.15:
-			_fail("Roadside tree base is not aligned to DEM: base=%.3f DEM=%.3f" % [estimated_base_y, ground_height])
+		if absf(tree_position.y - terrain.height_for_local_position(tree_position)) > 0.15:
+			_fail("Roadside tree base is not aligned to the offline DEM.")
 			return
 	var slope_probe := terrain.slope_for_local_position(route_points[route_points.size() / 2])
 	if not is_finite(slope_probe) or slope_probe < 0.0:

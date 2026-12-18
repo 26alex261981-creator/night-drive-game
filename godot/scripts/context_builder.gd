@@ -276,7 +276,11 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	var trunks := MeshInstance3D.new()
 	trunks.name = "RoadsideTreeTrunks"
 	trunks.mesh = _combine_transformed_mesh(trunk_mesh, trunk_transforms)
+	var tree_ground_positions := PackedVector3Array()
+	for tree_transform in trunk_transforms:
+		tree_ground_positions.append(Vector3(tree_transform.origin.x, tree_transform.origin.y - tree_transform.basis.y.length() * 1.4, tree_transform.origin.z))
 	trunks.set_meta("tree_count", trunk_transforms.size())
+	trunks.set_meta("tree_ground_positions", tree_ground_positions)
 	var bark := StandardMaterial3D.new()
 	bark.albedo_color = Color(0.22, 0.16, 0.11)
 	bark.roughness = 1.0
