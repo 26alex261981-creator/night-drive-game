@@ -165,43 +165,59 @@ def route_from_osrm_match(anchors):
     return stitch_chunks(chunks),{"chunks":len(chunks)},"OSRM match (chunked)"
 
 def route_from_overpass(anchors):
-    query='[out:json][timeout:90];way["highway"](42.776,132.808,42.793,132.854);out geom;'
+    # Restrict to drivable road classes and try independent public mirrors.
+    query='[out:json][timeout:35];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service)$"](42.776,132.808,42.793,132.854);out geom qt;'
     encoded=urllib.parse.urlencode({"data":query}).encode("utf-8")
-    req=urllib.request.Request("https://overpass-api.de/api/interpreter",data=encoded,
-        headers={"User-Agent":"NakhodkaRoadRace-build/1.0","Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"})
-    try:
-        with urllib.request.urlopen(req,timeout=120) as response:
-            payload=json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail=exc.read().decode("utf-8","replace")[:1200]
-        raise RuntimeError(f"Overpass HTTP {exc.code}: {detail}") from exc
+    endpoints=[
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+        "https://overpass.nchc.org.tw/api/interpreter"
+    ]
+    errors=[]
+    payload=None
+    for endpoint in endpoints:
+        req=urllib.request.Request(endpoint,data=encoded,
+            headers={"User-Agent":"NakhodkaRoadRace-build/1.0","Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"})
+        try:
+            with urllib.request.urlopen(req,timeout=45) as response:
+                payload=json.loads(response.read().decode("utf-8"))
+            break
+        except Exception as exc:
+            errors.append(endpoint+": "+str(exc)[:300])
+    if payload is None:
+        raise RuntimeError("All Overpass mirrors failed: "+" | ".join(errors))
     ways=[]
     for element in payload.get("elements",[]):
         geom=element.get("geometry",[])
         if len(geom)>=2:
             ways.append([(p["lon"],p["lat"]) for p in geom])
-    if not ways: raise RuntimeError("Overpass returned no highway geometries")
-    # Select OSM ways nearest each consecutive anchor segment, then orient and stitch.
+    if not ways: raise RuntimeError("Overpass returned no drivable highway geometries")
     selected=[]
     for i,(a,b) in enumerate(zip(anchors,anchors[1:])):
         mid=((a[0]+b[0])/2,(a[1]+b[1])/2)
         def score(way):
             return min(haversine(mid,p) for p in way)
         candidate=min(ways,key=score)
-        if score(candidate)>120:
-            raise RuntimeError(f"Overpass has no road geometry near anchor leg {i+1} (nearest {score(candidate):.1f} m)")
-        # Orient each way in the direction from anchor i toward anchor i+1.
+        nearest=score(candidate)
+        if nearest>120:
+            raise RuntimeError("No OSM road near anchor leg %d (nearest %.1f m)" % (i+1,nearest))
         forward=haversine(candidate[0],a)+haversine(candidate[-1],b)
         reverse=haversine(candidate[-1],a)+haversine(candidate[0],b)
         if reverse<forward: candidate=list(reversed(candidate))
         selected.append(candidate)
     coords=[]
     for way in selected:
-        if coords and haversine(coords[-1],way[0])<haversine(coords[-1],way[-1]):
-            way=list(reversed(way))
-        if coords and haversine(coords[-1],way[0])<15: coords.extend(way[1:])
-        else: coords.extend(way)
-    return coords,{"distance":sum(haversine(a,b) for a,b in zip(coords,coords[1:]))},"Overpass OSM ways"
+        if coords:
+            if haversine(coords[-1],way[0])>haversine(coords[-1],way[-1]):
+                way=list(reversed(way))
+            if haversine(coords[-1],way[0])<15:
+                coords.extend(way[1:])
+            else:
+                coords.extend(way)
+        else:
+            coords.extend(way)
+    return coords,{"distance_m":sum(haversine(a,b) for a,b in zip(coords,coords[1:])),"way_count":len(ways)},"Overpass OSM ways"
 
 def main():
     TRACK.mkdir(parents=True,exist_ok=True)
