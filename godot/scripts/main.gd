@@ -3,9 +3,11 @@ extends Node3D
 const ROUTE_PATH := "res://tracks/nakhodka/route_simplified.geojson"
 const ROAD_WIDTH := 12.0
 const LEVORG_MODEL: PackedScene = preload("res://scenes/vehicles/levorg_vm4_procedural.tscn")
+const HONDA_MODEL: PackedScene = preload("res://scenes/vehicles/honda_crz_zf2_procedural.tscn")
 const CHECKPOINT_INTERVAL := 200.0
 
 var _player: VehicleController
+var _rival: VehicleController
 var _route_points := PackedVector3Array()
 var _checkpoint_positions: Array[Vector3] = []
 var _checkpoint_forwards: Array[Vector3] = []
@@ -116,14 +118,34 @@ func _show_world_data_error(message: String) -> void:
 	layer.add_child(label)
 
 func _add_start_car(start: Vector3, next_point: Vector3) -> void:
+	var forward := (next_point - start).normalized()
+	forward.y = 0.0
+	forward = forward.normalized()
+	var side := Vector3(-forward.z, 0.0, forward.x)
+
+	# Side-by-side start: the player takes the left grid slot, the Honda rival the right.
 	_player = VehicleController.new()
 	_player.name = "Levorg_Player"
 	_player.vehicle_model_scene = LEVORG_MODEL
-	add_child(_player)
-	_player.global_position = start + Vector3.UP * 0.37
-	var forward := (next_point - start).normalized()
+	_player.global_position = start - side * 2.35 + Vector3.UP * 0.37
 	_player.global_basis = Basis.looking_at(forward, Vector3.UP)
-	_checkpoint_positions.append(start + Vector3.UP * 0.37)
+	add_child(_player)
+
+	_rival = VehicleController.new()
+	_rival.name = "Honda_CRZ_Rival"
+	_rival.vehicle_model_scene = HONDA_MODEL
+	_rival.enable_camera = false
+	_rival.ai_controlled = true
+	_rival.global_position = start + side * 2.35 + Vector3.UP * 0.37
+	_rival.global_basis = Basis.looking_at(forward, Vector3.UP)
+	add_child(_rival)
+
+	var rival_driver := RivalDriver.new()
+	rival_driver.name = "Honda_Rival_AI"
+	add_child(rival_driver)
+	rival_driver.setup(_rival, _route_points)
+
+	_checkpoint_positions.append(_player.global_position)
 	_checkpoint_forwards.append(forward)
 
 
