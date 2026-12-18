@@ -186,17 +186,17 @@ static func _add_delineators(points: PackedVector3Array, lateral_offset: float, 
 
 	var post_transforms: Array[Transform3D] = []
 	var reflector_transforms: Array[Transform3D] = []
-	var distance := 18.0
-	while distance < total:
+	var post_count := maxi(0, int(floor((total - 18.0) / 36.0)) + 1)
+	for post_index in range(post_count):
+		var distance := 18.0 + float(post_index) * 36.0
 		var position := _sample_at_distance(points, distance)
-		var tangent := _tangent_at_distance(points, distance)
+		var tangent := _tangent_at_distance(points, distance, total)
 		if tangent.length_squared() > 0.0001:
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
 			for sign_value in [-1.0, 1.0]:
 				var post_position := position + side * lateral_offset * sign_value + Vector3.UP * 0.36
 				post_transforms.append(Transform3D(Basis.IDENTITY, post_position))
 				reflector_transforms.append(Transform3D(Basis.IDENTITY, post_position + Vector3(0.0, 0.15, -0.055)))
-		distance += 36.0
 
 	post_multi.instance_count = post_transforms.size()
 	for i in range(post_transforms.size()):
