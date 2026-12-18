@@ -395,7 +395,7 @@ def main():
     for name,indexes in {"start":range(0,min(5,len(coords))),
         "middle":range(max(0,len(coords)//2-2),min(len(coords),len(coords)//2+3)),
         "finish":range(max(0,len(coords)-5),len(coords))}.items():
-        fragments[name]=[coords[i] for i in indexes]
+        fragments[name]=[simplified_coords[i] for i in indexes]
     report={"status":"validated","source":source,"attempts":attempts,
         "distance_m":final_distance,"full_vertex_count":len(coords),
         "simplified_vertex_count":len(simplified_coords),"mean_step_m":final_mean,
