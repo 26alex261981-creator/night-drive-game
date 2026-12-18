@@ -100,13 +100,21 @@ func _height_at_global_pixel(global_px: float, global_py: float) -> float:
 	return lerpf(lerpf(h00, h10, fx), lerpf(h01, h11, fx), fy)
 
 func _height_at_integer_pixel(global_px: int, global_py: int) -> float:
-	var tile_x := floori(float(global_px) / TILE_SIZE)
-	var tile_y := floori(float(global_py) / TILE_SIZE)
+	# Clamp edge samples to the outer DEM pixel so terrain normals do not collapse
+	# to an artificial minimum-height wall at the boundary of the bundled tiles.
+	var min_px := TILE_X_MIN * TILE_SIZE
+	var max_px := (TILE_X_MAX + 1) * TILE_SIZE - 1
+	var min_py := TILE_Y_MIN * TILE_SIZE
+	var max_py := (TILE_Y_MAX + 1) * TILE_SIZE - 1
+	var sample_x := clampi(global_px, min_px, max_px)
+	var sample_y := clampi(global_py, min_py, max_py)
+	var tile_x := floori(float(sample_x) / TILE_SIZE)
+	var tile_y := floori(float(sample_y) / TILE_SIZE)
 	var image: Image = _tiles.get(Vector2i(tile_x, tile_y))
 	if image == null:
-		return _min_height if is_finite(_min_height) else 0.0
-	var pixel_x := posmod(global_px, TILE_SIZE)
-	var pixel_y := posmod(global_py, TILE_SIZE)
+		return 0.0
+	var pixel_x := posmod(sample_x, TILE_SIZE)
+	var pixel_y := posmod(sample_y, TILE_SIZE)
 	var color := image.get_pixel(pixel_x, pixel_y)
 	# Mapzen Terrarium encoding: elevation = R*256 + G + B/256 - 32768.
 	return color.r * 255.0 * 256.0 + color.g * 255.0 + color.b * 255.0 / 256.0 - 32768.0
@@ -155,7 +163,7 @@ func _create_mesh() -> MeshInstance3D:
 			var index := row * columns + column
 			vertices[index] = Vector3(local_x, elevation, local_z)
 			normals[index] = Vector3(-dx, 1.0, -dz).normalized()
-			colors[index] = _terrain_color(elevation, slope)
+			colors[index] = _terrain_color(_height_at_global_pixel(px, py), slope)
 
 	for row in range(rows - 1):
 		for column in range(columns - 1):
