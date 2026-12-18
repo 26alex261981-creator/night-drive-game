@@ -1,6 +1,6 @@
 extends Node
 class_name RivalDriver
-## Lightweight offline waypoint driver for the Honda CR-Z rival.
+## Lightweight offline waypoint driver for whichever vehicle is assigned as the AI rival.
 
 var vehicle: VehicleController
 var route: PackedVector3Array = PackedVector3Array()
