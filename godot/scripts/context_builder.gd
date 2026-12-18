@@ -114,10 +114,23 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 		var kind := str(properties.get("building", "yes"))
 		var roof_color := Color(0.66, 0.62, 0.54)
 		var wall_color := Color(0.48, 0.46, 0.40)
-		if kind in ["industrial", "warehouse", "factory"]:
+		var pitched_roof := kind in ["house", "detached", "bungalow"]
+		if pitched_roof:
+			roof_color = Color(0.31, 0.19, 0.14)
+			wall_color = Color(0.62, 0.55, 0.43)
+		elif kind == "apartments":
+			roof_color = Color(0.48, 0.49, 0.47)
+			wall_color = Color(0.56, 0.55, 0.49)
+		elif kind == "garages":
+			roof_color = Color(0.36, 0.39, 0.39)
+			wall_color = Color(0.38, 0.41, 0.40)
+		elif kind == "construction":
+			roof_color = Color(0.52, 0.43, 0.31)
+			wall_color = Color(0.55, 0.43, 0.29)
+		elif kind in ["industrial", "warehouse", "factory"]:
 			roof_color = Color(0.43, 0.48, 0.50)
 			wall_color = Color(0.32, 0.37, 0.39)
-		elif kind in ["commercial", "retail", "office"]:
+		elif kind in ["commercial", "retail", "office", "public"]:
 			roof_color = Color(0.61, 0.64, 0.62)
 			wall_color = Color(0.44, 0.47, 0.45)
 
@@ -126,16 +139,27 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 			var next := (i + 1) % polygon.size()
 			signed_area += polygon[i].x * polygon[next].y - polygon[next].x * polygon[i].y
 		var reverse_top := signed_area > 0.0
-		for i in range(0, triangles.size(), 3):
-			var ia := triangles[i]
-			var ib := triangles[i + 1]
-			var ic := triangles[i + 2]
-			if reverse_top:
-				_add_colored_triangle(surface, points[ia] + Vector3.UP * height,
-					points[ic] + Vector3.UP * height, points[ib] + Vector3.UP * height, roof_color)
-			else:
-				_add_colored_triangle(surface, points[ia] + Vector3.UP * height,
-					points[ib] + Vector3.UP * height, points[ic] + Vector3.UP * height, roof_color)
+		if pitched_roof and _is_convex_polygon(polygon):
+			var roof_center := Vector3.ZERO
+			for point in points:
+				roof_center += point
+			roof_center /= float(points.size())
+			var roof_peak := roof_center + Vector3.UP * (height + 1.25)
+			for i in range(points.size()):
+				var next := (i + 1) % points.size()
+				_add_colored_triangle(surface, points[i] + Vector3.UP * height,
+					points[next] + Vector3.UP * height, roof_peak, roof_color)
+		else:
+			for i in range(0, triangles.size(), 3):
+				var ia := triangles[i]
+				var ib := triangles[i + 1]
+				var ic := triangles[i + 2]
+				if reverse_top:
+					_add_colored_triangle(surface, points[ia] + Vector3.UP * height,
+						points[ic] + Vector3.UP * height, points[ib] + Vector3.UP * height, roof_color)
+				else:
+					_add_colored_triangle(surface, points[ia] + Vector3.UP * height,
+						points[ib] + Vector3.UP * height, points[ic] + Vector3.UP * height, roof_color)
 		for i in range(points.size()):
 			var next := (i + 1) % points.size()
 			var a_bottom := points[i] + Vector3.UP * 0.04
@@ -186,6 +210,24 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 		parent.add_child(mesh_instance)
 	return built
 
+
+static func _is_convex_polygon(polygon: PackedVector2Array) -> bool:
+	if polygon.size() < 4:
+		return true
+	var sign_value := 0.0
+	for i in range(polygon.size()):
+		var a := polygon[i]
+		var b := polygon[(i + 1) % polygon.size()]
+		var c := polygon[(i + 2) % polygon.size()]
+		var cross := (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+		if absf(cross) < 0.0001:
+			continue
+		if sign_value == 0.0:
+			sign_value = signf(cross)
+		elif signf(cross) != sign_value:
+			return false
+	return true
+
 static func _add_colored_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
 	surface.set_color(color)
 	surface.add_vertex(a)
@@ -229,14 +271,20 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	crown_mesh.height = 2.0
 	crown_mesh.radial_segments = 7
 	crown_mesh.rings = 4
+	var pine_mesh := PrismMesh.new()
+	pine_mesh.size = Vector3(2.4, 4.8, 2.4)
 	var trunk_mm := MultiMesh.new()
 	trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
 	trunk_mm.mesh = trunk_mesh
 	var crown_mm := MultiMesh.new()
 	crown_mm.transform_format = MultiMesh.TRANSFORM_3D
 	crown_mm.mesh = crown_mesh
+	var pine_mm := MultiMesh.new()
+	pine_mm.transform_format = MultiMesh.TRANSFORM_3D
+	pine_mm.mesh = pine_mesh
 	var trunk_transforms: Array[Transform3D] = []
 	var crown_transforms: Array[Transform3D] = []
+	var pine_transforms: Array[Transform3D] = []
 
 	var distance := 13.0
 	while distance < total - 12.0:
@@ -257,7 +305,12 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 					var trunk_basis := Basis(Vector3.UP, angle).scaled(Vector3(scale_xz, trunk_height / 2.8, scale_xz))
 					var crown_basis := Basis(Vector3.UP, angle).scaled(Vector3(crown_scale, crown_scale * rng.randf_range(0.82, 1.18), crown_scale))
 					trunk_transforms.append(Transform3D(trunk_basis, position + Vector3.UP * (trunk_height * 0.5)))
-					crown_transforms.append(Transform3D(crown_basis, position + Vector3.UP * (trunk_height + crown_scale * 0.35)))
+					if rng.randf() < 0.34:
+						var pine_scale := rng.randf_range(0.85, 1.25)
+						var pine_basis := Basis(Vector3.UP, angle).scaled(Vector3(pine_scale, pine_scale, pine_scale))
+						pine_transforms.append(Transform3D(pine_basis, position + Vector3.UP * (trunk_height + 1.0)))
+					else:
+						crown_transforms.append(Transform3D(crown_basis, position + Vector3.UP * (trunk_height + crown_scale * 0.35)))
 		distance += rng.randf_range(15.0, 23.0)
 
 	trunk_mm.instance_count = trunk_transforms.size()
@@ -266,6 +319,9 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	crown_mm.instance_count = crown_transforms.size()
 	for i in range(crown_transforms.size()):
 		crown_mm.set_instance_transform(i, crown_transforms[i])
+	pine_mm.instance_count = pine_transforms.size()
+	for i in range(pine_transforms.size()):
+		pine_mm.set_instance_transform(i, pine_transforms[i])
 
 	var trunks := MultiMeshInstance3D.new()
 	trunks.name = "RoadsideTreeTrunks"
@@ -285,6 +341,15 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
 	crowns.material_override = leaves
 	parent.add_child(crowns)
+
+	var pines := MultiMeshInstance3D.new()
+	pines.name = "RoadsideConifers"
+	pines.multimesh = pine_mm
+	var pine_material := StandardMaterial3D.new()
+	pine_material.albedo_color = Color(0.09, 0.20, 0.13)
+	pine_material.roughness = 1.0
+	pines.material_override = pine_material
+	parent.add_child(pines)
 	return trunk_transforms.size()
 
 
