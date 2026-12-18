@@ -273,9 +273,11 @@ static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: fl
 	var post_transforms: Array[Transform3D] = []
 	var rail_surface := SurfaceTool.new()
 	rail_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rail_half_height := 0.065
+	var rail_half_height := 0.10
 	var rail_height := 0.68
 	var rail_count := 0
+	var guardrail_body := StaticBody3D.new()
+	guardrail_body.name = "CurveGuardrail_Collision"
 	for i in range(sample_count - 1):
 		if not active[i] or not active[i + 1] or sides[i] != sides[i + 1]:
 			continue
@@ -283,8 +285,17 @@ static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: fl
 			_tangent_at_distance(points, float(i) * sample_step, total).x) * float(sides[i])
 		var a := positions[i] + side * lateral_offset + Vector3.UP * rail_height
 		var b := positions[i + 1] + side * lateral_offset + Vector3.UP * rail_height
-		var lateral := side * rail_half_height
-		_append_quad(rail_surface, a - lateral, a + lateral, b - lateral, b + lateral, false)
+		var vertical := Vector3.UP * rail_half_height
+		_append_quad(rail_surface, a - vertical, a + vertical, b - vertical, b + vertical, false)
+		var segment := b - a
+		var segment_length := segment.length()
+		if segment_length > 0.05:
+			var collision_shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(0.16, rail_half_height * 2.0, segment_length + 0.08)
+			collision_shape.shape = box
+			collision_shape.transform = Transform3D(Basis.looking_at(segment.normalized(), Vector3.UP), (a + b) * 0.5)
+			guardrail_body.add_child(collision_shape)
 		if i == 0 or not active[i - 1] or sides[i - 1] != sides[i]:
 			post_transforms.append(Transform3D(Basis.IDENTITY, positions[i] + side * lateral_offset + Vector3.UP * 0.38))
 		post_transforms.append(Transform3D(Basis.IDENTITY, positions[i + 1] + side * lateral_offset + Vector3.UP * 0.38))
@@ -301,7 +312,7 @@ static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: fl
 	rail_material.roughness = 0.48
 	rail_mesh.material_override = rail_material
 	parent.add_child(rail_mesh)
-	add_mesh_collision(rail_mesh, parent)
+	parent.add_child(guardrail_body)
 	var posts_multi := MultiMesh.new()
 	posts_multi.transform_format = MultiMesh.TRANSFORM_3D
 	posts_multi.mesh = post_mesh
