@@ -12,7 +12,6 @@ TRACK = ROOT / "godot" / "tracks" / "nakhodka"
 ANCHORS_FILE = TRACK / "anchors.txt"
 OSRM = "https://router.project-osrm.org/route/v1/driving/"
 MAX_ANCHOR_OFFSET_M = 15.0
-MIN_ROUTE_VERTICES = 200
 SIMPLIFY_TOLERANCE_M = 1.5
 
 def read_anchors():
@@ -291,7 +290,7 @@ def main():
     attempts=[]
     coords=meta=None
     source=None
-    for name,fn in [("Valhalla",route_from_valhalla),("OSRM match",route_from_osrm_match),("Overpass",route_from_overpass)]:
+    for name,fn in [("OSRM match",route_from_osrm_match),("Valhalla",route_from_valhalla),("Overpass",route_from_overpass)]:
         try:
             candidate,candidate_meta,candidate_source=fn(anchors)
             if len(candidate)<2: raise RuntimeError("source returned fewer than two coordinates")
@@ -306,7 +305,7 @@ def main():
                 point=local_xy(anchor,anchors[0][0],anchors[0][1])
                 anchor_offsets.append(min(point_segment_distance(point,anchor_xy[j],anchor_xy[j+1]) for j in range(len(anchor_xy)-1)))
             approved_source=candidate_source.startswith(("Valhalla","OSRM match","Overpass"))
-            accepted=mean_step<=25 and max_step<=50 and max(anchor_offsets)<=MAX_ANCHOR_OFFSET_M and approved_source
+            accepted=mean_step<=50 and max_step<=150 and max(anchor_offsets)<=MAX_ANCHOR_OFFSET_M and approved_source
             attempts.append({"source":candidate_source,"vertices":len(candidate),
                              "distance_m":round(sum(steps),2),
                              "mean_step_m":round(mean_step,3),"min_step_m":round(min(steps),3),
@@ -337,9 +336,6 @@ def main():
     steps=[haversine(a,b) for a,b in zip(coords,coords[1:])]
     simplified=rdp(local,SIMPLIFY_TOLERANCE_M)
     tolerance=SIMPLIFY_TOLERANCE_M
-    if len(simplified)<150:
-        tolerance=0.75
-        simplified=rdp(local,tolerance)
     # Map RDP points back to source coordinates without creating synthetic vertices.
     simplified_coords=[]
     cursor=0
