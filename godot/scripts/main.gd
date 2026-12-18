@@ -127,18 +127,18 @@ func _add_start_car(start: Vector3, next_point: Vector3) -> void:
 	_player = VehicleController.new()
 	_player.name = "Levorg_Player"
 	_player.vehicle_model_scene = LEVORG_MODEL
+	add_child(_player)
 	_player.global_position = start - side * 2.35 + Vector3.UP * 0.37
 	_player.global_basis = Basis.looking_at(forward, Vector3.UP)
-	add_child(_player)
 
 	_rival = VehicleController.new()
 	_rival.name = "Honda_CRZ_Rival"
 	_rival.vehicle_model_scene = HONDA_MODEL
 	_rival.enable_camera = false
 	_rival.ai_controlled = true
+	add_child(_rival)
 	_rival.global_position = start + side * 2.35 + Vector3.UP * 0.37
 	_rival.global_basis = Basis.looking_at(forward, Vector3.UP)
-	add_child(_rival)
 
 	var rival_driver := RivalDriver.new()
 	rival_driver.name = "Honda_Rival_AI"
