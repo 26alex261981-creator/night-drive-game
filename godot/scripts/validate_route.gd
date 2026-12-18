@@ -26,8 +26,15 @@ func _initialize() -> void:
 	if source not in ["Valhalla (chunked)", "OSRM match (chunked)", "OpenStreetMap core API road graph", "Overpass OSM ways"]:
 		_fail("Route source is not an approved real-road provider: " + source)
 		return
-	var mean_step := float(properties.get("mean_step_m", INF))
-	var max_step := float(properties.get("max_step_m", INF))
+	# Recalculate spacing from the exact coordinates the game will load;
+	# do not trust copied source-geometry metadata after simplification.
+	var step_sum := 0.0
+	var max_step := 0.0
+	for i in range(1, coordinates.size()):
+		var step := _distance_m(coordinates[i - 1], coordinates[i])
+		step_sum += step
+		max_step = maxf(max_step, step)
+	var mean_step := step_sum / float(coordinates.size() - 1)
 	var max_anchor_offset := float(properties.get("max_anchor_offset_m", INF))
 	var distance := float(properties.get("distance_m", 0.0))
 	var anchor_count := int(properties.get("anchor_count", 0))
@@ -60,6 +67,14 @@ func _initialize() -> void:
 		source, coordinates.size(), distance, mean_step, max_step, max_anchor_offset
 	])
 	quit(0)
+
+func _distance_m(a: Array, b: Array) -> float:
+	var lat_a := deg_to_rad(float(a[1]))
+	var lat_b := deg_to_rad(float(b[1]))
+	var delta_lat := deg_to_rad(float(b[1]) - float(a[1]))
+	var delta_lon := deg_to_rad(float(b[0]) - float(a[0]))
+	var h := pow(sin(delta_lat * 0.5), 2.0) + cos(lat_a) * cos(lat_b) * pow(sin(delta_lon * 0.5), 2.0)
+	return 6371000.0 * 2.0 * asin(sqrt(clampf(h, 0.0, 1.0)))
 
 func _fail(message: String) -> void:
 	push_error("ROUTE VALIDATION FAILED: " + message)
