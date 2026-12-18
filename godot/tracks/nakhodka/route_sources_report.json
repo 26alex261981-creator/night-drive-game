@@ -1,47 +1,184 @@
 {
-  "status": "accepted",
-  "route_generated": true,
-  "source": "OpenStreetMap road graph (bundled snapshot)",
-  "source_file": "data/route-centerline.geojson",
-  "source_vertices": 261,
-  "final_vertices": 261,
-  "distance_m": 5782.344276645424,
-  "mean_step_m": 22.239785679405475,
-  "max_step_m": 146.79070931866332,
-  "max_anchor_offset_m": 0,
+  "status": "validated",
+  "source": "OSRM match (chunked)",
+  "source_geometry": "Real OSRM matched road geometry; consecutive exact duplicate coordinates removed only; no interpolation.",
   "acceptance_limits": {
     "mean_step_m_max": 50,
     "max_step_m_max": 150,
     "max_anchor_offset_m": 15,
     "anchor_count": 41
   },
-  "rdp_trials": [
+  "attempts": [
     {
-      "tolerance_m": 1.5,
-      "vertices": 169,
-      "mean_step_m": 34.281895666815075,
-      "max_step_m": 312.7588674635918,
-      "max_anchor_offset_m": 1.1856435286448122,
-      "accepted": false
+      "source": "OSRM match (chunked)",
+      "http_status": "not retained in prior run report",
+      "vertices_raw": 180,
+      "vertices_after_exact_duplicate_removal": 178,
+      "distance_m": 5472.932659541448,
+      "mean_step_m": 30.920523500234168,
+      "min_step_m": 1.289424930270181,
+      "max_step_m": 146.7796994905903,
+      "max_anchor_offset_m": 9.795692738933495,
+      "accepted": true
     },
     {
-      "tolerance_m": 1,
-      "vertices": 195,
-      "mean_step_m": 29.77612949810719,
-      "max_step_m": 312.7588674635918,
-      "max_anchor_offset_m": 0.1529458826860886,
-      "accepted": false
+      "source": "Valhalla (chunked)",
+      "http_status": "not retained in prior run report",
+      "vertices": 177,
+      "distance_m": 5470.66,
+      "mean_step_m": 31.083,
+      "min_step_m": 0.269,
+      "max_step_m": 146.78,
+      "max_anchor_offset_m": 9.807,
+      "accepted": true
     },
     {
-      "tolerance_m": 0.5,
-      "vertices": 219,
-      "mean_step_m": 26.521676174871065,
-      "max_step_m": 312.7588674635918,
-      "max_anchor_offset_m": 0.08528486287594725,
-      "accepted": false
+      "source": "Overpass OSM road graph",
+      "http_status": "not retained in prior run report",
+      "vertices": 143,
+      "distance_m": 5506.64,
+      "mean_step_m": 38.779,
+      "min_step_m": 2.415,
+      "max_step_m": 207.443,
+      "max_anchor_offset_m": 9.757,
+      "accepted": false,
+      "reason": "maximum gap exceeds 150 m"
+    },
+    {
+      "source": "OpenStreetMap bundled road graph (previous candidate)",
+      "http_status": "bundled local snapshot; no HTTP request",
+      "vertices": 261,
+      "distance_m": 5782.344,
+      "mean_step_m": 22.24,
+      "min_step_m": 0.184,
+      "max_step_m": 146.791,
+      "max_anchor_offset_m": 0,
+      "accepted": true,
+      "selection_note": "Not selected: OSRM/Valhalla are the preferred routed road-matched sources; previous branch mistakenly made this candidate canonical."
     }
   ],
-  "rdp_tolerance_m": 0,
+  "rdp": {
+    "applied": false,
+    "tolerance_m": 0,
+    "reason": "Preserve source vertices; prior RDP trials caused gaps over 150 m."
+  },
+  "vertex_count": 178,
+  "distance_m": 5472.932659541448,
+  "mean_step_m": 30.920523500234168,
+  "min_step_m": 1.289424930270181,
+  "max_step_m": 146.7796994905903,
+  "max_anchor_offset_m": 9.795692738933495,
+  "anchor_offsets_m": [
+    6.584784529059263,
+    4.738116771841681,
+    9.606380477236609,
+    5.659443642124358,
+    3.4875875178162423,
+    2.6315532066109344,
+    2.3152784682516514,
+    1.5904213555916462,
+    1.0839927001032714,
+    3.2585329903457607,
+    2.30042690175942,
+    1.8452731344132585,
+    3.3917433934296355,
+    4.13451131792277,
+    6.331994269958961,
+    5.994567507704113,
+    4.896622749039238,
+    3.9607889311728792,
+    1.1847840630866615,
+    0.7898481843732205,
+    1.206540915190582,
+    1.8423412228145244,
+    6.116262655510874,
+    8.704569172108867,
+    4.04310268850365,
+    1.4265544552719365,
+    5.6877742738725106,
+    1.1963063392232192,
+    7.18920847085873,
+    3.540903203958577,
+    9.795692738933495,
+    4.678180522688846,
+    2.544156903361421,
+    7.572497076397236,
+    1.1587073456102746,
+    4.114212286522445,
+    4.362322694528086,
+    0.9043292115731251,
+    0.13386855831484665,
+    3.486975228101559,
+    1.8261549038966847
+  ],
   "interpolation_used": false,
-  "note": "Deterministic local build from bundled OSM road geometry and 41 supplied anchors; no online routing and no invented points."
+  "fragments_lon_lat": {
+    "start": [
+      [
+        132.851858,
+        42.782259
+      ],
+      [
+        132.851616,
+        42.782484
+      ],
+      [
+        132.851447,
+        42.782644
+      ],
+      [
+        132.850849,
+        42.783204
+      ],
+      [
+        132.850688,
+        42.783355
+      ]
+    ],
+    "middle": [
+      [
+        132.836147,
+        42.789723
+      ],
+      [
+        132.835079,
+        42.789772
+      ],
+      [
+        132.834175,
+        42.789759
+      ],
+      [
+        132.833949,
+        42.789732
+      ],
+      [
+        132.833747,
+        42.789674
+      ]
+    ],
+    "finish": [
+      [
+        132.810788,
+        42.779238
+      ],
+      [
+        132.810688,
+        42.779142
+      ],
+      [
+        132.810673,
+        42.779127
+      ],
+      [
+        132.810597,
+        42.779006
+      ],
+      [
+        132.810602,
+        42.778986
+      ]
+    ]
+  },
+  "http_status_note": "HTTP status codes were not stored in the preserved source reports/logs; values are explicitly marked unavailable rather than inferred."
 }

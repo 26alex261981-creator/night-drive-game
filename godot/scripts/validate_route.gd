@@ -24,7 +24,7 @@ func _initialize() -> void:
 		_fail("Canonical route centerline is missing or too short.")
 		return
 	var source := str(properties.get("source", ""))
-	if source != "OpenStreetMap road graph (bundled snapshot)":
+	if source != "OSRM match (chunked)":
 		_fail("Unexpected route source: " + source)
 		return
 

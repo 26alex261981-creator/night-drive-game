@@ -1,231 +1,149 @@
 {
   "status": "validated",
-  "source": "OpenStreetMap road graph (bundled snapshot)",
-  "source_detail": "Bundled 261-vertex road centerline from the mapped OSM road graph, constrained by all 41 original Yandex map anchors.",
-  "source_geometry": "Bundled real-road source; no network calls or synthetic interpolation.",
+  "source": "OSRM match (chunked)",
+  "source_geometry": "Real OSRM matched road geometry; consecutive exact duplicate coordinates removed only; no interpolation.",
+  "acceptance_limits": {
+    "mean_step_m_max": 50,
+    "max_step_m_max": 150,
+    "max_anchor_offset_m": 15,
+    "anchor_count": 41
+  },
   "attempts": [
     {
-      "source": "OpenStreetMap road graph (bundled snapshot)",
-      "vertices": 261,
-      "distance_m": 5782.344276645424,
-      "mean_step_m": 22.239785679405475,
-      "min_step_m": 0.18386154993714002,
-      "max_step_m": 146.79070931866332,
-      "max_step_index": 178,
-      "max_step_endpoints_lon_lat": [
-        [
-          132.8289793,
-          42.7826347
-        ],
-        [
-          132.8287273,
-          42.7813276
-        ]
-      ],
-      "max_anchor_offset_m": 0,
-      "anchor_offsets_m": [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ],
-      "approved_source": true,
-      "accepted_density": true
+      "source": "OSRM match (chunked)",
+      "http_status": "not retained in prior run report",
+      "vertices_raw": 180,
+      "vertices_after_exact_duplicate_removal": 178,
+      "distance_m": 5472.932659541448,
+      "mean_step_m": 30.920523500234168,
+      "min_step_m": 1.289424930270181,
+      "max_step_m": 146.7796994905903,
+      "max_anchor_offset_m": 9.795692738933495,
+      "accepted": true
     }
   ],
-  "rdp_trials": [
-    {
-      "tolerance_m": 1.5,
-      "vertices": 169,
-      "mean_step_m": 34.281895666815075,
-      "max_step_m": 312.7588674635918,
-      "max_anchor_offset_m": 1.1856435286448122,
-      "accepted": false
-    },
-    {
-      "tolerance_m": 1,
-      "vertices": 195,
-      "mean_step_m": 29.77612949810719,
-      "max_step_m": 312.7588674635918,
-      "max_anchor_offset_m": 0.1529458826860886,
-      "accepted": false
-    },
-    {
-      "tolerance_m": 0.5,
-      "vertices": 219,
-      "mean_step_m": 26.521676174871065,
-      "max_step_m": 312.7588674635918,
-      "max_anchor_offset_m": 0.08528486287594725,
-      "accepted": false
-    }
-  ],
-  "distance_m": 5782.344276645424,
-  "full_vertex_count": 261,
-  "simplified_vertex_count": 261,
-  "mean_step_m": 22.239785679405475,
-  "min_step_m": 0.18386154993714002,
-  "max_step_m": 146.79070931866332,
-  "max_step_index": 178,
-  "max_step_endpoints_lon_lat": [
-    [
-      132.8289793,
-      42.7826347
-    ],
-    [
-      132.8287273,
-      42.7813276
-    ]
-  ],
-  "rdp_tolerance_m": 0,
-  "anchor_count": 41,
+  "rdp": {
+    "applied": false,
+    "tolerance_m": 0,
+    "reason": "Preserve source vertices; prior RDP trials caused gaps over 150 m."
+  },
+  "vertex_count": 178,
+  "distance_m": 5472.932659541448,
+  "mean_step_m": 30.920523500234168,
+  "min_step_m": 1.289424930270181,
+  "max_step_m": 146.7796994905903,
+  "max_anchor_offset_m": 9.795692738933495,
   "anchor_offsets_m": [
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0
+    6.584784529059263,
+    4.738116771841681,
+    9.606380477236609,
+    5.659443642124358,
+    3.4875875178162423,
+    2.6315532066109344,
+    2.3152784682516514,
+    1.5904213555916462,
+    1.0839927001032714,
+    3.2585329903457607,
+    2.30042690175942,
+    1.8452731344132585,
+    3.3917433934296355,
+    4.13451131792277,
+    6.331994269958961,
+    5.994567507704113,
+    4.896622749039238,
+    3.9607889311728792,
+    1.1847840630866615,
+    0.7898481843732205,
+    1.206540915190582,
+    1.8423412228145244,
+    6.116262655510874,
+    8.704569172108867,
+    4.04310268850365,
+    1.4265544552719365,
+    5.6877742738725106,
+    1.1963063392232192,
+    7.18920847085873,
+    3.540903203958577,
+    9.795692738933495,
+    4.678180522688846,
+    2.544156903361421,
+    7.572497076397236,
+    1.1587073456102746,
+    4.114212286522445,
+    4.362322694528086,
+    0.9043292115731251,
+    0.13386855831484665,
+    3.486975228101559,
+    1.8261549038966847
   ],
-  "max_anchor_offset_m": 0,
+  "interpolation_used": false,
   "fragments_lon_lat": {
     "start": [
       [
-        132.851921,
-        42.782296
-      ],
-      [
-        132.85185769488328,
-        42.78225927838397
+        132.851858,
+        42.782259
       ],
       [
         132.851616,
-        42.7824837
+        42.782484
       ],
       [
-        132.8514467,
-        42.7826435
+        132.851447,
+        42.782644
       ],
       [
-        132.8508496235967,
-        42.7832039628562
+        132.850849,
+        42.783204
+      ],
+      [
+        132.850688,
+        42.783355
       ]
     ],
     "middle": [
       [
-        132.838633,
-        42.7899205
+        132.836147,
+        42.789723
       ],
       [
-        132.838174,
-        42.7897887
+        132.835079,
+        42.789772
       ],
       [
-        132.8375773,
-        42.7897356
+        132.834175,
+        42.789759
       ],
       [
-        132.83636692634582,
-        42.78972468277154
+        132.833949,
+        42.789732
       ],
       [
-        132.836366,
-        42.78978
+        132.833747,
+        42.789674
       ]
     ],
     "finish": [
       [
-        132.81068811640256,
-        42.779141888638506
+        132.810788,
+        42.779238
       ],
       [
-        132.8106725,
-        42.7791268
+        132.810688,
+        42.779142
       ],
       [
-        132.8105967,
-        42.7790058
+        132.810673,
+        42.779127
       ],
       [
-        132.8106019030642,
-        42.77898611884405
+        132.810597,
+        42.779006
       ],
       [
-        132.81058,
-        42.778983
+        132.810602,
+        42.778986
       ]
     ]
   },
-  "interpolation_used": false
+  "http_status_note": "HTTP status codes were not stored in the preserved source reports/logs; values are explicitly marked unavailable rather than inferred."
 }
