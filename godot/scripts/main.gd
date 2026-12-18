@@ -22,6 +22,8 @@ func _ready() -> void:
 	_build_touch_controls()
 	var route_points := RouteLoader.load_route(ROUTE_PATH)
 	if route_points.size() < 2:
+		push_error("Validated real-road route is not bundled; refusing to load a placeholder track.")
+		_show_world_data_error("Не найдена проверенная геометрия трассы. Игра не подменяет её прямыми линиями или выдуманными точками.")
 		return
 
 	var route_data := _load_route_origin()
@@ -106,7 +108,7 @@ func _show_world_data_error(message: String) -> void:
 	layer.name = "WorldDataError"
 	add_child(layer)
 	var label := Label.new()
-	label.text = "НЕТ ДАННЫХ РЕЛЬЕФА\\n" + message + "\\nДобавьте локальные DEM-ресурсы в сборку."
+	label.text = "НЕТ ДАННЫХ МИРА\\n" + message + "\\nПроверьте локальные ресурсы сборки."
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
