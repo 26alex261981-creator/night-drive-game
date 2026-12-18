@@ -58,7 +58,7 @@ def rdp(points, eps):
         return left[:-1]+right
     return [a,b]
 
-def fetch_json(url, data=None, timeout=90):
+def fetch_json(url, data=None, timeout=35):
     headers={"User-Agent":"NakhodkaRoadRace-build/1.0","Accept":"application/json"}
     body=None if data is None else json.dumps(data).encode("utf-8")
     if body is not None: headers["Content-Type"]="application/json"
@@ -141,7 +141,7 @@ def route_from_valhalla(anchors):
         body={"locations":[{"lat":lat,"lon":lon} for lon,lat in anchors[start:end]],
               "costing":"auto","shape_format":"geojson",
               "units":"kilometers","directions_options":{"units":"kilometers"}}
-        payload=fetch_json("https://valhalla1.openstreetmap.de/route",body,120)
+        payload=fetch_json("https://valhalla1.openstreetmap.de/route",body,35)
         coords,meta=extract_valhalla(payload)
         chunks.append(coords)
         if end==len(anchors): break
@@ -180,7 +180,7 @@ def route_from_overpass(anchors):
         req=urllib.request.Request(endpoint,data=encoded,
             headers={"User-Agent":"NakhodkaRoadRace-build/1.0","Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"})
         try:
-            with urllib.request.urlopen(req,timeout=45) as response:
+            with urllib.request.urlopen(req,timeout=25) as response:
                 payload=json.loads(response.read().decode("utf-8"))
             break
         except Exception as exc:
@@ -196,7 +196,7 @@ def route_from_overpass(anchors):
         map_url="https://api.openstreetmap.org/api/0.6/map?bbox=132.808,42.776,132.854,42.793"
         req=urllib.request.Request(map_url,headers={"User-Agent":"NakhodkaRoadRace-build/1.0","Accept":"application/xml"})
         try:
-            with urllib.request.urlopen(req,timeout=60) as response:
+            with urllib.request.urlopen(req,timeout=40) as response:
                 root=ET.fromstring(response.read())
             nodes={node.attrib["id"]:(float(node.attrib["lon"]),float(node.attrib["lat"])) for node in root.findall("node")}
             for way in root.findall("way"):
