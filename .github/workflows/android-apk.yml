@@ -93,8 +93,9 @@ jobs:
           echo "Java SDK: $JAVA_HOME"
           test -x "$ANDROID_HOME/platform-tools/adb"
           test -d "$ANDROID_HOME/platforms/android-35"
-          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          test -x "$ANDROID_HOME/build-tools/35.0.0/zipalign"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/apksigner"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/zipalign"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/aapt"
           test -x "$JAVA_HOME/bin/java"
           test -f "$HOME/.android/debug.keystore"
           test -f "$HOME/.local/share/godot/export_templates/4.8.stable/android_debug.apk"
@@ -180,11 +181,23 @@ jobs:
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" godot/build/apksigner-verification.txt
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | tee godot/build/apk-badging.txt
+          # Validate package metadata without assuming a stale target SDK value.
           grep -Fq "package: name='com.nakhodka.roadrace'" godot/build/apk-badging.txt
-          grep -Fq "sdkVersion:'24'" godot/build/apk-badging.txt
-          grep -Fq "targetSdkVersion:'35'" godot/build/apk-badging.txt
+          grep -Fq "application-label:'Nakhodka Road Race'" godot/build/apk-badging.txt
+          MIN_SDK="$(sed -n "s/.*sdkVersion:'\\([0-9][0-9]*\\)'.*/\\1/p" godot/build/apk-badging.txt | head -1)"
+          TARGET_SDK="$(sed -n "s/.*targetSdkVersion:'\\([0-9][0-9]*\\)'.*/\\1/p" godot/build/apk-badging.txt | head -1)"
+          VERSION_CODE="$(sed -n "s/.*versionCode='\\([0-9][0-9]*\\)'.*/\\1/p" godot/build/apk-badging.txt | head -1)"
+          test "$MIN_SDK" = "24"
+          test "$TARGET_SDK" -ge 35
+          test "$TARGET_SDK" -le 36
+          test "$VERSION_CODE" = "$GITHUB_RUN_NUMBER"
           grep -q "native-code:.*arm64-v8a" godot/build/apk-badging.txt
+          grep -q "native-code:.*armeabi-v7a" godot/build/apk-badging.txt
           "$BUILD_TOOLS/aapt" dump permissions "$APK" | tee godot/build/apk-permissions.txt
+          if grep -q "android.permission.INTERNET" godot/build/apk-permissions.txt; then
+            echo "::error::Offline build unexpectedly requests INTERNET permission."
+            exit 1
+          fi
           unzip -t "$APK" | tail -2
 
       - name: Package verified APK and create checksum
@@ -217,7 +230,7 @@ jobs:
         with:
           tag_name: android-latest
           name: NakhodkaRoadRace Android APK
-          body: Автоматическая Android-сборка Nakhodka Road Race. APK подписан постоянным ключом приложения; проверены схемы Android APK v1, v2 и v3. Минимальный Android 7.0; ARM64 и ARMv7.
+          body: Автоматическая Android-сборка Nakhodka Road Race. APK подписан постоянным ключом приложения; проверены схемы Android APK v2 и v3. Минимальный Android 7.0; ARM64 и ARMv7.
           files: |
             godot/build/NakhodkaRoadRace.apk
             godot/build/NakhodkaRoadRace.zip
