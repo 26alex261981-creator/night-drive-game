@@ -1,0 +1,36 @@
+name: Prepare bundled offline Nakhodka DEM
+
+on:
+  push:
+    branches:
+      - feature/road-surface-pass
+    paths:
+      - tools/fetch_nakhodka_dem.py
+      - .github/workflows/prepare-offline-dem.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  download-and-commit-dem:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/road-surface-pass
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download and validate fixed DEM tile set
+        run: python3 tools/fetch_nakhodka_dem.py
+      - name: Commit bundled terrain data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add godot/data/dem
+          if git diff --cached --quiet; then
+            echo "DEM resources already up to date."
+          else
+            git commit -m "Bundle offline Nakhodka DEM height tiles"
+            git push origin HEAD:feature/road-surface-pass
+          fi
