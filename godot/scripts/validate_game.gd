@@ -4,15 +4,18 @@ func _initialize() -> void:
 	call_deferred("_run_checks")
 
 func _run_checks() -> void:
+	print("SMOKE 1: begin")
 	var test_root := Node3D.new()
 	test_root.name = "AutomatedSmokeTest"
 	root.add_child(test_root)
 
+	print("SMOKE 2: loading route")
 	var route := RouteLoader.load_route("res://data/route-centerline.geojson")
 	if route.size() != 261:
 		_fail("Expected 261 canonical route vertices, got %d" % route.size())
 		return
 
+	print("SMOKE 3: route loaded, building road")
 	var material := StandardMaterial3D.new()
 	var road := RoadBuilder.build_road(route, 6.5, 0.1, material)
 	if road.mesh == null or road.mesh.get_surface_count() == 0:
@@ -20,8 +23,11 @@ func _run_checks() -> void:
 		return
 	test_root.add_child(road)
 
+	print("SMOKE 4: road built, adding collision")
 	var road_collision := RoadBuilder.add_mesh_collision(road, test_root)
+	print("SMOKE 5: adding road details")
 	var road_details := RoadBuilder.add_road_details(route, 6.5, test_root)
+	print("SMOKE 6: road details built")
 	if road_details.get_child_count() < 5:
 		_fail("Road shoulders and lane marking details were not generated.")
 		return
@@ -44,6 +50,7 @@ func _run_checks() -> void:
 		_fail("Fallback ground collision was not generated.")
 		return
 
+	print("SMOKE 7: creating Levorg controller")
 	var car := VehicleController.new()
 	car.vehicle_model_scene = load("res://scenes/vehicles/levorg_vm4_procedural.tscn") as PackedScene
 	test_root.add_child(car)
@@ -100,6 +107,7 @@ func _run_checks() -> void:
 		_fail("Expected two rear-wheel skid smoke emitters, got %d." % smoke_count)
 		return
 
+	print("SMOKE 8: Levorg checked, loading Honda")
 	var honda_scene := load("res://scenes/vehicles/honda_crz_zf2_procedural.tscn") as PackedScene
 	if honda_scene == null:
 		_fail("Honda CR-Z procedural scene failed to load.")
@@ -129,6 +137,7 @@ func _run_checks() -> void:
 		_fail("Honda CR-Z cabin interior is missing.")
 		return
 
+	print("SMOKE 9: Honda checked, loading showroom")
 	var showroom_scene := load("res://scenes/vehicle_showroom.tscn") as PackedScene
 	if showroom_scene == null:
 		_fail("Vehicle showroom scene failed to load.")
@@ -139,6 +148,7 @@ func _run_checks() -> void:
 		_fail("Vehicle showroom did not instantiate both display cars and camera.")
 		return
 
+	print("SMOKE 10: showroom checked")
 	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK." % [route.size(), road.mesh.get_surface_count()])
 	quit(0)
 
