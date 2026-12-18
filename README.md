@@ -1,7 +1,11 @@
 # Nakhodka Road Race
 
 > **Актуальный проект:** только ветка `work/dec18-baseline`, каталог `godot/`.
-> **Паспорт проекта и правила работы:** [PROJECT_STATUS.md](PROJECT_STATUS.md).
+> **Паспорт проекта:** [PROJECT_STATUS.md](PROJECT_STATUS.md).  
+> **Единая папка актуальных файлов:** [CURRENT/README.md](CURRENT/README.md).  
+> **Реестр версий:** [CURRENT/manifest.json](CURRENT/manifest.json).  
+> **Алгоритм сохранения и проверок:** [CURRENT/WORKFLOW.md](CURRENT/WORKFLOW.md).  
+> **Отдельная ветка моделей:** `work/vehicle-models`.
 > Не использовать `main` или другие ветки как источник последней версии без проверки SHA.
 
 Единственная актуальная версия игры находится в каталоге `godot/`. Проект собирается на Godot 4.8 и предназначен в первую очередь для Android.
