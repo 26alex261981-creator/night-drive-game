@@ -200,6 +200,7 @@ func _run_checks() -> void:
 		return
 	var rival_start := rival.global_position
 	await create_timer(2.5).timeout
+	print("AI DIAGNOSTIC: pos=%s start=%s velocity=%s speed=%.2f km/h throttle=%.2f brake=%.2f steer=%.2f progress=%d wheel_contacts=%d" % [str(rival.global_position), str(rival_start), str(rival.linear_velocity), rival.linear_velocity.length() * 3.6, rival.ai_throttle, rival.ai_brake, rival.ai_steer, (race.get_node("Honda_Rival_AI") as RivalDriver).progress_index, rival._wheel_nodes.filter(func(w): return w.visible).size()])
 	if rival.global_position.distance_to(rival_start) < 1.0 or rival.linear_velocity.length() * 3.6 < 5.0:
 		_fail("Honda AI rival did not accelerate along the route during the live-scene simulation.")
 		return
