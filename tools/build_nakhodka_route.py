@@ -21,8 +21,13 @@ def hav(a, b):
     return 2*R*math.asin(math.sqrt(max(0.0, min(1.0, h))))
 
 def local(p, origin):
-    return ((p[0]-origin[0])*math.pi/180*R*math.cos(math.radians(origin[1])),
-            (p[1]-origin[1])*math.pi/180*R)
+    # Match RouteLoader/Godot validation: local Web Mercator metres.
+    def mercator(q):
+        lon = math.radians(q[0])
+        lat = math.radians(max(-85.0, min(85.0, q[1])))
+        return (R*lon, R*math.log(math.tan(math.pi*0.25 + lat*0.5)))
+    a, b = mercator(p), mercator(origin)
+    return (a[0]-b[0], a[1]-b[1])
 
 def segdist(p, a, b):
     vx, vy = b[0]-a[0], b[1]-a[1]

@@ -1,4 +1,4 @@
-name: Validate bundled Nakhodka road geometry
+name: Validate bundled Nakhodka OSRM route
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build route from bundled OSM geometry (no network)
+      - name: Build route from bundled OSRM geometry (offline)
         run: python3 tools/build_nakhodka_route.py
       - name: Confirm generated validation report
         run: python3 -c 'import json; p=json.load(open("godot/tracks/nakhodka/route_validation.json")); assert p["status"] == "validated" and p["mean_step_m"] <= 50 and p["max_step_m"] <= 150 and p["max_anchor_offset_m"] <= 15 and p["interpolation_used"] is False; print("Route validation report OK")'
