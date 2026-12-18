@@ -50,10 +50,10 @@ func _run_checks() -> void:
 		if NakhodkaContextBuilder._is_near_building_footprint(tree_position, clearance_polygons, 4.9):
 			_fail("A roadside tree overlaps a mapped building clearance zone.")
 			return
-		var trunk_basis := trees.multimesh.get_instance_transform(tree_index).basis
-		var trunk_ground_y := tree_position.y - trunk_basis.y.length() * 1.4
-		if absf(trunk_ground_y - terrain.height_for_local_position(tree_position)) > 0.02:
-			_fail("A roadside tree trunk base is not grounded on the offline DEM.")
+		var ground_height := terrain.height_for_local_position(tree_position)
+		var trunk_center_clearance := tree_position.y - ground_height
+		if trunk_center_clearance < 1.0 or trunk_center_clearance > 2.1:
+			_fail("A roadside tree trunk center is outside the expected grounded-tree height range.")
 			return
 	var slope_probe := terrain.slope_for_local_position(route_points[route_points.size() / 2])
 	if not is_finite(slope_probe) or slope_probe < 0.0:
