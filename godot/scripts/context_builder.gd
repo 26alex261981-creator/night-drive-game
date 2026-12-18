@@ -275,16 +275,22 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	pine_mesh.size = Vector3(2.4, 4.8, 2.4)
 	var trunk_mm := MultiMesh.new()
 	trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
+	trunk_mm.use_colors = true
 	trunk_mm.mesh = trunk_mesh
 	var crown_mm := MultiMesh.new()
 	crown_mm.transform_format = MultiMesh.TRANSFORM_3D
+	crown_mm.use_colors = true
 	crown_mm.mesh = crown_mesh
 	var pine_mm := MultiMesh.new()
 	pine_mm.transform_format = MultiMesh.TRANSFORM_3D
+	pine_mm.use_colors = true
 	pine_mm.mesh = pine_mesh
 	var trunk_transforms: Array[Transform3D] = []
+	var trunk_colors: Array[Color] = []
 	var crown_transforms: Array[Transform3D] = []
+	var crown_colors: Array[Color] = []
 	var pine_transforms: Array[Transform3D] = []
+	var pine_colors: Array[Color] = []
 	var building_clearance := _load_building_clearance_polygons(origin_lon, origin_lat)
 
 	var distance := 13.0
@@ -312,29 +318,36 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 					var trunk_basis := Basis(Vector3.UP, angle).scaled(Vector3(scale_xz, trunk_height / 2.8, scale_xz))
 					var crown_basis := Basis(Vector3.UP, angle).scaled(Vector3(crown_scale, crown_scale * rng.randf_range(0.82, 1.18), crown_scale))
 					trunk_transforms.append(Transform3D(trunk_basis, position + Vector3.UP * (trunk_height * 0.5)))
+					trunk_colors.append(Color(0.82, rng.randf_range(0.78, 1.0), 0.78))
 					if rng.randf() < 0.34:
 						var pine_scale := rng.randf_range(0.85, 1.25)
 						var pine_basis := Basis(Vector3.UP, angle).scaled(Vector3(pine_scale, pine_scale, pine_scale))
 						pine_transforms.append(Transform3D(pine_basis, position + Vector3.UP * (trunk_height + 1.0)))
+						pine_colors.append(Color(rng.randf_range(0.72, 0.94), rng.randf_range(0.80, 1.0), rng.randf_range(0.72, 0.88)))
 					else:
 						crown_transforms.append(Transform3D(crown_basis, position + Vector3.UP * (trunk_height + crown_scale * 0.35)))
+						crown_colors.append(Color(rng.randf_range(0.72, 1.0), rng.randf_range(0.78, 1.0), rng.randf_range(0.70, 0.88)))
 		distance += rng.randf_range(15.0, 23.0)
 
 	trunk_mm.instance_count = trunk_transforms.size()
 	for i in range(trunk_transforms.size()):
 		trunk_mm.set_instance_transform(i, trunk_transforms[i])
+		trunk_mm.set_instance_color(i, trunk_colors[i])
 	crown_mm.instance_count = crown_transforms.size()
 	for i in range(crown_transforms.size()):
 		crown_mm.set_instance_transform(i, crown_transforms[i])
+		crown_mm.set_instance_color(i, crown_colors[i])
 	pine_mm.instance_count = pine_transforms.size()
 	for i in range(pine_transforms.size()):
 		pine_mm.set_instance_transform(i, pine_transforms[i])
+		pine_mm.set_instance_color(i, pine_colors[i])
 
 	var trunks := MultiMeshInstance3D.new()
 	trunks.name = "RoadsideTreeTrunks"
 	trunks.multimesh = trunk_mm
 	var bark := StandardMaterial3D.new()
-	bark.albedo_color = Color(0.22, 0.16, 0.11)
+	bark.albedo_color = Color.WHITE
+	bark.vertex_color_use_as_albedo = true
 	bark.roughness = 1.0
 	trunks.material_override = bark
 	parent.add_child(trunks)
@@ -343,7 +356,8 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	crowns.name = "RoadsideForestCanopies"
 	crowns.multimesh = crown_mm
 	var leaves := StandardMaterial3D.new()
-	leaves.albedo_color = Color(0.13, 0.25, 0.12)
+	leaves.albedo_color = Color.WHITE
+	leaves.vertex_color_use_as_albedo = true
 	leaves.roughness = 1.0
 	leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
 	crowns.material_override = leaves
@@ -353,7 +367,8 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	pines.name = "RoadsideConifers"
 	pines.multimesh = pine_mm
 	var pine_material := StandardMaterial3D.new()
-	pine_material.albedo_color = Color(0.09, 0.20, 0.13)
+	pine_material.albedo_color = Color.WHITE
+	pine_material.vertex_color_use_as_albedo = true
 	pine_material.roughness = 1.0
 	pines.material_override = pine_material
 	parent.add_child(pines)
