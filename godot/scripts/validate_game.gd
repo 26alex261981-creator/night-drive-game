@@ -176,6 +176,13 @@ func _run_checks() -> void:
 	if race.get_node_or_null("Levorg_Player") == null:
 		_fail("Actual race scene did not spawn the player Levorg.")
 		return
+	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
+	if rival == null or not rival.ai_controlled or rival.get_node_or_null("VehicleModel") == null:
+		_fail("Actual race scene did not spawn the AI-controlled Honda CR-Z rival.")
+		return
+	if race.get_node_or_null("Honda_Rival_AI") == null:
+		_fail("Actual race scene did not attach the offline Honda waypoint driver.")
+		return
 	if race.get_node_or_null("RaceHUD") == null:
 		_fail("Actual race scene did not create the race HUD.")
 		return
@@ -183,7 +190,7 @@ func _run_checks() -> void:
 	if live_route.size() < 100:
 		_fail("Actual race scene loaded too few route points: %d." % live_route.size())
 		return
-	print("ACTUAL RACE SCENE OK: route vertices=%d, DEM terrain=OK, road mesh/collision=OK, player Levorg=OK, race HUD=OK." % live_route.size())
+	print("ACTUAL RACE SCENE OK: route vertices=%d, DEM terrain=OK, road mesh/collision=OK, player Levorg=OK, Honda AI rival=OK, race HUD=OK." % live_route.size())
 	print("GAME SMOKE TEST OK: road fixture points=%d, road width=12m, road surfaces=%d, road collision=OK, offline buildings=%d, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK, full race scene=OK." % [smoke_road_points.size(), road.mesh.get_surface_count(), buildings_data.get("features", []).size()])
 	quit(0)
 
