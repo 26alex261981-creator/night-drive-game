@@ -170,41 +170,57 @@ static func _add_broken_center_line(points: PackedVector3Array, y_offset: float,
 
 
 static func _add_delineators(points: PackedVector3Array, lateral_offset: float, parent: Node) -> void:
-	var post_material := StandardMaterial3D.new()
-	post_material.albedo_color = Color(0.78, 0.80, 0.76)
-	post_material.roughness = 0.72
-	var reflector_material := StandardMaterial3D.new()
-	reflector_material.albedo_color = Color(0.72, 0.12, 0.08)
-	reflector_material.emission_enabled = true
-	reflector_material.emission = Color(0.35, 0.035, 0.02)
 	var total := _total_length(points)
+	var post_mesh := BoxMesh.new()
+	post_mesh.size = Vector3(0.10, 0.72, 0.10)
+	var post_multi := MultiMesh.new()
+	post_multi.transform_format = MultiMesh.TRANSFORM_3D
+	post_multi.mesh = post_mesh
+
+	var reflector_mesh := BoxMesh.new()
+	reflector_mesh.size = Vector3(0.105, 0.12, 0.025)
+	var reflector_multi := MultiMesh.new()
+	reflector_multi.transform_format = MultiMesh.TRANSFORM_3D
+	reflector_multi.mesh = reflector_mesh
+
+	var post_transforms: Array[Transform3D] = []
+	var reflector_transforms: Array[Transform3D] = []
 	var distance := 18.0
-	var side_index := 0
 	while distance < total:
 		var position := _sample_at_distance(points, distance)
 		var tangent := _tangent_at_distance(points, distance)
 		if tangent.length_squared() > 0.0001:
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
 			for sign_value in [-1.0, 1.0]:
-				var post := MeshInstance3D.new()
-				post.name = "RoadDelineator"
-				var post_mesh := BoxMesh.new()
-				post_mesh.size = Vector3(0.10, 0.72, 0.10)
-				post.mesh = post_mesh
-				post.material_override = post_material
-				post.position = position + side * lateral_offset * sign_value + Vector3.UP * 0.36
-				parent.add_child(post)
-
-				var reflector := MeshInstance3D.new()
-				var reflector_mesh := BoxMesh.new()
-				reflector_mesh.size = Vector3(0.105, 0.12, 0.025)
-				reflector.mesh = reflector_mesh
-				reflector.material_override = reflector_material
-				reflector.position = post.position + Vector3(0.0, 0.15, -0.055)
-				parent.add_child(reflector)
-				side_index += 1
+				var post_position := position + side * lateral_offset * sign_value + Vector3.UP * 0.36
+				post_transforms.append(Transform3D(Basis.IDENTITY, post_position))
+				reflector_transforms.append(Transform3D(Basis.IDENTITY, post_position + Vector3(0.0, 0.15, -0.055)))
 		distance += 36.0
 
+	post_multi.instance_count = post_transforms.size()
+	for i in range(post_transforms.size()):
+		post_multi.set_instance_transform(i, post_transforms[i])
+	var posts := MultiMeshInstance3D.new()
+	posts.name = "RoadDelineatorPosts"
+	posts.multimesh = post_multi
+	var post_material := StandardMaterial3D.new()
+	post_material.albedo_color = Color(0.78, 0.80, 0.76)
+	post_material.roughness = 0.72
+	posts.material_override = post_material
+	parent.add_child(posts)
+
+	reflector_multi.instance_count = reflector_transforms.size()
+	for i in range(reflector_transforms.size()):
+		reflector_multi.set_instance_transform(i, reflector_transforms[i])
+	var reflectors := MultiMeshInstance3D.new()
+	reflectors.name = "RoadDelineatorReflectors"
+	reflectors.multimesh = reflector_multi
+	var reflector_material := StandardMaterial3D.new()
+	reflector_material.albedo_color = Color(0.72, 0.12, 0.08)
+	reflector_material.emission_enabled = true
+	reflector_material.emission = Color(0.35, 0.035, 0.02)
+	reflectors.material_override = reflector_material
+	parent.add_child(reflectors)
 
 static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node) -> StaticBody3D:
 	var body := StaticBody3D.new()
