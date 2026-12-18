@@ -70,6 +70,31 @@ def fetch_json(url, data=None, timeout=90):
         detail=exc.read().decode("utf-8","replace")[:1200]
         raise RuntimeError(f"HTTP {exc.code} from {url.split('?')[0]}: {detail}") from exc
 
+def decode_polyline(encoded, precision=6):
+    factor=10**precision
+    index=0
+    lat=0
+    lon=0
+    points=[]
+    while index<len(encoded):
+        values=[]
+        for _ in range(2):
+            result=0
+            shift=0
+            while True:
+                if index>=len(encoded): raise RuntimeError("truncated Valhalla encoded polyline")
+                byte=ord(encoded[index])-63
+                index+=1
+                result|=(byte & 0x1f)<<shift
+                shift+=5
+                if byte<0x20: break
+            delta=~(result>>1) if result & 1 else result>>1
+            values.append(delta)
+        lat+=values[0]
+        lon+=values[1]
+        points.append((lon/factor,lat/factor))
+    return points
+
 def extract_valhalla(payload):
     # Valhalla shape_format=geojson can return a Feature geometry or trip legs.
     if payload.get("type")=="Feature":
@@ -87,8 +112,10 @@ def extract_valhalla(payload):
             part=shape["coordinates"]
         elif isinstance(shape,list):
             part=shape
+        elif isinstance(shape,str):
+            part=decode_polyline(shape,6)
         else:
-            raise RuntimeError("Valhalla leg did not contain GeoJSON coordinates")
+            raise RuntimeError("Valhalla leg did not contain GeoJSON or polyline6 coordinates")
         coords.extend(part if not coords else part[1:])
     if len(coords)<2: raise RuntimeError("Valhalla response has no usable route geometry")
     return coords,trip
