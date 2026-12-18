@@ -19,6 +19,7 @@ var _time_label: Label
 var _progress_label: Label
 var _result_label: Label
 var _selection_layer: CanvasLayer
+var _race_setup_complete := false
 
 func _ready() -> void:
 	_setup_environment()
@@ -147,19 +148,28 @@ func _show_vehicle_selection() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	layout.add_child(hint)
 	var levorg_button := Button.new()
+	levorg_button.name = "SelectSubaruButton"
 	levorg_button.text = "SUBARU LEVORG VM4 2014"
 	levorg_button.custom_minimum_size = Vector2(0, 76)
 	levorg_button.add_theme_font_size_override("font_size", 21)
 	levorg_button.pressed.connect(_start_race.bind(false))
 	layout.add_child(levorg_button)
 	var honda_button := Button.new()
+	honda_button.name = "SelectHondaButton"
 	honda_button.text = "HONDA CR-Z 2013"
 	honda_button.custom_minimum_size = Vector2(0, 76)
 	honda_button.add_theme_font_size_override("font_size", 21)
 	honda_button.pressed.connect(_start_race.bind(true))
 	layout.add_child(honda_button)
+	levorg_button.grab_focus()
 
 func _start_race(choose_honda: bool) -> void:
+	if _race_setup_complete:
+		push_warning("Ignoring duplicate vehicle selection; race setup has already completed.")
+		return
+	if _route_points.size() < 2:
+		push_error("Cannot start race: canonical route has fewer than two points.")
+		return
 	if is_instance_valid(_selection_layer):
 		_selection_layer.queue_free()
 	_selection_layer = null
@@ -167,6 +177,7 @@ func _start_race(choose_honda: bool) -> void:
 	_build_race_hud()
 	_build_checkpoints(_route_points)
 	_build_touch_controls()
+	_race_setup_complete = true
 	_race_started_msec = Time.get_ticks_msec()
 	print("Race selection: player=%s rival=%s" % [
 		"Honda CR-Z" if choose_honda else "Subaru Levorg",
