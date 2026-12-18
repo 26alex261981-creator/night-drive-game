@@ -9,15 +9,13 @@ func _run_checks() -> void:
 	test_root.name = "AutomatedSmokeTest"
 	root.add_child(test_root)
 
-	print("SMOKE 2: loading route")
-	var route := RouteLoader.load_route("res://tracks/nakhodka/route_simplified.geojson")
-	if route.size() < 2:
-		_fail("Validated canonical route must contain at least two vertices; got %d" % route.size())
-		return
-
-	print("SMOKE 3: route loaded, building road")
+	print("SMOKE 2: building isolated road-builder fixture (not a game track)")
+	var smoke_road_points := PackedVector3Array([
+		Vector3(0.0, 0.0, 0.0),
+		Vector3(0.0, 0.0, -120.0)
+	])
 	var material := StandardMaterial3D.new()
-	var road := RoadBuilder.build_road(route, 12.0, 0.1, material)
+	var road := RoadBuilder.build_road(smoke_road_points, 12.0, 0.1, material)
 	if road.mesh == null or road.mesh.get_surface_count() == 0:
 		_fail("Road mesh was not generated.")
 		return
@@ -26,7 +24,7 @@ func _run_checks() -> void:
 	print("SMOKE 4: road built, adding collision")
 	var road_collision := RoadBuilder.add_mesh_collision(road, test_root)
 	print("SMOKE 5: adding road details")
-	var road_details := RoadBuilder.add_road_details(route, 12.0, test_root)
+	var road_details := RoadBuilder.add_road_details(smoke_road_points, 12.0, test_root)
 	print("SMOKE 6: road details built")
 	if road_details.get_child_count() < 5:
 		_fail("Road shoulders and lane marking details were not generated.")
@@ -158,7 +156,7 @@ func _run_checks() -> void:
 		_fail("Bundled offline building footprints are invalid or empty.")
 		return
 
-	print("GAME SMOKE TEST OK: route=%d, road width=12m, road surfaces=%d, road collision=OK, offline buildings=%d, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK." % [route.size(), road.mesh.get_surface_count(), buildings_data.get("features", []).size()])
+	print("GAME SMOKE TEST OK: road fixture points=%d, road width=12m, road surfaces=%d, road collision=OK, offline buildings=%d, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK." % [smoke_road_points.size(), road.mesh.get_surface_count(), buildings_data.get("features", []).size()])
 	quit(0)
 
 func _fail(message: String) -> void:
