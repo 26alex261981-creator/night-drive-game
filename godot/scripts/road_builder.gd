@@ -301,6 +301,7 @@ static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: fl
 	rail_material.roughness = 0.48
 	rail_mesh.material_override = rail_material
 	parent.add_child(rail_mesh)
+	add_mesh_collision(rail_mesh, parent)
 	var posts_multi := MultiMesh.new()
 	posts_multi.transform_format = MultiMesh.TRANSFORM_3D
 	posts_multi.mesh = post_mesh
