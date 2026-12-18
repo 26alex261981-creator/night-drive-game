@@ -330,17 +330,8 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		distance += rng.randf_range(15.0, 23.0)
 
 	trunk_mm.instance_count = trunk_transforms.size()
-	for i in range(trunk_transforms.size()):
-		trunk_mm.set_instance_transform(i, trunk_transforms[i])
-		trunk_mm.set_instance_color(i, trunk_colors[i])
 	crown_mm.instance_count = crown_transforms.size()
-	for i in range(crown_transforms.size()):
-		crown_mm.set_instance_transform(i, crown_transforms[i])
-		crown_mm.set_instance_color(i, crown_colors[i])
 	pine_mm.instance_count = pine_transforms.size()
-	for i in range(pine_transforms.size()):
-		pine_mm.set_instance_transform(i, pine_transforms[i])
-		pine_mm.set_instance_color(i, pine_colors[i])
 
 	var trunks := MultiMeshInstance3D.new()
 	trunks.name = "RoadsideTreeTrunks"
@@ -351,6 +342,11 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	bark.roughness = 1.0
 	trunks.material_override = bark
 	parent.add_child(trunks)
+	# Populate after attaching the instance node so the renderer receives the
+	# final per-instance buffer in the active scene tree.
+	for i in range(trunk_transforms.size()):
+		trunks.multimesh.set_instance_transform(i, trunk_transforms[i])
+		trunks.multimesh.set_instance_color(i, trunk_colors[i])
 
 	var crowns := MultiMeshInstance3D.new()
 	crowns.name = "RoadsideForestCanopies"
@@ -362,6 +358,9 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
 	crowns.material_override = leaves
 	parent.add_child(crowns)
+	for i in range(crown_transforms.size()):
+		crowns.multimesh.set_instance_transform(i, crown_transforms[i])
+		crowns.multimesh.set_instance_color(i, crown_colors[i])
 
 	var pines := MultiMeshInstance3D.new()
 	pines.name = "RoadsideConifers"
@@ -372,6 +371,9 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	pine_material.roughness = 1.0
 	pines.material_override = pine_material
 	parent.add_child(pines)
+	for i in range(pine_transforms.size()):
+		pines.multimesh.set_instance_transform(i, pine_transforms[i])
+		pines.multimesh.set_instance_color(i, pine_colors[i])
 	return trunk_transforms.size()
 
 
