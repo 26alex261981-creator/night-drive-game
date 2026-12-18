@@ -168,7 +168,6 @@ def route_from_overpass(anchors):
     # Use the OSM core map API to retain original node IDs and build a connected
     # drivable-road graph. The output consists only of surveyed OSM node coordinates.
     import heapq
-    map_url="https://api.openstreetmap.org/api/0.6/map?bbox=132.808,42.776,132.854,132.854"
     map_url="https://api.openstreetmap.org/api/0.6/map?bbox=132.808,42.776,132.854,42.793"
     req=urllib.request.Request(map_url,headers={"User-Agent":"NakhodkaRoadRace-build/1.0","Accept":"application/xml"})
     with urllib.request.urlopen(req,timeout=40) as response:
