@@ -190,6 +190,12 @@ func _run_checks() -> void:
 	if live_route.size() < 100:
 		_fail("Actual race scene loaded too few route points: %d." % live_route.size())
 		return
+	var rival_start := rival.global_position
+	await create_timer(2.5).timeout
+	if rival.global_position.distance_to(rival_start) < 1.0 or rival.linear_velocity.length() * 3.6 < 5.0:
+		_fail("Honda AI rival did not accelerate along the route during the live-scene simulation.")
+		return
+	print("AI RIVAL DRIVE OK: moved %.1f m, speed %.1f km/h." % [rival.global_position.distance_to(rival_start), rival.linear_velocity.length() * 3.6])
 	print("ACTUAL RACE SCENE OK: route vertices=%d, DEM terrain=OK, road mesh/collision=OK, player Levorg=OK, Honda AI rival=OK, race HUD=OK." % live_route.size())
 	print("GAME SMOKE TEST OK: road fixture points=%d, road width=12m, road surfaces=%d, road collision=OK, offline buildings=%d, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK, full race scene=OK." % [smoke_road_points.size(), road.mesh.get_surface_count(), buildings_data.get("features", []).size()])
 	quit(0)
