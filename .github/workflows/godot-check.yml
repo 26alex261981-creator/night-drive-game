@@ -1,4 +1,5 @@
 name: Godot project validation
+# Route validation runs against the committed canonical OSRM GeoJSON.
 
 on:
   push:
