@@ -144,6 +144,33 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 			var b_top := points[next] + Vector3.UP * height
 			_add_colored_triangle(surface, a_bottom, b_bottom, b_top, wall_color)
 			_add_colored_triangle(surface, a_bottom, b_top, a_top, wall_color)
+			# Add subtle window frames and dark glazing to each sufficiently long
+			# mapped facade edge; geometry remains tied to the OSM footprint.
+			var edge := points[next] - points[i]
+			edge.y = 0.0
+			var edge_length := edge.length()
+			if edge_length >= 3.2:
+				var along := edge / edge_length
+				var outward := Vector3(edge.z, 0.0, -edge.x).normalized()
+				var floors := clampi(int(floor(height / 3.0)), 1, 4)
+				var windows_per_floor := maxi(1, int(floor(edge_length / 3.0)))
+				for floor_index in range(floors):
+					for window_index in range(windows_per_floor):
+						var spacing := edge_length / float(windows_per_floor)
+						var center := points[i] + along * (spacing * (float(window_index) + 0.5))
+						var window_center := center + outward * 0.035 + Vector3.UP * (1.15 + float(floor_index) * 2.65)
+						var half_w := minf(0.48, spacing * 0.22)
+						var half_h := 0.52
+						_add_colored_quad(surface,
+							window_center - along * (half_w + 0.07) - Vector3.UP * (half_h + 0.07),
+							window_center + along * (half_w + 0.07) - Vector3.UP * (half_h + 0.07),
+							window_center - along * (half_w + 0.07) + Vector3.UP * (half_h + 0.07),
+							window_center + along * (half_w + 0.07) + Vector3.UP * (half_h + 0.07), Color(0.22, 0.23, 0.22))
+						_add_colored_quad(surface,
+							window_center - along * half_w - Vector3.UP * half_h,
+							window_center + along * half_w - Vector3.UP * half_h,
+							window_center - along * half_w + Vector3.UP * half_h,
+							window_center + along * half_w + Vector3.UP * half_h, Color(0.13, 0.22, 0.27))
 		built += 1
 
 	if built > 0:
