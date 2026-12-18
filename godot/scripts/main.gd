@@ -251,6 +251,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _restart_at_checkpoint() -> void:
 	if not is_instance_valid(_player) or _checkpoint_positions.is_empty():
 		return
+	if _race_finished:
+		_race_finished = false
+		_result_label.visible = false
+		_race_started_msec = Time.get_ticks_msec()
 	var index := clampi(_next_checkpoint, 0, _checkpoint_positions.size() - 1)
 	_player.global_transform = Transform3D(Basis.looking_at(_checkpoint_forwards[index], Vector3.UP), _checkpoint_positions[index])
 	_player.linear_velocity = Vector3.ZERO
