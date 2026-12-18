@@ -28,6 +28,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add godot/data/nakhodka-buildings.geojson
           git commit -m "Add offline Nakhodka OSM building footprints" || echo "No building changes"
+          git pull --rebase origin feature/road-surface-pass
           git push
       - name: Upload building summary
         if: always()
