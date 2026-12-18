@@ -156,7 +156,35 @@ func _run_checks() -> void:
 		_fail("Bundled offline building footprints are invalid or empty.")
 		return
 
-	print("GAME SMOKE TEST OK: road fixture points=%d, road width=12m, road surfaces=%d, road collision=OK, offline buildings=%d, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK." % [smoke_road_points.size(), road.mesh.get_surface_count(), buildings_data.get("features", []).size()])
+	print("SMOKE 11: instantiate the actual Nakhodka race scene with bundled route and DEM")
+	var race_scene := load("res://scenes/main.tscn") as PackedScene
+	if race_scene == null:
+		_fail("Main Nakhodka race scene failed to load.")
+		return
+	var race := race_scene.instantiate() as Node3D
+	root.add_child(race)
+	await process_frame
+	if race.get_node_or_null("CanonicalRoadCenterline") == null:
+		_fail("Actual race scene did not build the canonical road.")
+		return
+	if race.get_node_or_null("CanonicalRoadCenterline_Collision") == null:
+		_fail("Actual race scene did not build road collision.")
+		return
+	if race.get_node_or_null("DEM_Terrain_15_Offline") == null:
+		_fail("Actual race scene did not build bundled offline DEM terrain.")
+		return
+	if race.get_node_or_null("Levorg_Player") == null:
+		_fail("Actual race scene did not spawn the player Levorg.")
+		return
+	if race.get_node_or_null("RaceHUD") == null:
+		_fail("Actual race scene did not create the race HUD.")
+		return
+	var live_route: PackedVector3Array = race.get("_route_points")
+	if live_route.size() < 100:
+		_fail("Actual race scene loaded too few route points: %d." % live_route.size())
+		return
+	print("ACTUAL RACE SCENE OK: route vertices=%d, DEM terrain=OK, road mesh/collision=OK, player Levorg=OK, race HUD=OK." % live_route.size())
+	print("GAME SMOKE TEST OK: road fixture points=%d, road width=12m, road surfaces=%d, road collision=OK, offline buildings=%d, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK, full race scene=OK." % [smoke_road_points.size(), road.mesh.get_surface_count(), buildings_data.get("features", []).size()])
 	quit(0)
 
 func _fail(message: String) -> void:
