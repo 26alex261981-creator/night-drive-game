@@ -149,3 +149,5 @@ if __name__=="__main__":
     except Exception as exc:
         print(f"ROUTE_BUILD_ERROR: {exc}",file=sys.stderr)
         raise
+
+# Trigger a route-build run after the workflow definition is registered.
