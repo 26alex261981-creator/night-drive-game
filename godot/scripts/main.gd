@@ -3,6 +3,19 @@ extends Node3D
 const ROUTE_PATH := "res://tracks/nakhodka/route_simplified.geojson"
 const ROAD_WIDTH := 12.0
 const LEVORG_MODEL: PackedScene = preload("res://scenes/vehicles/levorg_vm4_procedural.tscn")
+const CHECKPOINT_INTERVAL := 200.0
+
+var _player: VehicleController
+var _route_points := PackedVector3Array()
+var _checkpoint_positions: Array[Vector3] = []
+var _checkpoint_forwards: Array[Vector3] = []
+var _next_checkpoint := 0
+var _race_started_msec := 0
+var _race_finished := false
+var _speed_label: Label
+var _time_label: Label
+var _progress_label: Label
+var _result_label: Label
 
 func _ready() -> void:
 	_setup_environment()
@@ -23,6 +36,7 @@ func _ready() -> void:
 
 	for i in range(route_points.size()):
 		route_points[i].y = terrain_builder.height_for_local_position(route_points[i]) + 0.14
+	_route_points = route_points
 
 	var asphalt := StandardMaterial3D.new()
 	asphalt.albedo_color = Color(0.105, 0.115, 0.125)
@@ -42,6 +56,9 @@ func _ready() -> void:
 		print("Loaded local mapped context: %d road/path segments." % int(context_result.get("segments", 0)))
 
 	_add_start_car(route_points[0], route_points[1])
+	_build_race_hud()
+	_build_checkpoints(route_points)
+	_race_started_msec = Time.get_ticks_msec()
 	print("Loaded canonical route: %d vertices. DEM elevation range: %.1f–%.1f m." % [
 		route_points.size(),
 		float(terrain_result.min_height),
@@ -97,13 +114,175 @@ func _show_world_data_error(message: String) -> void:
 	layer.add_child(label)
 
 func _add_start_car(start: Vector3, next_point: Vector3) -> void:
-	var car := VehicleController.new()
-	car.name = "Levorg_Player"
-	car.vehicle_model_scene = LEVORG_MODEL
-	add_child(car)
-	car.global_position = start + Vector3.UP * 0.37
+	_player = VehicleController.new()
+	_player.name = "Levorg_Player"
+	_player.vehicle_model_scene = LEVORG_MODEL
+	add_child(_player)
+	_player.global_position = start + Vector3.UP * 0.37
 	var forward := (next_point - start).normalized()
-	car.global_basis = Basis.looking_at(forward, Vector3.UP)
+	_player.global_basis = Basis.looking_at(forward, Vector3.UP)
+	_checkpoint_positions.append(start + Vector3.UP * 0.37)
+	_checkpoint_forwards.append(forward)
+
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(_player):
+		return
+	var speed := _player.linear_velocity.length() * 3.6
+	_speed_label.text = "%03d km/h" % roundi(speed)
+	if _race_finished:
+		return
+	var elapsed := float(Time.get_ticks_msec() - _race_started_msec) / 1000.0
+	_time_label.text = _format_time(elapsed)
+	_progress_label.text = "КОНТРОЛЬНЫЕ ТОЧКИ  %d / %d" % [_next_checkpoint, _checkpoint_positions.size() - 1]
+
+func _build_race_hud() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "RaceHUD"
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(root)
+
+	_speed_label = Label.new()
+	_speed_label.text = "000 km/h"
+	_speed_label.position = Vector2(28, 24)
+	_speed_label.add_theme_font_size_override("font_size", 32)
+	root.add_child(_speed_label)
+
+	_time_label = Label.new()
+	_time_label.text = "00:00.000"
+	_time_label.position = Vector2(30, 66)
+	_time_label.add_theme_font_size_override("font_size", 22)
+	root.add_child(_time_label)
+
+	_progress_label = Label.new()
+	_progress_label.text = "КОНТРОЛЬНЫЕ ТОЧКИ  0 / 0"
+	_progress_label.anchor_left = 0.5
+	_progress_label.anchor_right = 0.5
+	_progress_label.offset_left = -180
+	_progress_label.offset_right = 180
+	_progress_label.offset_top = 28
+	_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_progress_label.add_theme_font_size_override("font_size", 18)
+	root.add_child(_progress_label)
+
+	_result_label = Label.new()
+	_result_label.visible = false
+	_result_label.anchor_left = 0.5
+	_result_label.anchor_top = 0.42
+	_result_label.anchor_right = 0.5
+	_result_label.anchor_bottom = 0.42
+	_result_label.offset_left = -250
+	_result_label.offset_right = 250
+	_result_label.offset_top = -45
+	_result_label.offset_bottom = 45
+	_result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_result_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_result_label.add_theme_font_size_override("font_size", 34)
+	root.add_child(_result_label)
+
+func _build_checkpoints(points: PackedVector3Array) -> void:
+	var total := _route_length(points)
+	var distance := CHECKPOINT_INTERVAL
+	var index := 0
+	while distance < total - 25.0:
+		var sample := _sample_route(points, distance)
+		var forward := _route_tangent(points, distance)
+		_checkpoint_positions.append(sample + Vector3.UP * 0.37)
+		_checkpoint_forwards.append(forward)
+		_add_checkpoint_area(sample + Vector3.UP * 1.0, index)
+		index += 1
+		distance += CHECKPOINT_INTERVAL
+	_add_finish_area(points[points.size() - 1] + Vector3.UP * 1.0)
+
+func _add_checkpoint_area(position: Vector3, checkpoint_index: int) -> void:
+	var area := Area3D.new()
+	area.name = "Checkpoint_%02d" % checkpoint_index
+	area.position = position
+	area.collision_layer = 0
+	area.collision_mask = 1
+	var shape := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 9.0
+	shape.shape = sphere
+	area.add_child(shape)
+	area.body_entered.connect(_on_checkpoint_body_entered.bind(checkpoint_index))
+	add_child(area)
+
+func _add_finish_area(position: Vector3) -> void:
+	var area := Area3D.new()
+	area.name = "FinishLine"
+	area.position = position
+	area.collision_layer = 0
+	area.collision_mask = 1
+	var shape := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 12.0
+	shape.shape = sphere
+	area.add_child(shape)
+	area.body_entered.connect(_on_finish_body_entered)
+	add_child(area)
+
+func _on_checkpoint_body_entered(body: Node3D, checkpoint_index: int) -> void:
+	if body != _player or _race_finished or checkpoint_index != _next_checkpoint:
+		return
+	_next_checkpoint += 1
+	_progress_label.text = "КОНТРОЛЬНЫЕ ТОЧКИ  %d / %d" % [_next_checkpoint, _checkpoint_positions.size() - 1]
+	print("Checkpoint %d reached." % (_next_checkpoint))
+
+func _on_finish_body_entered(body: Node3D) -> void:
+	if body != _player or _race_finished:
+		return
+	if _next_checkpoint < _checkpoint_positions.size() - 1:
+		return
+	_race_finished = true
+	var elapsed := float(Time.get_ticks_msec() - _race_started_msec) / 1000.0
+	_result_label.text = "ФИНИШ!\nВРЕМЯ  " + _format_time(elapsed)
+	_result_label.visible = true
+	_progress_label.text = "МАРШРУТ ПРОЙДЕН"
+	print("Race finished in %s" % _format_time(elapsed))
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+		_restart_at_checkpoint()
+
+func _restart_at_checkpoint() -> void:
+	if not is_instance_valid(_player) or _checkpoint_positions.is_empty():
+		return
+	var index := clampi(_next_checkpoint, 0, _checkpoint_positions.size() - 1)
+	_player.global_transform = Transform3D(Basis.looking_at(_checkpoint_forwards[index], Vector3.UP), _checkpoint_positions[index])
+	_player.linear_velocity = Vector3.ZERO
+	_player.angular_velocity = Vector3.ZERO
+	_player.sleeping = false
+
+func _route_length(points: PackedVector3Array) -> float:
+	var total := 0.0
+	for i in range(points.size() - 1):
+		total += points[i].distance_to(points[i + 1])
+	return total
+
+func _sample_route(points: PackedVector3Array, target_distance: float) -> Vector3:
+	var remaining := target_distance
+	for i in range(points.size() - 1):
+		var segment := points[i].distance_to(points[i + 1])
+		if remaining <= segment:
+			return points[i].lerp(points[i + 1], remaining / maxf(segment, 0.001))
+		remaining -= segment
+	return points[points.size() - 1]
+
+func _route_tangent(points: PackedVector3Array, target_distance: float) -> Vector3:
+	var before := _sample_route(points, maxf(0.0, target_distance - 1.0))
+	var after := _sample_route(points, minf(_route_length(points), target_distance + 1.0))
+	var tangent := after - before
+	tangent.y = 0.0
+	return tangent.normalized()
+
+func _format_time(seconds: float) -> String:
+	var minutes := int(seconds) / 60
+	var remainder := fmod(seconds, 60.0)
+	return "%02d:%06.3f" % [minutes, remainder]
 
 func _build_touch_controls() -> void:
 	if not OS.has_feature("mobile"):
