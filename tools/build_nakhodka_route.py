@@ -5,7 +5,7 @@ Network access is used only by this build-time script in GitHub Actions.
 The game loads the generated GeoJSON resources and never calls this script.
 """
 from __future__ import annotations
-import json, math, pathlib, sys, urllib.parse, urllib.request
+import json, math, pathlib, sys, urllib.parse, urllib.request, urllib.error
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TRACK = ROOT / "godot" / "tracks" / "nakhodka"
@@ -63,8 +63,12 @@ def fetch_json(url, data=None, timeout=90):
     body=None if data is None else json.dumps(data).encode("utf-8")
     if body is not None: headers["Content-Type"]="application/json"
     req=urllib.request.Request(url,data=body,headers=headers)
-    with urllib.request.urlopen(req,timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req,timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail=exc.read().decode("utf-8","replace")[:1200]
+        raise RuntimeError(f"HTTP {exc.code} from {url.split('?')[0]}: {detail}") from exc
 
 def extract_valhalla(payload):
     # Valhalla shape_format=geojson can return a Feature geometry or trip legs.
@@ -99,7 +103,7 @@ def route_from_valhalla(anchors):
 
 def route_from_osrm_match(anchors):
     coord_text=";".join(f"{lon:.6f},{lat:.6f}" for lon,lat in anchors)
-    url="https://router.project-osrm.org/match/v1/driving/"+coord_text+"?overview=full&geometries=geojson&tidy=true&gaps=ignore"
+    url="https://router.project-osrm.org/match/v1/driving/"+coord_text+"?overview=full&geometries=geojson&tidy=true&gaps=split"
     payload=fetch_json(url)
     if payload.get("code")!="Ok" or not payload.get("matchings"):
         raise RuntimeError("OSRM match returned no matching: "+json.dumps(payload)[:500])
@@ -108,7 +112,15 @@ def route_from_osrm_match(anchors):
 
 def route_from_overpass(anchors):
     query='[out:json][timeout:90];way["highway"](42.776,132.808,42.793,132.854);out geom;'
-    payload=fetch_json("https://overpass-api.de/api/interpreter",{"data":query},120)
+    encoded=urllib.parse.urlencode({"data":query}).encode("utf-8")
+    req=urllib.request.Request("https://overpass-api.de/api/interpreter",data=encoded,
+        headers={"User-Agent":"NakhodkaRoadRace-build/1.0","Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"})
+    try:
+        with urllib.request.urlopen(req,timeout=120) as response:
+            payload=json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail=exc.read().decode("utf-8","replace")[:1200]
+        raise RuntimeError(f"Overpass HTTP {exc.code}: {detail}") from exc
     ways=[]
     for element in payload.get("elements",[]):
         geom=element.get("geometry",[])
