@@ -193,30 +193,42 @@ def route_from_overpass(anchors):
         if len(geom)>=2:
             ways.append([(p["lon"],p["lat"]) for p in geom])
     if not ways: raise RuntimeError("Overpass returned no drivable highway geometries")
+    def nearest_vertex_index(point,way):
+        return min(range(len(way)),key=lambda i:haversine(point,way[i]))
+    def line_distance(point,way):
+        p=local_xy(point,anchors[0][0],anchors[0][1])
+        line=[local_xy(q,anchors[0][0],anchors[0][1]) for q in way]
+        return min(point_segment_distance(p,line[i],line[i+1]) for i in range(len(line)-1))
     selected=[]
-    for i,(a,b) in enumerate(zip(anchors,anchors[1:])):
-        mid=((a[0]+b[0])/2,(a[1]+b[1])/2)
-        def score(way):
-            return min(haversine(mid,p) for p in way)
-        candidate=min(ways,key=score)
-        nearest=score(candidate)
-        if nearest>120:
-            raise RuntimeError("No OSM road near anchor leg %d (nearest %.1f m)" % (i+1,nearest))
-        forward=haversine(candidate[0],a)+haversine(candidate[-1],b)
-        reverse=haversine(candidate[-1],a)+haversine(candidate[0],b)
-        if reverse<forward: candidate=list(reversed(candidate))
-        selected.append(candidate)
-    coords=[]
-    for way in selected:
-        if coords:
-            if haversine(coords[-1],way[0])>haversine(coords[-1],way[-1]):
-                way=list(reversed(way))
-            if haversine(coords[-1],way[0])<15:
-                coords.extend(way[1:])
-            else:
-                coords.extend(way)
+    for i,(start_anchor,end_anchor) in enumerate(zip(anchors,anchors[1:])):
+        midpoint=((start_anchor[0]+end_anchor[0])/2,(start_anchor[1]+end_anchor[1])/2)
+        ranked=[]
+        for way in ways:
+            da=line_distance(start_anchor,way)
+            db=line_distance(end_anchor,way)
+            dm=line_distance(midpoint,way)
+            ranked.append((da+db+0.5*dm,da,db,way))
+        score,da,db,candidate=min(ranked,key=lambda item:item[0])
+        if da>35 or db>35:
+            raise RuntimeError("No single OSM way spans anchor leg %d (endpoint offsets %.1f/%.1f m)" % (i+1,da,db))
+        ia=nearest_vertex_index(start_anchor,candidate)
+        ib=nearest_vertex_index(end_anchor,candidate)
+        if ia<=ib:
+            part=candidate[ia:ib+1]
         else:
-            coords.extend(way)
+            part=list(reversed(candidate[ib:ia+1]))
+        if len(part)<2:
+            raise RuntimeError("OSM way has no distinct nodes between anchors %d and %d" % (i+1,i+2))
+        selected.append(part)
+    coords=[]
+    for part in selected:
+        if coords:
+            gap=haversine(coords[-1],part[0])
+            if gap>35:
+                raise RuntimeError("OSM way fragments are disconnected at join (%.1f m)" % gap)
+            coords.extend(part[1:])
+        else:
+            coords.extend(part)
     return coords,{"distance_m":sum(haversine(a,b) for a,b in zip(coords,coords[1:])),"way_count":len(ways)},"Overpass OSM ways"
 
 def main():
