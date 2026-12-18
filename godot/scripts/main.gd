@@ -145,8 +145,40 @@ func _add_start_car(start: Vector3, next_point: Vector3) -> void:
 	add_child(rival_driver)
 	rival_driver.setup(_rival, _route_points)
 
+	_add_start_grid_markings(start, forward, side)
 	_checkpoint_positions.append(_player.global_position)
 	_checkpoint_forwards.append(forward)
+
+
+func _add_start_grid_markings(start: Vector3, forward: Vector3, side: Vector3) -> void:
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.96, 0.91, 0.72)
+	paint.roughness = 0.82
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var accent := StandardMaterial3D.new()
+	accent.albedo_color = Color(1.0, 0.66, 0.12)
+	accent.roughness = 0.8
+	accent.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var basis := Basis.looking_at(forward, Vector3.UP)
+	var slot_centers := [start - side * 2.35, start + side * 2.35]
+	for slot_index in range(slot_centers.size()):
+		var center: Vector3 = slot_centers[slot_index] + Vector3.UP * 0.10
+		var line_material: Material = paint if slot_index == 0 else accent
+		_add_start_marking_box("Grid_%d_Left" % slot_index, center - side * 1.32, basis, Vector3(0.10, 0.045, 6.8), line_material)
+		_add_start_marking_box("Grid_%d_Right" % slot_index, center + side * 1.32, basis, Vector3(0.10, 0.045, 6.8), line_material)
+		_add_start_marking_box("Grid_%d_Front" % slot_index, center + forward * 3.35, basis, Vector3(2.74, 0.045, 0.10), line_material)
+		_add_start_marking_box("Grid_%d_Back" % slot_index, center - forward * 3.35, basis, Vector3(2.74, 0.045, 0.10), line_material)
+	_add_start_marking_box("Start_Line", start + forward * 4.35 + Vector3.UP * 0.105, basis, Vector3(10.8, 0.055, 0.24), paint)
+
+func _add_start_marking_box(node_name: String, position: Vector3, basis: Basis, size: Vector3, material: Material) -> void:
+	var marking := MeshInstance3D.new()
+	marking.name = node_name
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	marking.mesh = mesh
+	marking.material_override = material
+	marking.global_transform = Transform3D(basis, position)
+	add_child(marking)
 
 
 func _process(_delta: float) -> void:
