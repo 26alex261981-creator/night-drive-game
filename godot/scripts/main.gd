@@ -27,10 +27,11 @@ func _ready() -> void:
 	var asphalt := StandardMaterial3D.new()
 	asphalt.albedo_color = Color(0.105, 0.115, 0.125)
 	asphalt.roughness = 0.94
-	var road := RoadBuilder.build_road(route_points, ROAD_WIDTH, 0.0, asphalt)
+	var road := RoadBuilder.build_road(route_points, ROAD_WIDTH, 0.018, asphalt)
 	road.name = "CanonicalRoadCenterline"
 	add_child(road)
 	RoadBuilder.add_mesh_collision(road, self)
+	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self)
 
 	_add_start_car(route_points[0], route_points[1])
 	print("Loaded canonical route: %d vertices. DEM elevation range: %.1f–%.1f m." % [
@@ -88,9 +89,10 @@ func _add_flat_fallback(points: PackedVector3Array) -> void:
 	RoadBuilder.add_flat_ground_collision(self, plane_mesh.size, 0.0)
 	var road_material := StandardMaterial3D.new()
 	road_material.albedo_color = Color(0.105, 0.115, 0.125)
-	var road := RoadBuilder.build_road(points, ROAD_WIDTH, 0.0, road_material)
+	var road := RoadBuilder.build_road(points, ROAD_WIDTH, 0.018, road_material)
 	add_child(road)
 	RoadBuilder.add_mesh_collision(road, self)
+	RoadBuilder.add_road_details(points, ROAD_WIDTH, self)
 	_add_start_car(points[0], points[1])
 
 func _add_start_car(start: Vector3, next_point: Vector3) -> void:
