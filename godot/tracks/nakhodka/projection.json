@@ -1,0 +1,8 @@
+{
+  "crs": "local equirectangular approximation",
+  "origin_latitude": 42.78664751219512,
+  "origin_longitude": 132.8348572682927,
+  "meters_per_degree_latitude": 110540.0,
+  "meters_per_degree_longitude": 81696.43274209063,
+  "godot_units_per_meter": 1.0
+}

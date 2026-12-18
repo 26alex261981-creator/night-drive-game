@@ -1,0 +1,5 @@
+{
+  "source": "OSRM match (chunked)",
+  "note": "OSM/route response fork inventory is not inferred where the source omits alternatives.",
+  "junctions": []
+}
