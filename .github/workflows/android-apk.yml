@@ -226,7 +226,7 @@ jobs:
 
       - name: Publish APK on GitHub Releases
         uses: softprops/action-gh-release@v2
-        if: github.ref == 'refs/heads/godot-dev'
+        if: github.ref == 'refs/heads/work/dec18-baseline' || github.ref == 'refs/heads/godot-dev'
         with:
           tag_name: android-latest
           name: NakhodkaRoadRace Android APK
