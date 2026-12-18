@@ -248,7 +248,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 				# Leave a broad clear verge; trees sit beyond the road shoulder.
 				if rng.randf() < 0.88:
 					var offset := rng.randf_range(22.0, 58.0)
-					var position := point + side * sign_value * offset
+					var position: Vector3 = point + side * float(sign_value) * offset
 					position.y = terrain.height_for_local_position(position)
 					var trunk_height := rng.randf_range(2.4, 3.8)
 					var crown_scale := rng.randf_range(2.1, 3.5)

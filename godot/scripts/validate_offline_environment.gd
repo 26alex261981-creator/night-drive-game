@@ -17,8 +17,15 @@ func _run_checks() -> void:
 		_fail("Expected 15 bundled DEM tiles.")
 		return
 
+	var route_points := RouteLoader.load_route("res://tracks/nakhodka/route_simplified.geojson")
+	if route_points.size() < 100:
+		_fail("Canonical route was not available for roadside vegetation placement.")
+		return
+	for i in range(route_points.size()):
+		route_points[i].y = terrain.height_for_local_position(route_points[i]) + 0.14
+
 	var context: Dictionary = NakhodkaContextBuilder.build_context(
-		132.851921, 42.782296, terrain, root_node
+		132.851921, 42.782296, terrain, root_node, route_points
 	)
 	if not context.get("ok", false):
 		_fail("Offline OSM context failed: " + str(context.get("error", "unknown")))
@@ -31,10 +38,11 @@ func _run_checks() -> void:
 	if buildings == null or buildings.mesh == null or buildings.mesh.get_surface_count() < 1:
 		_fail("Combined offline building mesh was not generated.")
 
-	print("OFFLINE ENVIRONMENT OK: DEM tiles=%d, mapped road/path segments=%d, OSM buildings=%d, runtime network access=none." % [
+	print("OFFLINE ENVIRONMENT OK: DEM tiles=%d, mapped road/path segments=%d, OSM buildings=%d, roadside trees=%d, runtime network access=none." % [
 		int(terrain_result.get("tile_count", 0)),
 		int(context.get("segments", 0)),
-		building_count
+		building_count,
+		int(context.get("vegetation", 0))
 	])
 	quit(0)
 
