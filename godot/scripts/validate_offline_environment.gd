@@ -38,7 +38,27 @@ func _run_checks() -> void:
 	if buildings == null or buildings.mesh == null or buildings.mesh.get_surface_count() < 1:
 		_fail("Combined offline building mesh was not generated.")
 
-	print("OFFLINE ENVIRONMENT OK: DEM tiles=%d, mapped road/path segments=%d, OSM buildings=%d, roadside trees=%d, runtime network access=none." % [
+	var trees := root_node.find_child("RoadsideTreeTrunks", true, false) as MultiMeshInstance3D
+	if trees == null or trees.multimesh == null or trees.multimesh.instance_count < 1:
+		_fail("No roadside trees survived DEM slope and building-clearance filters.")
+	var clearance_polygons := NakhodkaContextBuilder._load_building_clearance_polygons(132.851921, 42.782296)
+	for tree_index in range(trees.multimesh.instance_count):
+		var tree_position := trees.multimesh.get_instance_transform(tree_index).origin
+		if terrain.slope_for_local_position(tree_position) > 0.63:
+			_fail("A roadside tree was placed on a steep DEM slope.")
+			return
+		if NakhodkaContextBuilder._is_near_building_footprint(tree_position, clearance_polygons, 4.9):
+			_fail("A roadside tree overlaps a mapped building clearance zone.")
+			return
+		if absf(tree_position.y - terrain.height_for_local_position(tree_position)) > 0.02:
+			_fail("A roadside tree is not grounded on the offline DEM.")
+			return
+	var slope_probe := terrain.slope_for_local_position(route_points[route_points.size() / 2])
+	if not is_finite(slope_probe) or slope_probe < 0.0:
+		_fail("DEM slope sampling returned an invalid value.")
+		return
+
+	print("OFFLINE ENVIRONMENT OK: DEM tiles=%d, mapped road/path segments=%d, OSM buildings=%d, roadside trees=%d, terrain slope/footprint clearance=OK, runtime network access=none." % [
 		int(terrain_result.get("tile_count", 0)),
 		int(context.get("segments", 0)),
 		building_count,
