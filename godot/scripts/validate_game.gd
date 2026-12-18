@@ -37,6 +37,33 @@ func _run_checks() -> void:
 	if delineators == null or delineators.multimesh == null or delineators.multimesh.instance_count < 2:
 		_fail("Batched roadside delineator posts were not generated.")
 		return
+	if road_details.find_child("CurveGuardrailBeams", true, false) != null:
+		_fail("Guardrails were incorrectly placed on a straight road.")
+		return
+
+	print("SMOKE 6A: validating guardrails on a sustained bend")
+	var curved_points := PackedVector3Array([
+		Vector3(0.0, 0.0, 0.0),
+		Vector3(0.0, 0.0, -10.0),
+		Vector3(1.0, 0.0, -20.0),
+		Vector3(5.0, 0.0, -29.0),
+		Vector3(13.0, 0.0, -35.0),
+		Vector3(23.0, 0.0, -37.0)
+	])
+	var curved_root := RoadBuilder.add_road_details(curved_points, 12.0, test_root)
+	var guardrail_mesh := curved_root.find_child("CurveGuardrailBeams", true, false) as MeshInstance3D
+	var guardrail_collision := curved_root.find_child("CurveGuardrail_Collision", true, false) as StaticBody3D
+	var guardrail_posts := curved_root.find_child("CurveGuardrailPosts", true, false) as MultiMeshInstance3D
+	if guardrail_mesh == null or guardrail_mesh.mesh == null or guardrail_mesh.mesh.get_surface_count() == 0:
+		_fail("Guardrail beam mesh was not generated on a sustained bend.")
+		return
+	if guardrail_collision == null or guardrail_collision.get_child_count() < 1:
+		_fail("Guardrail collision shapes were not generated on a sustained bend.")
+		return
+	if guardrail_posts == null or guardrail_posts.multimesh == null or guardrail_posts.multimesh.instance_count < 2:
+		_fail("Guardrail support posts were not generated.")
+		return
+
 	var road_shape := road_collision.get_child(0) as CollisionShape3D
 	if road_shape == null or road_shape.shape == null or not (road_shape.shape is ConcavePolygonShape3D):
 		_fail("Road mesh collision was not generated.")
