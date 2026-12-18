@@ -26,6 +26,8 @@ jobs:
           cache: true
       - name: Import project and parse resources
         run: godot --headless --editor --path godot --quit
+      - name: Validate bundled offline terrain, roads and buildings
+        run: godot --headless --path godot --script res://scripts/validate_offline_environment.gd
       - name: Validate canonical route data
         run: godot --headless --path godot --script res://scripts/validate_route.gd
       - name: Smoke-test road collision, fallback ground, and vehicle rig
