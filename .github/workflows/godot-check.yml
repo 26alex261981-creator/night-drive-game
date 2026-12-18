@@ -1,5 +1,5 @@
 name: Godot project validation
-# Route validation runs against the committed canonical OSRM GeoJSON.
+# CI validates the full offline race scene, route and vehicle rigs.
 
 on:
   push:
