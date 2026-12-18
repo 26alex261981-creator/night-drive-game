@@ -49,7 +49,7 @@ func _ready() -> void:
 	road.name = "CanonicalRoadCenterline"
 	add_child(road)
 	RoadBuilder.add_mesh_collision(road, self)
-	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self)
+	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder)
 
 	var context_result := NakhodkaContextBuilder.build_context(
 		float(route_data.x), float(route_data.y), terrain_builder, self, route_points
