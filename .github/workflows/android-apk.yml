@@ -154,6 +154,9 @@ jobs:
           test "$success" -eq 1
           test -s godot/build/NakhodkaRoadRace.apk
 
+      - name: Verify offline world data inside exported APK
+        run: python3 tools/verify_android_package.py godot/build/NakhodkaRoadRace.apk
+
       - name: Align and sign APK with Android APK Signature Scheme
         run: |
           set -euo pipefail
