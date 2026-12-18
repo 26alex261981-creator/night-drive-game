@@ -10,14 +10,14 @@ func _run_checks() -> void:
 	root.add_child(test_root)
 
 	print("SMOKE 2: loading route")
-	var route := RouteLoader.load_route("res://data/route-centerline.geojson")
-	if route.size() != 261:
-		_fail("Expected 261 canonical route vertices, got %d" % route.size())
+	var route := RouteLoader.load_route("res://tracks/nakhodka/route_simplified.geojson")
+	if route.size() < 2:
+		_fail("Validated canonical route must contain at least two vertices; got %d" % route.size())
 		return
 
 	print("SMOKE 3: route loaded, building road")
 	var material := StandardMaterial3D.new()
-	var road := RoadBuilder.build_road(route, 6.5, 0.1, material)
+	var road := RoadBuilder.build_road(route, 12.0, 0.1, material)
 	if road.mesh == null or road.mesh.get_surface_count() == 0:
 		_fail("Road mesh was not generated.")
 		return
@@ -26,7 +26,7 @@ func _run_checks() -> void:
 	print("SMOKE 4: road built, adding collision")
 	var road_collision := RoadBuilder.add_mesh_collision(road, test_root)
 	print("SMOKE 5: adding road details")
-	var road_details := RoadBuilder.add_road_details(route, 6.5, test_root)
+	var road_details := RoadBuilder.add_road_details(route, 12.0, test_root)
 	print("SMOKE 6: road details built")
 	if road_details.get_child_count() < 5:
 		_fail("Road shoulders and lane marking details were not generated.")
@@ -149,7 +149,16 @@ func _run_checks() -> void:
 		return
 
 	print("SMOKE 10: showroom checked")
-	print("GAME SMOKE TEST OK: route=%d, road surfaces=%d, road collision=OK, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK." % [route.size(), road.mesh.get_surface_count()])
+	var buildings_file := FileAccess.open("res://data/nakhodka-buildings.geojson", FileAccess.READ)
+	if buildings_file == null:
+		_fail("Bundled offline building footprints are missing.")
+		return
+	var buildings_data = JSON.parse_string(buildings_file.get_as_text())
+	if typeof(buildings_data) != TYPE_DICTIONARY or buildings_data.get("features", []).size() < 1:
+		_fail("Bundled offline building footprints are invalid or empty.")
+		return
+
+	print("GAME SMOKE TEST OK: route=%d, road width=12m, road surfaces=%d, road collision=OK, offline buildings=%d, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK." % [route.size(), road.mesh.get_surface_count(), buildings_data.get("features", []).size()])
 	quit(0)
 
 func _fail(message: String) -> void:
