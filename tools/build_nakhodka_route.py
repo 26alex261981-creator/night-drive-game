@@ -260,9 +260,20 @@ def main():
             steps=[haversine(a,b) for a,b in zip(candidate,candidate[1:])]
             mean_step=sum(steps)/len(steps)
             max_step=max(steps)
+            worst_index=max(range(len(steps)),key=lambda i:steps[i])
+            anchor_offsets=[]
+            anchor_xy=[local_xy(p,anchors[0][0],anchors[0][1]) for p in candidate]
+            for anchor in anchors:
+                point=local_xy(anchor,anchors[0][0],anchors[0][1])
+                anchor_offsets.append(min(point_segment_distance(point,anchor_xy[j],anchor_xy[j+1]) for j in range(len(anchor_xy)-1)))
             attempts.append({"source":candidate_source,"vertices":len(candidate),
+                             "distance_m":round(sum(steps),2),
                              "mean_step_m":round(mean_step,3),"min_step_m":round(min(steps),3),
-                             "max_step_m":round(max_step,3),"accepted_density":mean_step<=25 and max_step<=50})
+                             "max_step_m":round(max_step,3),"max_step_index":worst_index,
+                             "max_step_endpoints_lon_lat":[candidate[worst_index],candidate[worst_index+1]],
+                             "max_anchor_offset_m":round(max(anchor_offsets),3),
+                             "anchor_offsets_m":[round(value,2) for value in anchor_offsets],
+                             "accepted_density":mean_step<=25 and max_step<=50})
             if mean_step<=25 and max_step<=50:
                 coords,meta,source=candidate,candidate_meta,candidate_source
                 break
