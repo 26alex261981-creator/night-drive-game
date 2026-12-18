@@ -18,10 +18,10 @@ var _speed_label: Label
 var _time_label: Label
 var _progress_label: Label
 var _result_label: Label
+var _selection_layer: CanvasLayer
 
 func _ready() -> void:
 	_setup_environment()
-	_build_touch_controls()
 	var route_points := RouteLoader.load_route(ROUTE_PATH)
 	if route_points.size() < 2:
 		push_error("Validated real-road route is not bundled; refusing to load a placeholder track.")
@@ -59,10 +59,7 @@ func _ready() -> void:
 	else:
 		print("Loaded local mapped context: %d road/path segments, %d building footprints and %d roadside trees." % [int(context_result.get("segments", 0)), int(context_result.get("buildings", 0)), int(context_result.get("vegetation", 0))])
 
-	_add_start_car(route_points[0], route_points[1])
-	_build_race_hud()
-	_build_checkpoints(route_points)
-	_race_started_msec = Time.get_ticks_msec()
+	_show_vehicle_selection()
 	print("Loaded canonical route: %d vertices. DEM elevation range: %.1f–%.1f m." % [
 		route_points.size(),
 		float(terrain_result.min_height),
@@ -117,23 +114,86 @@ func _show_world_data_error(message: String) -> void:
 	label.add_theme_font_size_override("font_size", 22)
 	layer.add_child(label)
 
-func _add_start_car(start: Vector3, next_point: Vector3) -> void:
+func _show_vehicle_selection() -> void:
+	_selection_layer = CanvasLayer.new()
+	_selection_layer.name = "VehicleSelection"
+	_selection_layer.layer = 10
+	add_child(_selection_layer)
+	var shade := ColorRect.new()
+	shade.color = Color(0.015, 0.025, 0.045, 0.82)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_selection_layer.add_child(shade)
+	var panel := PanelContainer.new()
+	panel.anchor_left = 0.5
+	panel.anchor_top = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_bottom = 0.5
+	panel.offset_left = -270.0
+	panel.offset_top = -190.0
+	panel.offset_right = 270.0
+	panel.offset_bottom = 190.0
+	_selection_layer.add_child(panel)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 18)
+	panel.add_child(layout)
+	var title := Label.new()
+	title.text = "ВЫБЕРИ СВОЙ АВТОМОБИЛЬ"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 25)
+	layout.add_child(title)
+	var hint := Label.new()
+	hint.text = "Вторая машина автоматически станет соперником"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(hint)
+	var levorg_button := Button.new()
+	levorg_button.text = "SUBARU LEVORG VM4 2014"
+	levorg_button.custom_minimum_size = Vector2(0, 76)
+	levorg_button.add_theme_font_size_override("font_size", 21)
+	levorg_button.pressed.connect(_start_race.bind(false))
+	layout.add_child(levorg_button)
+	var honda_button := Button.new()
+	honda_button.text = "HONDA CR-Z 2013"
+	honda_button.custom_minimum_size = Vector2(0, 76)
+	honda_button.add_theme_font_size_override("font_size", 21)
+	honda_button.pressed.connect(_start_race.bind(true))
+	layout.add_child(honda_button)
+
+func _start_race(choose_honda: bool) -> void:
+	if is_instance_valid(_selection_layer):
+		_selection_layer.queue_free()
+	_selection_layer = null
+	_add_start_car(_route_points[0], _route_points[1], choose_honda)
+	_build_race_hud()
+	_build_checkpoints(_route_points)
+	_build_touch_controls()
+	_race_started_msec = Time.get_ticks_msec()
+	print("Race selection: player=%s rival=%s" % [
+		"Honda CR-Z" if choose_honda else "Subaru Levorg",
+		"Subaru Levorg" if choose_honda else "Honda CR-Z"
+	])
+
+func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> void:
 	var forward := (next_point - start).normalized()
 	forward.y = 0.0
 	forward = forward.normalized()
 	var side := Vector3(-forward.z, 0.0, forward.x)
+	var player_model: PackedScene = HONDA_MODEL if choose_honda else LEVORG_MODEL
+	var rival_model: PackedScene = LEVORG_MODEL if choose_honda else HONDA_MODEL
+	var player_name := "Honda_CRZ_Player" if choose_honda else "Levorg_Player"
+	var rival_name := "Levorg_Rival" if choose_honda else "Honda_CRZ_Rival"
 
-	# Side-by-side start: the player takes the left grid slot, the Honda rival the right.
 	_player = VehicleController.new()
-	_player.name = "Levorg_Player"
-	_player.vehicle_model_scene = LEVORG_MODEL
+	_player.name = player_name
+	_player.vehicle_model_scene = player_model
+	_player.enable_camera = true
 	add_child(_player)
 	_player.global_position = start - side * 2.35 + Vector3.UP * 0.37
 	_player.global_basis = Basis.looking_at(forward, Vector3.UP)
 
 	_rival = VehicleController.new()
-	_rival.name = "Honda_CRZ_Rival"
-	_rival.vehicle_model_scene = HONDA_MODEL
+	_rival.name = rival_name
+	_rival.vehicle_model_scene = rival_model
 	_rival.enable_camera = false
 	_rival.ai_controlled = true
 	add_child(_rival)
@@ -141,7 +201,7 @@ func _add_start_car(start: Vector3, next_point: Vector3) -> void:
 	_rival.global_basis = Basis.looking_at(forward, Vector3.UP)
 
 	var rival_driver := RivalDriver.new()
-	rival_driver.name = "Honda_Rival_AI"
+	rival_driver.name = "Rival_AI"
 	add_child(rival_driver)
 	rival_driver.setup(_rival, _route_points)
 
