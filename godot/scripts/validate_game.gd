@@ -21,6 +21,18 @@ func _run_checks() -> void:
 	test_root.add_child(road)
 
 	var road_collision := RoadBuilder.add_mesh_collision(road, test_root)
+	var road_details := RoadBuilder.add_road_details(route, 6.5, test_root)
+	if road_details.get_child_count() < 5:
+		_fail("Road shoulders and lane marking details were not generated.")
+		return
+	var centre_line := road_details.find_child("BrokenCentreLine", true, false) as MeshInstance3D
+	if centre_line == null or centre_line.mesh == null or centre_line.mesh.get_surface_count() == 0:
+		_fail("Broken centre lane marking was not generated.")
+		return
+	var delineators := road_details.find_child("RoadDelineatorPosts", true, false) as MultiMeshInstance3D
+	if delineators == null or delineators.multimesh == null or delineators.multimesh.instance_count < 2:
+		_fail("Batched roadside delineator posts were not generated.")
+		return
 	var road_shape := road_collision.get_child(0) as CollisionShape3D
 	if road_shape == null or road_shape.shape == null or not (road_shape.shape is ConcavePolygonShape3D):
 		_fail("Road mesh collision was not generated.")
