@@ -1,0 +1,83 @@
+{
+  "dataset": "Mapzen Terrarium elevation tiles",
+  "encoding": "height_m = R*256 + G + B/256 - 32768",
+  "zoom": 15,
+  "tile_size": 256,
+  "tiles": [
+    {
+      "file": "15_28472_12066.png",
+      "bytes": 61581,
+      "sha256": "be006d0a40681f5c7786d50106f30bf370ce6eefa510881159dce48a85e5f88f"
+    },
+    {
+      "file": "15_28473_12066.png",
+      "bytes": 66887,
+      "sha256": "13778f12863380312950934432cd89e71997b924414f47ced536421bd8dca35e"
+    },
+    {
+      "file": "15_28474_12066.png",
+      "bytes": 74401,
+      "sha256": "7738e6011b739c53a01b050fcb4afe5de5179f94daf200f3f6d312f484d694d7"
+    },
+    {
+      "file": "15_28475_12066.png",
+      "bytes": 74125,
+      "sha256": "f7ec6e3e00484a54de9ffd043f5f672700439a455536b39589682989e05c0326"
+    },
+    {
+      "file": "15_28476_12066.png",
+      "bytes": 71829,
+      "sha256": "5f768f0b430b26f6804e7e5b6f43fa2f9bebffbba35a87267e7f5ce2dda58fdb"
+    },
+    {
+      "file": "15_28472_12067.png",
+      "bytes": 53993,
+      "sha256": "1a20b5f7a8c89b740013e9947cd577a3343623eb9e78f5ade0723721c6f3f8c8"
+    },
+    {
+      "file": "15_28473_12067.png",
+      "bytes": 73001,
+      "sha256": "339daa2609361285bb5201c280fe86da01d7544bbbee6f8108ce80779b8a066d"
+    },
+    {
+      "file": "15_28474_12067.png",
+      "bytes": 75207,
+      "sha256": "259f88d25e40c549153d036b9574f236af2c1baeee940e228c1790874a207a86"
+    },
+    {
+      "file": "15_28475_12067.png",
+      "bytes": 74087,
+      "sha256": "0c23350308f5cd96bc48a0f13f8b8d05efc0839c6a78a1900b2405b27be1403b"
+    },
+    {
+      "file": "15_28476_12067.png",
+      "bytes": 52673,
+      "sha256": "6d1ecf82ac8f6144e1a477ae18eaef98fd7c771970c631a9b20ee535a6f3bc0b"
+    },
+    {
+      "file": "15_28472_12068.png",
+      "bytes": 78856,
+      "sha256": "644485b65ab7badefb020e8233998e52b7a0b81d09290909433a0364370e2f5d"
+    },
+    {
+      "file": "15_28473_12068.png",
+      "bytes": 62178,
+      "sha256": "6d8ed3ebc71a2fde3b2da68e5be47a404510410c44885056ee4f174fb9e34daf"
+    },
+    {
+      "file": "15_28474_12068.png",
+      "bytes": 65645,
+      "sha256": "aee1e50cb4b97eb63323d45ff8bf914ecfc16546e785673758b56d9ad943b9d7"
+    },
+    {
+      "file": "15_28475_12068.png",
+      "bytes": 67205,
+      "sha256": "a6b15bcef13542790d23670207620204e0ac913e9e6b1822c1051a610a24acf5"
+    },
+    {
+      "file": "15_28476_12068.png",
+      "bytes": 63448,
+      "sha256": "5e1e112dcd972fb142970cf955681516fe66425b4667c873008cd6e17f420428"
+    }
+  ]
+}
