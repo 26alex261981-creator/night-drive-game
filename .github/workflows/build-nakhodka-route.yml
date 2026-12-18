@@ -32,6 +32,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add godot/tracks/nakhodka/route.geojson godot/tracks/nakhodka/route_simplified.geojson godot/tracks/nakhodka/projection.json godot/tracks/nakhodka/forks.json godot/tracks/nakhodka/route_validation.json
           git commit -m "Build verified Nakhodka road geometry from OSRM" || echo "No generated route changes"
+          git pull --rebase origin feature/road-surface-pass
           git push
       - name: Upload route build report
         if: always()
