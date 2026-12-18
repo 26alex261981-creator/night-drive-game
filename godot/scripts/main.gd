@@ -52,12 +52,12 @@ func _ready() -> void:
 	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self)
 
 	var context_result := NakhodkaContextBuilder.build_context(
-		float(route_data.x), float(route_data.y), terrain_builder, self
+		float(route_data.x), float(route_data.y), terrain_builder, self, route_points
 	)
 	if not context_result.get("ok", false):
 		push_warning("Local map context unavailable: " + str(context_result.get("error", "unknown error")))
 	else:
-		print("Loaded local mapped context: %d road/path segments and %d building footprints." % [int(context_result.get("segments", 0)), int(context_result.get("buildings", 0))])
+		print("Loaded local mapped context: %d road/path segments, %d building footprints and %d roadside trees." % [int(context_result.get("segments", 0)), int(context_result.get("buildings", 0)), int(context_result.get("vegetation", 0))])
 
 	_add_start_car(route_points[0], route_points[1])
 	_build_race_hud()

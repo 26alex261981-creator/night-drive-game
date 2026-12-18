@@ -18,7 +18,7 @@ const ROAD_WIDTHS := {
 	"steps": 1.0
 }
 
-static func build_context(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node) -> Dictionary:
+static func build_context(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node, route_points: PackedVector3Array) -> Dictionary:
 	var file := FileAccess.open(CONTEXT_PATH, FileAccess.READ)
 	if file == null:
 		return {"ok": false, "error": "Не найден локальный слой дорог: " + CONTEXT_PATH}
@@ -67,7 +67,8 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 
 	parent.add_child(root)
 	var building_count := _build_buildings(origin_lon, origin_lat, terrain, parent)
-	return {"ok": true, "segments": built, "buildings": building_count, "root": root}
+	var vegetation_count := _build_roadside_vegetation(route_points, terrain, parent)
+	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "root": root}
 
 static func _build_buildings(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node) -> int:
 	var file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
@@ -173,3 +174,106 @@ static func _geo_to_local(lon: float, lat: float, origin_lon: float, origin_lat:
 	var mercator_y := EARTH_RADIUS * log(tan(PI * 0.25 + lat_rad * 0.5))
 	var origin_mercator_y := EARTH_RADIUS * log(tan(PI * 0.25 + origin_lat_rad * 0.5))
 	return Vector3(x, 0.0, -(mercator_y - origin_mercator_y))
+
+
+static func _add_colored_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
+	_add_colored_triangle(surface, a, b, c, color)
+	_add_colored_triangle(surface, b, d, c, color)
+
+
+static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node) -> int:
+	if route_points.size() < 2:
+		return 0
+	var total := 0.0
+	for i in range(route_points.size() - 1):
+		total += route_points[i].distance_to(route_points[i + 1])
+	if total < 100.0:
+		return 0
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261218
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.12
+	trunk_mesh.bottom_radius = 0.22
+	trunk_mesh.height = 2.8
+	trunk_mesh.radial_segments = 7
+	var crown_mesh := SphereMesh.new()
+	crown_mesh.radius = 1.0
+	crown_mesh.height = 2.0
+	crown_mesh.radial_segments = 7
+	crown_mesh.rings = 4
+	var trunk_mm := MultiMesh.new()
+	trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
+	trunk_mm.mesh = trunk_mesh
+	var crown_mm := MultiMesh.new()
+	crown_mm.transform_format = MultiMesh.TRANSFORM_3D
+	crown_mm.mesh = crown_mesh
+	var trunk_transforms: Array[Transform3D] = []
+	var crown_transforms: Array[Transform3D] = []
+
+	var distance := 13.0
+	while distance < total - 12.0:
+		var point := _sample_route_distance(route_points, distance)
+		var tangent := _route_tangent_at(route_points, distance, total)
+		if tangent.length_squared() > 0.001:
+			var side := Vector3(-tangent.z, 0.0, tangent.x)
+			for sign_value in [-1.0, 1.0]:
+				# Leave a broad clear verge; trees sit beyond the road shoulder.
+				if rng.randf() < 0.88:
+					var offset := rng.randf_range(22.0, 58.0)
+					var position := point + side * sign_value * offset
+					position.y = terrain.height_for_local_position(position)
+					var trunk_height := rng.randf_range(2.4, 3.8)
+					var crown_scale := rng.randf_range(2.1, 3.5)
+					var angle := rng.randf_range(0.0, TAU)
+					var scale_xz := rng.randf_range(0.78, 1.18)
+					var trunk_basis := Basis(Vector3.UP, angle).scaled(Vector3(scale_xz, trunk_height / 2.8, scale_xz))
+					var crown_basis := Basis(Vector3.UP, angle).scaled(Vector3(crown_scale, crown_scale * rng.randf_range(0.82, 1.18), crown_scale))
+					trunk_transforms.append(Transform3D(trunk_basis, position + Vector3.UP * (trunk_height * 0.5)))
+					crown_transforms.append(Transform3D(crown_basis, position + Vector3.UP * (trunk_height + crown_scale * 0.35)))
+		distance += rng.randf_range(15.0, 23.0)
+
+	trunk_mm.instance_count = trunk_transforms.size()
+	for i in range(trunk_transforms.size()):
+		trunk_mm.set_instance_transform(i, trunk_transforms[i])
+	crown_mm.instance_count = crown_transforms.size()
+	for i in range(crown_transforms.size()):
+		crown_mm.set_instance_transform(i, crown_transforms[i])
+
+	var trunks := MultiMeshInstance3D.new()
+	trunks.name = "RoadsideTreeTrunks"
+	trunks.multimesh = trunk_mm
+	var bark := StandardMaterial3D.new()
+	bark.albedo_color = Color(0.22, 0.16, 0.11)
+	bark.roughness = 1.0
+	trunks.material_override = bark
+	parent.add_child(trunks)
+
+	var crowns := MultiMeshInstance3D.new()
+	crowns.name = "RoadsideForestCanopies"
+	crowns.multimesh = crown_mm
+	var leaves := StandardMaterial3D.new()
+	leaves.albedo_color = Color(0.13, 0.25, 0.12)
+	leaves.roughness = 1.0
+	leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
+	crowns.material_override = leaves
+	parent.add_child(crowns)
+	return trunk_transforms.size()
+
+
+static func _sample_route_distance(points: PackedVector3Array, distance: float) -> Vector3:
+	var remaining := maxf(distance, 0.0)
+	for i in range(points.size() - 1):
+		var length := points[i].distance_to(points[i + 1])
+		if length > 0.001 and remaining <= length:
+			return points[i].lerp(points[i + 1], remaining / length)
+		remaining -= length
+	return points[points.size() - 1]
+
+
+static func _route_tangent_at(points: PackedVector3Array, distance: float, total: float) -> Vector3:
+	var before := _sample_route_distance(points, maxf(0.0, distance - 1.0))
+	var after := _sample_route_distance(points, minf(total, distance + 1.0))
+	var tangent := after - before
+	tangent.y = 0.0
+	return tangent.normalized()
