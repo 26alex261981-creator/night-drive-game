@@ -9,6 +9,10 @@ on:
       - ".github/workflows/build-nakhodka-route.yml"
   workflow_dispatch:
 
+concurrency:
+  group: nakhodka-route-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
