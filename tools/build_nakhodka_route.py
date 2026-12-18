@@ -93,22 +93,49 @@ def extract_valhalla(payload):
     if len(coords)<2: raise RuntimeError("Valhalla response has no usable route geometry")
     return coords,trip
 
+def stitch_chunks(chunks):
+    result=[]
+    for part in chunks:
+        if len(part)<2: raise RuntimeError("routing chunk returned fewer than two points")
+        if result:
+            gap=haversine(result[-1],part[0])
+            if gap>35:
+                raise RuntimeError("routing chunks do not join (gap %.1f m)" % gap)
+            result.extend(part[1:])
+        else:
+            result.extend(part)
+    return result
+
 def route_from_valhalla(anchors):
-    body={"locations":[{"lat":lat,"lon":lon} for lon,lat in anchors],
-          "costing":"auto","shape_format":"geojson",
-          "units":"kilometers","directions_options":{"units":"kilometers"}}
-    payload=fetch_json("https://valhalla1.openstreetmap.de/route",body,120)
-    coords,meta=extract_valhalla(payload)
-    return coords,meta,"Valhalla"
+    chunks=[]
+    start=0
+    while start<len(anchors)-1:
+        end=min(start+10,len(anchors))
+        body={"locations":[{"lat":lat,"lon":lon} for lon,lat in anchors[start:end]],
+              "costing":"auto","shape_format":"geojson",
+              "units":"kilometers","directions_options":{"units":"kilometers"}}
+        payload=fetch_json("https://valhalla1.openstreetmap.de/route",body,120)
+        coords,meta=extract_valhalla(payload)
+        chunks.append(coords)
+        if end==len(anchors): break
+        start=end-1
+    return stitch_chunks(chunks),{"chunks":len(chunks)},"Valhalla (chunked)"
 
 def route_from_osrm_match(anchors):
-    coord_text=";".join(f"{lon:.6f},{lat:.6f}" for lon,lat in anchors)
-    url="https://router.project-osrm.org/match/v1/driving/"+coord_text+"?overview=full&geometries=geojson&tidy=true&gaps=split"
-    payload=fetch_json(url)
-    if payload.get("code")!="Ok" or not payload.get("matchings"):
-        raise RuntimeError("OSRM match returned no matching: "+json.dumps(payload)[:500])
-    best=max(payload["matchings"],key=lambda m:m.get("confidence",0))
-    return best["geometry"]["coordinates"],best,"OSRM match"
+    chunks=[]
+    start=0
+    while start<len(anchors)-1:
+        end=min(start+10,len(anchors))
+        coord_text=";".join(f"{lon:.6f},{lat:.6f}" for lon,lat in anchors[start:end])
+        url="https://router.project-osrm.org/match/v1/driving/"+coord_text+"?overview=full&geometries=geojson&tidy=true&gaps=split"
+        payload=fetch_json(url)
+        if payload.get("code")!="Ok" or not payload.get("matchings"):
+            raise RuntimeError("OSRM match returned no matching: "+json.dumps(payload)[:500])
+        best=max(payload["matchings"],key=lambda m:m.get("confidence",0))
+        chunks.append(best["geometry"]["coordinates"])
+        if end==len(anchors): break
+        start=end-1
+    return stitch_chunks(chunks),{"chunks":len(chunks)},"OSRM match (chunked)"
 
 def route_from_overpass(anchors):
     query='[out:json][timeout:90];way["highway"](42.776,132.808,42.793,132.854);out geom;'
