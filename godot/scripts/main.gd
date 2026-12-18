@@ -303,6 +303,7 @@ func _build_touch_controls() -> void:
 	_add_hold_button(root, "◀", "steer_left", Vector2(24, -112), Vector2(82, 82), false)
 	_add_hold_button(root, "▶", "steer_right", Vector2(116, -112), Vector2(82, 82), false)
 	_add_hold_button(root, "ГАЗ", "accelerate", Vector2(-112, -208), Vector2(94, 94), true)
+	_add_hold_button(root, "НАЗАД", "reverse", Vector2(-216, -208), Vector2(94, 82), true)
 	_add_hold_button(root, "ТОРМОЗ", "brake", Vector2(-216, -112), Vector2(94, 82), true)
 	_add_hold_button(root, "РУЧНИК", "handbrake", Vector2(-112, -104), Vector2(94, 72), true)
 
