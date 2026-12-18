@@ -5,7 +5,7 @@ Network access is used only by this build-time script in GitHub Actions.
 The game loads the generated GeoJSON resources and never calls this script.
 """
 from __future__ import annotations
-import json, math, pathlib, sys, urllib.parse, urllib.request, urllib.error
+import json, math, pathlib, sys, urllib.parse, urllib.request, urllib.error, xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TRACK = ROOT / "godot" / "tracks" / "nakhodka"
@@ -185,14 +185,30 @@ def route_from_overpass(anchors):
             break
         except Exception as exc:
             errors.append(endpoint+": "+str(exc)[:300])
-    if payload is None:
-        raise RuntimeError("All Overpass mirrors failed: "+" | ".join(errors))
     ways=[]
-    for element in payload.get("elements",[]):
-        geom=element.get("geometry",[])
-        if len(geom)>=2:
-            ways.append([(p["lon"],p["lat"]) for p in geom])
-    if not ways: raise RuntimeError("Overpass returned no drivable highway geometries")
+    if payload is not None:
+        for element in payload.get("elements",[]):
+            geom=element.get("geometry",[])
+            if len(geom)>=2:
+                ways.append([(p["lon"],p["lat"]) for p in geom])
+    if not ways:
+        # The core OSM map API returns raw way-node geometry without Overpass.
+        map_url="https://api.openstreetmap.org/api/0.6/map?bbox=132.808,42.776,132.854,42.793"
+        req=urllib.request.Request(map_url,headers={"User-Agent":"NakhodkaRoadRace-build/1.0","Accept":"application/xml"})
+        try:
+            with urllib.request.urlopen(req,timeout=60) as response:
+                root=ET.fromstring(response.read())
+            nodes={node.attrib["id"]:(float(node.attrib["lon"]),float(node.attrib["lat"])) for node in root.findall("node")}
+            for way in root.findall("way"):
+                tags={tag.attrib.get("k"):tag.attrib.get("v") for tag in way.findall("tag")}
+                if tags.get("highway") not in {"motorway","trunk","primary","secondary","tertiary","unclassified","residential","service"}:
+                    continue
+                coords=[nodes[nd.attrib["ref"]] for nd in way.findall("nd") if nd.attrib["ref"] in nodes]
+                if len(coords)>=2: ways.append(coords)
+        except Exception as exc:
+            errors.append("OSM map API: "+str(exc)[:400])
+    if not ways:
+        raise RuntimeError("No drivable OSM way geometry from Overpass or core API: "+" | ".join(errors))
     def nearest_vertex_index(point,way):
         return min(range(len(way)),key=lambda i:haversine(point,way[i]))
     def line_distance(point,way):
