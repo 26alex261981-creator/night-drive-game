@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-18",
+  "policy": "Only VERIFIED entries with matching commit_sha and sha256 may be treated as current.",
+  "projects": {
+    "game": {
+      "status": "VERIFIED_BASELINE",
+      "repository": "26alex261981-creator/night-drive-game",
+      "branch": "work/dec18-baseline",
+      "project_path": "godot/",
+      "last_verified_build": {
+        "workflow": "Godot Android APK",
+        "run_number": 144,
+        "run_id": "50279098041",
+        "commit_sha": "480a826731c0290bd5f82657d1912e9d57f0e661",
+        "physical_device_test": "NOT_CONFIRMED"
+      },
+      "note": "The current branch HEAD may be newer than the last verified APK commit. Never claim build #144 was built from a later HEAD."
+    },
+    "vehicles": {
+      "status": "BLOCKED_MISSING_VERIFIED_ASSETS",
+      "repository": "26alex261981-creator/night-drive-game",
+      "branch": "work/vehicle-models",
+      "assets": {
+        "subaru_levorg_vm4_2014": {
+          "status": "CANDIDATE_NOT_AVAILABLE",
+          "path": null,
+          "commit_sha": null,
+          "sha256": null,
+          "notes": "Previously discussed GLB exports are not currently present in the accessible repository/library. Do not substitute an older or guessed file."
+        },
+        "honda_crz_2013": {
+          "status": "CANDIDATE_NOT_AVAILABLE",
+          "path": null,
+          "commit_sha": null,
+          "sha256": null,
+          "notes": "Final B584P version and agreed plate/geometry must be recovered and verified before integration."
+        }
+      }
+    }
+  },
+  "release_gate": [
+    "correct branch and commit verified",
+    "asset opens and imports",
+    "dimensions/orientation/materials/visual details checked",
+    "SHA-256 recorded",
+    "manifest updated only after checks",
+    "Godot integration and Android build revalidated after vehicle asset import"
+  ]
+}
