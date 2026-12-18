@@ -4,6 +4,8 @@ class_name VehicleController
 @export var engine_force := 10500.0
 @export var brake_force := 15000.0
 @export var max_steer_angle := 0.48
+@export var high_speed_steer_angle := 0.19
+@export var steering_speed_reference_kmh := 130.0
 @export var steering_response := 2.8
 @export var suspension_rest_length := 0.36
 @export var suspension_stiffness := 36000.0
@@ -50,11 +52,13 @@ func build_visual_rig() -> void:
 
 func _physics_process(delta: float) -> void:
 	var steer_input := Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
-	_steer_angle = move_toward(_steer_angle, steer_input * max_steer_angle, steering_response * delta)
+	var speed_kmh := linear_velocity.length() * 3.6
+	var speed_steer_ratio := clampf(speed_kmh / maxf(steering_speed_reference_kmh, 1.0), 0.0, 1.0)
+	var speed_steer_limit := lerpf(max_steer_angle, high_speed_steer_angle, speed_steer_ratio)
+	_steer_angle = move_toward(_steer_angle, steer_input * speed_steer_limit, steering_response * delta)
 	var throttle := Input.get_action_strength("accelerate") - Input.get_action_strength("reverse")
 	var braking_input := Input.get_action_strength("brake")
 	var handbrake := Input.is_action_pressed("handbrake")
-	var speed_kmh := linear_velocity.length() * 3.6
 	var is_skidding := false
 	var drive := throttle
 	if speed_kmh >= max_speed_kmh and drive > 0.0:
