@@ -33,5 +33,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nakhodka-route-build-report
-          path: godot/tracks/nakhodka/route_validation.json
+          path: |
+            godot/tracks/nakhodka/route_validation.json
+            godot/tracks/nakhodka/route_sources_report.json
           if-no-files-found: warn
