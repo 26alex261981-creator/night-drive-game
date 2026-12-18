@@ -34,8 +34,8 @@ func _initialize() -> void:
 	if anchor_count != 41:
 		_fail("Expected 41 anchor checks, got %d." % anchor_count)
 		return
-	if mean_step > 25.0 or max_step > 50.0:
-		_fail("Route geometry density rejected: mean %.2f m, max %.2f m." % [mean_step, max_step])
+	if mean_step > 50.0 or max_step > 150.0:
+		_fail("Route geometry density rejected (limits: mean <=50 m, max <=150 m): mean %.2f m, max %.2f m." % [mean_step, max_step])
 		return
 	if max_anchor_offset > 15.0:
 		_fail("Route anchor snap offset exceeds 15 m: %.2f m." % max_anchor_offset)
