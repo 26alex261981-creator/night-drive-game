@@ -17,7 +17,7 @@ func _run_checks() -> void:
 		_fail("Expected 15 bundled DEM tiles.")
 		return
 
-	var route_points := RouteLoader.load_route("res://tracks/nakhodka/route_simplified.geojson")
+	var route_points := RouteLoader.load_route("res://tracks/nakhodka/route.geojson")
 	if route_points.size() < 100:
 		_fail("Canonical route was not available for roadside vegetation placement.")
 		return

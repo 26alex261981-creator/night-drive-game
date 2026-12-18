@@ -1,6 +1,6 @@
 extends SceneTree
 
-const ROUTE_PATH := "res://tracks/nakhodka/route_simplified.geojson"
+const ROUTE_PATH := "res://tracks/nakhodka/route.geojson"
 const ANCHORS_PATH := "res://tracks/nakhodka/anchors.txt"
 const EARTH_RADIUS_M := 6371000.0
 

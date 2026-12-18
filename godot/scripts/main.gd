@@ -1,6 +1,6 @@
 extends Node3D
 
-const ROUTE_PATH := "res://tracks/nakhodka/route_simplified.geojson"
+const ROUTE_PATH := "res://tracks/nakhodka/route.geojson"
 const ROAD_WIDTH := 12.0
 const LEVORG_MODEL: PackedScene = preload("res://scenes/vehicles/levorg_vm4_procedural.tscn")
 const HONDA_MODEL: PackedScene = preload("res://scenes/vehicles/honda_crz_zf2_procedural.tscn")

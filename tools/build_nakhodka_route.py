@@ -88,8 +88,7 @@ def main():
     collection = {"type":"FeatureCollection","features":[feature]}
     encoded = json.dumps(collection, separators=(",",":"), ensure_ascii=False)
     (TRACK/"route.geojson").write_text(encoded, encoding="utf-8")
-    (TRACK/"route_simplified.geojson").write_text(encoded, encoding="utf-8")
-    half = len(points)//2
+        half = len(points)//2
     fragments = {"start":points[:5], "middle":points[max(0,half-2):half+3], "finish":points[-5:]}
     validation = {
         "status":"validated", "source":props["source"], "source_geometry":props["source_geometry"],

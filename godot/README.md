@@ -1,46 +1,34 @@
-# Nakhodka Road Race — Godot project
+# Nakhodka Road Race — основной проект Godot
 
-The Godot project is developed separately from the legacy browser game.
+Это единственный активный игровой проект репозитория.
 
-## Engine baseline
+## Базовая конфигурация
+- Godot 4.8 stable.
+- Mobile renderer.
+- Основная сцена: `res://scenes/main.tscn`.
+- Android package: `com.nakhodka.roadrace`.
+- Целевое первое устройство для реального профилирования: Poco F3 / Adreno 650.
 
-- Engine baseline: **Godot 4.8 stable**.
-- Renderer baseline: **Mobile (Vulkan)** for the intended Android build.
-- Target device for first performance validation: Poco F3 / Adreno 650.
-- The renderer must be tested on the target device before treating this migration as complete. Keep the project on an isolated branch until import, runtime, and APK checks pass.
-- Do not switch to Forward+ by default for the Android build; evaluate it separately only if measured visual gains justify its performance cost.
+## Каноническая трасса
+- Единственный файл трассы: `tracks/nakhodka/route.geojson`.
+- Исходная геометрия для воспроизводимой подготовки: `../data/route-centerline.geojson`.
+- Контрольные точки: `tracks/nakhodka/anchors.txt` (41 точка).
+- Не создавать синтетические вершины и не заменять реальные координаты выдуманной геометрией.
+- После любого упрощения или изменения пересчитывать средний шаг и максимальный разрыв; лимиты — 50 м и 150 м.
 
-## Canonical route
+## Офлайн-ресурсы
+- Рельеф: `data/dem/` — 15 локальных Terrarium DEM tiles.
+- Дороги: `data/nakhodka-roads.geojson`.
+- Здания: `data/nakhodka-buildings.geojson`.
+- Все эти ресурсы поставляются внутри проекта. Во время игры сетевые запросы запрещены.
+- Скрипты в корневом `tools/` могут загружать или перестраивать данные на этапе разработки; это не runtime-код.
 
-- `data/route-centerline.geojson` is the authoritative route geometry.
-- It contains 261 centerline vertices and 41 ordered Yandex control points.
-- Do not edit, reorder, simplify, or replace these coordinates without explicit route review.
-- The route is projected into local metric coordinates at runtime.
+## Игровая реализация
+- `scripts/main.gd` — гоночная сцена, окружение, HUD и соперник.
+- `scripts/road_builder.gd`, `terrain_builder.gd`, `context_builder.gd` — дорога, DEM и окружение.
+- `scripts/levorg_vm4_model.gd`, `honda_crz_zf2_model.gd` — процедурные модели машин.
+- `scripts/vehicle_controller.gd`, `rival_driver.gd` — управление и ИИ.
+- `icon.svg` — иконка приложения.
 
-## Current implementation status
-
-- Builds an asphalt ribbon and collision from the canonical route.
-- Loads terrain elevation from AWS Terrain Tiles (Mapzen Terrarium, zoom 15).
-- **Important: terrain is not yet fully offline.** A fresh installation currently downloads elevation tiles and caches them under `user://dem_cache`. This must be replaced by baked, bundled terrain data before an offline release.
-- Uses a custom `RigidBody3D` vehicle prototype with raycast suspension and simplified tire forces.
-- The visible car is still a temporary box-based proxy, not a realistic Levorg model.
-- Touch controls are generated for Android; keyboard controls are available on desktop.
-- Automated headless route and game-system checks are included.
-
-## Visual and vehicle roadmap
-
-1. Validate the Godot 4.8 Mobile renderer and Android export on the target Adreno device.
-2. Evaluate reusable open-source racing starter projects and licensed vehicle/environment assets; integrate components rather than importing an unrelated full game.
-3. Replace the box proxy with a properly licensed Subaru Levorg VM4 2014 model, including wheels, glass, lights, interior, and material maps.
-4. Replace simplified vehicle forces with a tuned vehicle physics model: suspension geometry, tire grip, drivetrain, braking, and weight transfer.
-5. Bake real elevation data into project resources so the route and terrain work without network access.
-6. Improve road cross-section, shoulders, markings, barriers, roadside vegetation, buildings, lighting, and distant scenery.
-7. Profile and optimize the Android build without sacrificing the visual target unnecessarily.
-
-## Android build
-
-The Android export workflow uses the matching Godot 4.8 Android source template and validates route data, game systems, APK signatures, package ID, SDK levels, ABI, ZIP integrity, and checksums. APKs from experimental branches are retained as workflow artifacts; only the `godot-dev` branch publishes the named release.
-
-## Attribution
-
-The road-network source data is OpenStreetMap-derived and subject to ODbL attribution. Any third-party starter kit, vehicle, texture, or environment asset must have its license checked and attribution preserved before inclusion.
+## Проверки и Android
+GitHub Actions выполняет импорт Godot, проверку офлайн-ресурсов и трассы, smoke-тест игровых систем, экспорт Android APK, проверку подписи v2/v3, ABI, разрешений, ZIP-целостности и SHA-256.
