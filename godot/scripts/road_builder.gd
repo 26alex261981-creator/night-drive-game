@@ -62,6 +62,7 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	_add_offset_strip(points, -half_width + 0.34, -half_width + 0.22, MARKING_Y, marking_material, root, true)
 	_add_broken_center_line(points, MARKING_Y, marking_material, root)
 	_add_delineators(points, half_width + 0.82, root)
+	_add_curve_guardrails(points, half_width + 2.0, root)
 	return root
 
 
@@ -244,3 +245,74 @@ static func add_flat_ground_collision(parent: Node, ground_size: Vector2, surfac
 	body.add_child(shape)
 	parent.add_child(body)
 	return body
+
+
+## Guardrails are restricted to sustained sharper bends. Straight sections stay open;
+## the outer side is selected from the signed change in route heading.
+static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: float, parent: Node) -> void:
+	if points.size() < 3:
+		return
+	var total := _total_length(points)
+	var sample_step := 4.0
+	var sample_count := int(floor(total / sample_step)) + 1
+	var positions: Array[Vector3] = []
+	var sides: Array[int] = []
+	var active: Array[bool] = []
+	for sample_index in range(sample_count):
+		var distance := minf(float(sample_index) * sample_step, total)
+		var before := _tangent_at_distance(points, maxf(0.0, distance - 9.0), total)
+		var after := _tangent_at_distance(points, minf(total, distance + 9.0), total)
+		var signed_turn := before.x * after.z - before.z * after.x
+		var turn_angle := absf(atan2(signed_turn, clampf(before.dot(after), -1.0, 1.0)))
+		positions.append(_sample_at_distance(points, distance))
+		# 11 degrees over an 18 m window: avoid fitting rails to gentle bends.
+		active.append(turn_angle >= deg_to_rad(11.0))
+		sides.append(-1 if signed_turn > 0.0 else 1)
+	var post_mesh := BoxMesh.new()
+	post_mesh.size = Vector3(0.12, 0.76, 0.12)
+	var post_transforms: Array[Transform3D] = []
+	var rail_surface := SurfaceTool.new()
+	rail_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rail_half_height := 0.065
+	var rail_height := 0.68
+	var rail_count := 0
+	for i in range(sample_count - 1):
+		if not active[i] or not active[i + 1] or sides[i] != sides[i + 1]:
+			continue
+		var side := Vector3(-_tangent_at_distance(points, float(i) * sample_step, total).z, 0.0,
+			_tangent_at_distance(points, float(i) * sample_step, total).x) * float(sides[i])
+		var a := positions[i] + side * lateral_offset + Vector3.UP * rail_height
+		var b := positions[i + 1] + side * lateral_offset + Vector3.UP * rail_height
+		var lateral := side * rail_half_height
+		_append_quad(rail_surface, a - lateral, a + lateral, b - lateral, b + lateral, false)
+		if i == 0 or not active[i - 1] or sides[i - 1] != sides[i]:
+			post_transforms.append(Transform3D(Basis.IDENTITY, positions[i] + side * lateral_offset + Vector3.UP * 0.38))
+		post_transforms.append(Transform3D(Basis.IDENTITY, positions[i + 1] + side * lateral_offset + Vector3.UP * 0.38))
+		rail_count += 1
+	if rail_count == 0:
+		return
+	var rail_mesh := MeshInstance3D.new()
+	rail_mesh.name = "CurveGuardrailBeams"
+	rail_surface.generate_normals()
+	rail_mesh.mesh = rail_surface.commit()
+	var rail_material := StandardMaterial3D.new()
+	rail_material.albedo_color = Color(0.48, 0.51, 0.53)
+	rail_material.metallic = 0.62
+	rail_material.roughness = 0.48
+	rail_mesh.material_override = rail_material
+	parent.add_child(rail_mesh)
+	var posts_multi := MultiMesh.new()
+	posts_multi.transform_format = MultiMesh.TRANSFORM_3D
+	posts_multi.mesh = post_mesh
+	posts_multi.instance_count = post_transforms.size()
+	for i in range(post_transforms.size()):
+		posts_multi.set_instance_transform(i, post_transforms[i])
+	var posts := MultiMeshInstance3D.new()
+	posts.name = "CurveGuardrailPosts"
+	posts.multimesh = posts_multi
+	var post_material := StandardMaterial3D.new()
+	post_material.albedo_color = Color(0.35, 0.37, 0.38)
+	post_material.metallic = 0.45
+	post_material.roughness = 0.62
+	posts.material_override = post_material
+	parent.add_child(posts)
