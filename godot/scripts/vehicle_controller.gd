@@ -11,6 +11,8 @@ class_name VehicleController
 @export var suspension_stiffness := 36000.0
 @export var suspension_damping := 4200.0
 @export var tire_grip := 7.5
+@export var tire_friction_coefficient := 1.15
+@export var handbrake_friction_coefficient := 0.72
 @export var handbrake_grip := 2.2
 @export var max_speed_kmh := 190.0
 @export var vehicle_model_scene: PackedScene
@@ -111,6 +113,13 @@ func _physics_process(delta: float) -> void:
 			longitudinal_force -= signf(longitudinal_speed) * minf(brake, absf(longitudinal_speed) * mass * 2.0) * (1.0 if braking_input > 0.0 else 0.35)
 		if handbrake and i >= 2:
 			longitudinal_force -= signf(longitudinal_speed) * minf(brake_force * 0.8, absf(longitudinal_speed) * mass * 2.0)
+		# Keep the combined lateral/longitudinal tire force inside the available contact-patch grip.
+		var friction_limit := spring * (handbrake_friction_coefficient if handbrake and i >= 2 else tire_friction_coefficient)
+		var requested_force := Vector2(lateral_force, longitudinal_force)
+		if requested_force.length() > friction_limit:
+			requested_force = requested_force.normalized() * friction_limit
+		lateral_force = requested_force.x
+		longitudinal_force = requested_force.y
 		var tire_force := wheel_right * lateral_force + wheel_forward * longitudinal_force
 		apply_force(tire_force, hit_position - global_position)
 		wheel_node.global_position = hit_position + global_transform.basis.y * 0.34
