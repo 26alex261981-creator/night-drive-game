@@ -165,24 +165,64 @@ def route_from_osrm_match(anchors):
     return stitch_chunks(chunks),{"chunks":len(chunks)},"OSRM match (chunked)"
 
 def route_from_overpass(anchors):
-    # Use the OSM core map API to retain original node IDs and build a connected
-    # drivable-road graph. The output consists only of surveyed OSM node coordinates.
+    # Prefer Overpass's raw way/node graph. The core OSM map API is diagnostic-only
+    # fallback: it can expose source sparsity but is not accepted as final route source.
     import heapq
-    map_url="https://api.openstreetmap.org/api/0.6/map?bbox=132.808,42.776,132.854,42.793"
-    req=urllib.request.Request(map_url,headers={"User-Agent":"NakhodkaRoadRace-build/1.0","Accept":"application/xml"})
-    with urllib.request.urlopen(req,timeout=40) as response:
-        root=ET.fromstring(response.read())
-    nodes={node.attrib["id"]:(float(node.attrib["lon"]),float(node.attrib["lat"])) for node in root.findall("node")}
+    query='[out:json][timeout:30];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service)$"](42.776,132.808,42.793,132.854);(._;>;);out body qt;'
+    encoded=urllib.parse.urlencode({"data":query}).encode("utf-8")
+    endpoints=[
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+        "https://overpass.nchc.org.tw/api/interpreter"
+    ]
+    errors=[]
+    payload=None
+    for endpoint in endpoints:
+        req=urllib.request.Request(endpoint,data=encoded,
+            headers={"User-Agent":"NakhodkaRoadRace-build/1.0","Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"})
+        try:
+            with urllib.request.urlopen(req,timeout=20) as response:
+                payload=json.loads(response.read().decode("utf-8"))
+            break
+        except Exception as exc:
+            errors.append(endpoint+": "+str(exc)[:250])
+    nodes={}
+    way_records=[]
+    source_label="Overpass OSM road graph"
+    if payload is not None:
+        for element in payload.get("elements",[]):
+            if element.get("type")=="node":
+                nodes[str(element["id"])]=(float(element["lon"]),float(element["lat"]))
+        for element in payload.get("elements",[]):
+            if element.get("type")=="way":
+                tags=element.get("tags",{})
+                refs=[str(ref) for ref in element.get("nodes",[])]
+                way_records.append((tags,refs))
+    if not way_records:
+        # Public OSM map API is only used to report diagnostic source density.
+        map_url="https://api.openstreetmap.org/api/0.6/map?bbox=132.808,42.776,132.854,42.793"
+        req=urllib.request.Request(map_url,headers={"User-Agent":"NakhodkaRoadRace-build/1.0","Accept":"application/xml"})
+        try:
+            with urllib.request.urlopen(req,timeout=40) as response:
+                root=ET.fromstring(response.read())
+            nodes={node.attrib["id"]:(float(node.attrib["lon"]),float(node.attrib["lat"])) for node in root.findall("node")}
+            for way in root.findall("way"):
+                tags={tag.attrib.get("k"):tag.attrib.get("v") for tag in way.findall("tag")}
+                refs=[nd.attrib["ref"] for nd in way.findall("nd")]
+                way_records.append((tags,refs))
+            source_label="OpenStreetMap core API road graph (diagnostic only)"
+        except Exception as exc:
+            errors.append("OSM core API: "+str(exc)[:300])
     graph={}
     way_count=0
     penalties={"motorway":1.0,"trunk":1.0,"primary":1.0,"secondary":1.02,
         "tertiary":1.08,"unclassified":1.12,"residential":1.18,"service":1.35}
-    for way in root.findall("way"):
-        tags={tag.attrib.get("k"):tag.attrib.get("v") for tag in way.findall("tag")}
+    for tags,refs in way_records:
         highway=tags.get("highway","")
         if highway not in penalties:
             continue
-        refs=[nd.attrib["ref"] for nd in way.findall("nd") if nd.attrib["ref"] in nodes]
+        refs=[ref for ref in refs if ref in nodes]
         if len(refs)<2:
             continue
         way_count+=1
@@ -194,15 +234,14 @@ def route_from_overpass(anchors):
             graph.setdefault(u,[]).append((v,cost))
             graph.setdefault(v,[]).append((u,cost))
     if not graph:
-        raise RuntimeError("OSM core API returned no connected drivable-road graph")
+        raise RuntimeError("No connected drivable-road graph from Overpass or OSM core API: "+" | ".join(errors))
     node_ids=list(graph.keys())
     snapped=[]
     snap_offsets=[]
-    for i,anchor in enumerate(anchors):
+    for anchor in anchors:
         nearest=min(node_ids,key=lambda node_id:haversine(anchor,nodes[node_id]))
-        offset=haversine(anchor,nodes[nearest])
         snapped.append(nearest)
-        snap_offsets.append(offset)
+        snap_offsets.append(haversine(anchor,nodes[nearest]))
     def shortest_path(source,target):
         distances={source:0.0}
         previous={}
@@ -243,7 +282,7 @@ def route_from_overpass(anchors):
     if len(coords)<2:
         raise RuntimeError("OSM road graph produced fewer than two route nodes")
     return coords,{"distance_m":sum(haversine(a,b) for a,b in zip(coords,coords[1:])),"way_count":way_count,
-        "snapped_anchor_offsets_m":[round(value,2) for value in snap_offsets]},"OpenStreetMap core API road graph"
+        "snapped_anchor_offsets_m":[round(value,2) for value in snap_offsets]},source_label
 
 
 def main():
@@ -266,6 +305,8 @@ def main():
             for anchor in anchors:
                 point=local_xy(anchor,anchors[0][0],anchors[0][1])
                 anchor_offsets.append(min(point_segment_distance(point,anchor_xy[j],anchor_xy[j+1]) for j in range(len(anchor_xy)-1)))
+            approved_source=candidate_source.startswith(("Valhalla","OSRM match","Overpass"))
+            accepted=mean_step<=25 and max_step<=50 and max(anchor_offsets)<=MAX_ANCHOR_OFFSET_M and approved_source
             attempts.append({"source":candidate_source,"vertices":len(candidate),
                              "distance_m":round(sum(steps),2),
                              "mean_step_m":round(mean_step,3),"min_step_m":round(min(steps),3),
@@ -273,8 +314,8 @@ def main():
                              "max_step_endpoints_lon_lat":[candidate[worst_index],candidate[worst_index+1]],
                              "max_anchor_offset_m":round(max(anchor_offsets),3),
                              "anchor_offsets_m":[round(value,2) for value in anchor_offsets],
-                             "accepted_density":mean_step<=25 and max_step<=50})
-            if mean_step<=25 and max_step<=50:
+                             "approved_source":approved_source,"accepted_density":accepted})
+            if accepted:
                 coords,meta,source=candidate,candidate_meta,candidate_source
                 break
         except Exception as exc:
