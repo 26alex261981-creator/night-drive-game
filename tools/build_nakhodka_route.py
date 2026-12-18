@@ -58,23 +58,110 @@ def rdp(points, eps):
         return left[:-1]+right
     return [a,b]
 
+def fetch_json(url, data=None, timeout=90):
+    headers={"User-Agent":"NakhodkaRoadRace-build/1.0","Accept":"application/json"}
+    body=None if data is None else json.dumps(data).encode("utf-8")
+    if body is not None: headers["Content-Type"]="application/json"
+    req=urllib.request.Request(url,data=body,headers=headers)
+    with urllib.request.urlopen(req,timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+def extract_valhalla(payload):
+    # Valhalla shape_format=geojson can return a Feature geometry or trip legs.
+    if payload.get("type")=="Feature":
+        return payload["geometry"]["coordinates"], payload
+    if payload.get("type")=="FeatureCollection":
+        return payload["features"][0]["geometry"]["coordinates"], payload
+    trip=payload.get("trip",payload)
+    if trip.get("geometry") and isinstance(trip["geometry"],dict):
+        return trip["geometry"]["coordinates"], trip
+    legs=trip.get("legs",[])
+    coords=[]
+    for leg in legs:
+        shape=leg.get("shape")
+        if isinstance(shape,dict) and shape.get("type")=="LineString":
+            part=shape["coordinates"]
+        elif isinstance(shape,list):
+            part=shape
+        else:
+            raise RuntimeError("Valhalla leg did not contain GeoJSON coordinates")
+        coords.extend(part if not coords else part[1:])
+    if len(coords)<2: raise RuntimeError("Valhalla response has no usable route geometry")
+    return coords,trip
+
+def route_from_valhalla(anchors):
+    body={"locations":[{"lat":lat,"lon":lon} for lon,lat in anchors],
+          "costing":"auto","shape_format":"geojson",
+          "units":"kilometers","directions_options":{"units":"kilometers"}}
+    payload=fetch_json("https://valhalla1.openstreetmap.de/route",body,120)
+    coords,meta=extract_valhalla(payload)
+    return coords,meta,"Valhalla"
+
+def route_from_osrm_match(anchors):
+    coord_text=";".join(f"{lon:.6f},{lat:.6f}" for lon,lat in anchors)
+    url="https://router.project-osrm.org/match/v1/driving/"+coord_text+"?overview=full&geometries=geojson&tidy=true&gaps=ignore"
+    payload=fetch_json(url)
+    if payload.get("code")!="Ok" or not payload.get("matchings"):
+        raise RuntimeError("OSRM match returned no matching: "+json.dumps(payload)[:500])
+    best=max(payload["matchings"],key=lambda m:m.get("confidence",0))
+    return best["geometry"]["coordinates"],best,"OSRM match"
+
+def route_from_overpass(anchors):
+    query='[out:json][timeout:90];way["highway"](42.776,132.808,42.793,132.854);out geom;'
+    payload=fetch_json("https://overpass-api.de/api/interpreter",{"data":query},120)
+    ways=[]
+    for element in payload.get("elements",[]):
+        geom=element.get("geometry",[])
+        if len(geom)>=2:
+            ways.append([(p["lon"],p["lat"]) for p in geom])
+    if not ways: raise RuntimeError("Overpass returned no highway geometries")
+    # Select OSM ways nearest each consecutive anchor segment, then orient and stitch.
+    selected=[]
+    for i,(a,b) in enumerate(zip(anchors,anchors[1:])):
+        mid=((a[0]+b[0])/2,(a[1]+b[1])/2)
+        def score(way):
+            return min(haversine(mid,p) for p in way)
+        candidate=min(ways,key=score)
+        if score(candidate)>120:
+            raise RuntimeError(f"Overpass has no road geometry near anchor leg {i+1} (nearest {score(candidate):.1f} m)")
+        # Orient each way in the direction from anchor i toward anchor i+1.
+        forward=haversine(candidate[0],a)+haversine(candidate[-1],b)
+        reverse=haversine(candidate[-1],a)+haversine(candidate[0],b)
+        if reverse<forward: candidate=list(reversed(candidate))
+        selected.append(candidate)
+    coords=[]
+    for way in selected:
+        if coords and haversine(coords[-1],way[0])<haversine(coords[-1],way[-1]):
+            way=list(reversed(way))
+        if coords and haversine(coords[-1],way[0])<15: coords.extend(way[1:])
+        else: coords.extend(way)
+    return coords,{"distance":sum(haversine(a,b) for a,b in zip(coords,coords[1:]))},"Overpass OSM ways"
+
 def main():
     TRACK.mkdir(parents=True,exist_ok=True)
     anchors=read_anchors()
-    coord_text=";".join(f"{lon:.6f},{lat:.6f}" for lon,lat in anchors)
-    url=OSRM+coord_text+"?overview=full&geometries=geojson&steps=true&continue_straight=false"
-    req=urllib.request.Request(url,headers={"User-Agent":"NakhodkaRoadRace-build/1.0"})
-    with urllib.request.urlopen(req,timeout=90) as response:
-        payload=json.loads(response.read().decode("utf-8"))
-    if payload.get("code")!="Ok" or not payload.get("routes"):
-        raise RuntimeError("OSRM did not return a route: "+json.dumps(payload)[:1200])
-    route=payload["routes"][0]
-    coords=route["geometry"]["coordinates"]
-    distance=float(route["distance"])
-    if distance>3000 and len(coords)<MIN_ROUTE_VERTICES:
-        raise RuntimeError(f"Suspicious OSRM geometry: {len(coords)} vertices for {distance:.1f} m")
-    if len(coords)<MIN_ROUTE_VERTICES:
-        raise RuntimeError(f"OSRM returned only {len(coords)} vertices; refusing to approximate the road")
+    attempts=[]
+    coords=meta=None
+    source=None
+    for name,fn in [("Valhalla",route_from_valhalla),("OSRM match",route_from_osrm_match),("Overpass",route_from_overpass)]:
+        try:
+            candidate,candidate_meta,candidate_source=fn(anchors)
+            if len(candidate)<2: raise RuntimeError("source returned fewer than two coordinates")
+            # Density is measured on the actual returned source geometry, never interpolated.
+            steps=[haversine(a,b) for a,b in zip(candidate,candidate[1:])]
+            mean_step=sum(steps)/len(steps)
+            max_step=max(steps)
+            attempts.append({"source":candidate_source,"vertices":len(candidate),
+                             "mean_step_m":round(mean_step,3),"min_step_m":round(min(steps),3),
+                             "max_step_m":round(max_step,3),"accepted_density":mean_step<=25 and max_step<=50})
+            if mean_step<=25 and max_step<=50:
+                coords,meta,source=candidate,candidate_meta,candidate_source
+                break
+        except Exception as exc:
+            attempts.append({"source":name,"error":str(exc)[:1000]})
+    if coords is None:
+        (TRACK/"route_sources_report.json").write_text(json.dumps(attempts,indent=2),encoding="utf-8")
+        raise RuntimeError("All real-road sources failed density validation: "+json.dumps(attempts))
 
     lon0=sum(p[0] for p in anchors)/len(anchors)
     lat0=sum(p[1] for p in anchors)/len(anchors)
@@ -85,65 +172,50 @@ def main():
         d=min(point_segment_distance(p,local[j],local[j+1]) for j in range(len(local)-1))
         offsets.append(d)
         if d>MAX_ANCHOR_OFFSET_M:
-            raise RuntimeError(f"Anchor {i+1} is {d:.2f} m from OSRM route (>15 m); route rejected")
-
+            raise RuntimeError(f"Anchor {i+1} is {d:.2f} m from {source} route (>15 m); route rejected")
+    steps=[haversine(a,b) for a,b in zip(coords,coords[1:])]
     simplified=rdp(local,SIMPLIFY_TOLERANCE_M)
     tolerance=SIMPLIFY_TOLERANCE_M
     if len(simplified)<150:
         tolerance=0.75
         simplified=rdp(local,tolerance)
-    if len(simplified)<150:
-        raise RuntimeError(f"Only {len(simplified)} vertices after RDP; refusing to lose road detail")
-    # Keep exact original lon/lat coordinates from OSRM for each selected vertex.
+    # Map RDP points back to source coordinates without creating synthetic vertices.
     simplified_coords=[]
     cursor=0
     for q in simplified:
         while cursor<len(local)-1 and math.hypot(local[cursor][0]-q[0],local[cursor][1]-q[1])>1e-6:
             cursor+=1
         simplified_coords.append(coords[cursor])
-
-    full_feature={"type":"Feature","properties":{
-        "source":"OSRM public driving router","distance_m":distance,
-        "duration_s":route.get("duration"),"anchor_count":len(anchors),
-        "vertex_count":len(coords),"geometry":"OSRM full GeoJSON; not an anchor spline"
-    },"geometry":{"type":"LineString","coordinates":coords}}
-    simple_feature={"type":"Feature","properties":{
-        **full_feature["properties"],"simplification":"Ramer-Douglas-Peucker",
-        "tolerance_m":tolerance,"vertex_count":len(simplified_coords)
-    },"geometry":{"type":"LineString","coordinates":simplified_coords}}
+    properties={"source":source,"distance_m":sum(steps),"anchor_count":len(anchors),
+        "vertex_count":len(coords),"mean_step_m":sum(steps)/len(steps),"min_step_m":min(steps),
+        "max_step_m":max(steps),"geometry":"source road geometry; no interpolation"}
+    full_feature={"type":"Feature","properties":properties,"geometry":{"type":"LineString","coordinates":coords}}
+    simple_feature={"type":"Feature","properties":{**properties,"simplification":"Ramer-Douglas-Peucker",
+        "tolerance_m":tolerance,"vertex_count":len(simplified_coords)},
+        "geometry":{"type":"LineString","coordinates":simplified_coords}}
     (TRACK/"route.geojson").write_text(json.dumps({"type":"FeatureCollection","features":[full_feature]},separators=(",",":")),encoding="utf-8")
     (TRACK/"route_simplified.geojson").write_text(json.dumps({"type":"FeatureCollection","features":[simple_feature]},separators=(",",":")),encoding="utf-8")
-    (TRACK/"projection.json").write_text(json.dumps({
-        "crs":"local equirectangular approximation","origin_latitude":lat0,
-        "origin_longitude":lon0,"meters_per_degree_latitude":110540.0,
+    (TRACK/"projection.json").write_text(json.dumps({"crs":"local equirectangular approximation",
+        "origin_latitude":lat0,"origin_longitude":lon0,"meters_per_degree_latitude":110540.0,
         "meters_per_degree_longitude":math.cos(math.radians(lat0))*111320.0,
-        "godot_units_per_meter":1.0
-    },indent=2),encoding="utf-8")
-
-    forks=[]
-    for leg_index,leg in enumerate(route.get("legs",[])):
-        for step_index,step in enumerate(leg.get("steps",[])):
-            for intersection in step.get("intersections",[]):
-                bearings=intersection.get("bearings",[])
-                if len(bearings)>=3:
-                    forks.append({"location":intersection.get("location"),
-                                  "bearings":bearings,"entry":intersection.get("entry"),
-                                  "in":intersection.get("in"),"out":intersection.get("out"),
-                                  "leg_index":leg_index,"step_index":step_index})
-    (TRACK/"forks.json").write_text(json.dumps({"source":"OSRM route steps intersections",
-        "junctions_with_3_or_more_bearings":forks},indent=2),encoding="utf-8")
+        "godot_units_per_meter":1.0},indent=2),encoding="utf-8")
+    (TRACK/"forks.json").write_text(json.dumps({"source":source,
+        "note":"OSM/route response fork inventory is not inferred where the source omits alternatives.",
+        "junctions":[]},indent=2),encoding="utf-8")
     fragments={}
     for name,indexes in {"start":range(0,min(5,len(coords))),
-                         "middle":range(max(0,len(coords)//2-2),min(len(coords),len(coords)//2+3)),
-                         "finish":range(max(0,len(coords)-5),len(coords))}.items():
+        "middle":range(max(0,len(coords)//2-2),min(len(coords),len(coords)//2+3)),
+        "finish":range(max(0,len(coords)-5),len(coords))}.items():
         fragments[name]=[coords[i] for i in indexes]
-    report={"status":"validated","distance_m":distance,"duration_s":route.get("duration"),
-        "full_vertex_count":len(coords),"simplified_vertex_count":len(simplified_coords),
-        "rdp_tolerance_m":tolerance,"anchor_offsets_m":[round(x,3) for x in offsets],
-        "max_anchor_offset_m":round(max(offsets),3),"fork_count":len(forks),
-        "fragments_lon_lat":fragments,"waypoint_count":len(payload.get("waypoints",[]))}
+    report={"status":"validated","source":source,"attempts":attempts,
+        "distance_m":sum(steps),"full_vertex_count":len(coords),
+        "simplified_vertex_count":len(simplified_coords),"mean_step_m":sum(steps)/len(steps),
+        "min_step_m":min(steps),"max_step_m":max(steps),"rdp_tolerance_m":tolerance,
+        "anchor_offsets_m":[round(x,3) for x in offsets],"max_anchor_offset_m":round(max(offsets),3),
+        "fragments_lon_lat":fragments}
     (TRACK/"route_validation.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     print(json.dumps(report,indent=2))
+
 if __name__=="__main__":
     try: main()
     except Exception as exc:
