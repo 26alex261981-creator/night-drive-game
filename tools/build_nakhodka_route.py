@@ -308,7 +308,7 @@ def main():
         simplified_coords.append(coords[cursor])
     properties={"kind":"route_centerline","source":source,"distance_m":sum(steps),"anchor_count":len(anchors),
         "vertex_count":len(coords),"mean_step_m":sum(steps)/len(steps),"min_step_m":min(steps),
-        "max_step_m":max(steps),"geometry":"source road geometry; no interpolation"}
+        "max_step_m":max(steps),"max_anchor_offset_m":max(offsets),"geometry":"source road geometry; no interpolation"}
     full_feature={"type":"Feature","properties":properties,"geometry":{"type":"LineString","coordinates":coords}}
     simple_feature={"type":"Feature","properties":{**properties,"simplification":"Ramer-Douglas-Peucker",
         "tolerance_m":tolerance,"vertex_count":len(simplified_coords)},
