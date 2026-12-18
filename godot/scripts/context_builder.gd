@@ -67,7 +67,7 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 
 	parent.add_child(root)
 	var building_count := _build_buildings(origin_lon, origin_lat, terrain, parent)
-	var vegetation_count := _build_roadside_vegetation(route_points, terrain, parent)
+	var vegetation_count := _build_roadside_vegetation(route_points, terrain, parent, origin_lon, origin_lat)
 	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "root": root}
 
 static func _build_buildings(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node) -> int:
@@ -250,7 +250,7 @@ static func _add_colored_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: V
 	_add_colored_triangle(surface, b, d, c, color)
 
 
-static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node) -> int:
+static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, origin_lon: float, origin_lat: float) -> int:
 	if route_points.size() < 2:
 		return 0
 	var total := 0.0
@@ -285,6 +285,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	var trunk_transforms: Array[Transform3D] = []
 	var crown_transforms: Array[Transform3D] = []
 	var pine_transforms: Array[Transform3D] = []
+	var building_clearance := _load_building_clearance_polygons(origin_lon, origin_lat)
 
 	var distance := 13.0
 	while distance < total - 12.0:
@@ -297,6 +298,12 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 				if rng.randf() < 0.88:
 					var offset := rng.randf_range(22.0, 58.0)
 					var position: Vector3 = point + side * float(sign_value) * offset
+					# Avoid steep DEM faces and mapped building footprints; trees must sit
+					# on plausible ground and leave a small clearance around real structures.
+					if terrain.slope_for_local_position(position) > 0.62:
+						continue
+					if _is_near_building_footprint(position, building_clearance, 5.0):
+						continue
 					position.y = terrain.height_for_local_position(position)
 					var trunk_height := rng.randf_range(2.4, 3.8)
 					var crown_scale := rng.randf_range(2.1, 3.5)
@@ -352,6 +359,42 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	parent.add_child(pines)
 	return trunk_transforms.size()
 
+
+
+static func _load_building_clearance_polygons(origin_lon: float, origin_lat: float) -> Array[PackedVector2Array]:
+	var result: Array[PackedVector2Array] = []
+	var file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
+	if file == null:
+		return result
+	var parsed = JSON.parse_string(file.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return result
+	for feature in parsed.get("features", []):
+		var geometry: Dictionary = feature.get("geometry", {})
+		if geometry.get("type", "") != "Polygon":
+			continue
+		var rings: Array = geometry.get("coordinates", [])
+		if rings.is_empty():
+			continue
+		var polygon := PackedVector2Array()
+		for coordinate in rings[0]:
+			if coordinate is Array and coordinate.size() >= 2:
+				var local := _geo_to_local(float(coordinate[0]), float(coordinate[1]), origin_lon, origin_lat)
+				polygon.append(Vector2(local.x, local.z))
+		if polygon.size() >= 4:
+			result.append(polygon)
+	return result
+
+
+static func _is_near_building_footprint(position: Vector3, polygons: Array[PackedVector2Array], clearance: float) -> bool:
+	var point := Vector2(position.x, position.z)
+	for polygon in polygons:
+		if Geometry2D.is_point_in_polygon(point, polygon):
+			return true
+		for i in range(polygon.size() - 1):
+			if Geometry2D.get_closest_point_to_segment(point, polygon[i], polygon[i + 1]).distance_to(point) < clearance:
+				return true
+	return false
 
 static func _sample_route_distance(points: PackedVector3Array, distance: float) -> Vector3:
 	var remaining := maxf(distance, 0.0)

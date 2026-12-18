@@ -84,6 +84,19 @@ func height_for_local_position(local_position: Vector3) -> float:
 	var py := _origin_pixel.y - local_position.z * _pixel_scale
 	return _height_at_global_pixel(px, py) - _base_height
 
+## Returns local ground gradient magnitude (rise/run) from central DEM samples.
+## Used by scenery placement to keep trees off exposed, very steep terrain.
+func slope_for_local_position(local_position: Vector3, sample_radius: float = 3.0) -> float:
+	var radius := maxf(sample_radius, 0.5)
+	var west := height_for_local_position(local_position + Vector3.LEFT * radius)
+	var east := height_for_local_position(local_position + Vector3.RIGHT * radius)
+	var north := height_for_local_position(local_position + Vector3.FORWARD * radius)
+	var south := height_for_local_position(local_position + Vector3.BACK * radius)
+	var dx := (east - west) / (2.0 * radius)
+	var dz := (south - north) / (2.0 * radius)
+	return Vector2(dx, dz).length()
+
+
 func _geo_to_global_pixel(lon_deg: float, lat_deg: float) -> Vector2:
 	var n := float(1 << TILE_ZOOM)
 	var lon := deg_to_rad(lon_deg)
