@@ -16,6 +16,10 @@ var _pixel_scale := float((1 << TILE_ZOOM) * TILE_SIZE) / EARTH_CIRCUMFERENCE
 var _base_height := 0.0
 
 func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Dictionary:
+	var cache_dir := ProjectSettings.globalize_path("user://dem_cache")
+	var dir_error := DirAccess.make_dir_recursive_absolute(cache_dir)
+	if dir_error != OK and dir_error != ERR_ALREADY_EXISTS:
+		return {"ok": false, "error": "Не удалось создать каталог кэша DEM: " + error_string(dir_error)}
 	_origin_pixel = _geo_to_global_pixel(route_origin_lon, route_origin_lat)
 	var pending_requests: Array[Dictionary] = []
 
@@ -38,6 +42,11 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Di
 				_cleanup_requests(pending_requests)
 				return {"ok": false, "error": "Не удалось запустить загрузку DEM tile %d/%d/%d" % [TILE_ZOOM, tile_x, tile_y]}
 			pending_requests.append({"request": request, "key": key, "cache_path": cache_path})
+
+	var expected_tiles := (TILE_X_MAX - TILE_X_MIN + 1) * (TILE_Y_MAX - TILE_Y_MIN + 1)
+	if _tiles.size() + pending_requests.size() != expected_tiles:
+		_cleanup_requests(pending_requests)
+		return {"ok": false, "error": "Неполный набор DEM-тайлов: %d из %d" % [_tiles.size() + pending_requests.size(), expected_tiles]}
 
 	for task in pending_requests:
 		var request: HTTPRequest = task["request"]
@@ -90,7 +99,7 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Di
 func height_for_local_position(local_position: Vector3) -> float:
 	var px := _origin_pixel.x + local_position.x * _pixel_scale
 	var py := _origin_pixel.y - local_position.z * _pixel_scale
-	return _height_at_global_pixel(int(round(px)), int(round(py))) - _base_height
+	return _height_at_global_pixel(px, py) - _base_height
 
 func _geo_to_global_pixel(lon_deg: float, lat_deg: float) -> Vector2:
 	var n := float(1 << TILE_ZOOM)
@@ -117,7 +126,20 @@ func _cleanup_requests(tasks: Array[Dictionary]) -> void:
 		if is_instance_valid(request):
 			request.queue_free()
 
-func _height_at_global_pixel(global_px: int, global_py: int) -> float:
+func _height_at_global_pixel(global_px: float, global_py: float) -> float:
+	var x0 := floori(global_px)
+	var y0 := floori(global_py)
+	var fx := global_px - float(x0)
+	var fy := global_py - float(y0)
+	var h00 := _height_at_integer_pixel(x0, y0)
+	var h10 := _height_at_integer_pixel(x0 + 1, y0)
+	var h01 := _height_at_integer_pixel(x0, y0 + 1)
+	var h11 := _height_at_integer_pixel(x0 + 1, y0 + 1)
+	var top := lerpf(h00, h10, fx)
+	var bottom := lerpf(h01, h11, fx)
+	return lerpf(top, bottom, fy)
+
+func _height_at_integer_pixel(global_px: int, global_py: int) -> float:
 	var tile_x := floori(float(global_px) / TILE_SIZE)
 	var tile_y := floori(float(global_py) / TILE_SIZE)
 	var image: Image = _tiles.get(Vector2i(tile_x, tile_y))
