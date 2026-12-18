@@ -5,7 +5,7 @@ This is the only active working line for the Nakhodka Road Race project.
 ## Active project
 - Repository: 26alex261981-creator/night-drive-game
 - Active working branch: `work/dec18-baseline`
-- Working HEAD at the time of this manifest update: `a5fafdab66f5fd4928fc5b6741b921bed92a05d9`
+- Working HEAD before this manifest update: `8a5bece01e441383a6ec534c2b6db5fa8c59a2af`
 - Historical verified Android build: GitHub Actions run #130, ID `50222424472`
 - Build branch: `feature/road-surface-pass`
 - Build commit: `01ad4ee0a137af5f2a03ce1ac3fdd3d187cf8abf`
@@ -17,10 +17,10 @@ Branches explicitly not to use: `feature/offline-nakhodka-world`, `fix/android-s
 
 ## The only canonical 3D vehicle models
 
-The two current Library files are the only approved working GLBs. All earlier numbered candidates, prototype files, and intermediate ZIP packages were retired from the Library.
+These two Library files are the only approved working GLBs. All earlier numbered candidates, prototype files, and intermediate ZIP packages were moved to Library trash.
 
 ### Honda CR-Z ZF2, 2013
-- Canonical Library file: `honda_2013_ready(5).glb`
+- Canonical Library file: `honda_crz_zf2_2013_B584P.glb`
 - Vehicle paint: Honda B584P — Deep Sapphire Blue Pearl II.
 - GLB material name explicitly identifies `Honda_B584P_Deep_Sapphire_Blue_II_Pearl`.
 - Registration node/material: `Plate_Т717СЕ 125`; front and rear plate nodes are present.
@@ -29,14 +29,14 @@ The two current Library files are the only approved working GLBs. All earlier nu
 - Visual target: near-black blue in shadow (#050A18), deep sapphire in light (#12357A), restrained violet pearl at grazing angles (#2E1A5E), fine dense pearl and glossy clearcoat.
 
 ### Subaru Levorg VM4, 2014
-- Canonical Library file: `subaru_2014_ready(5).glb`
+- Canonical Library file: `subaru_levorg_vm4_2014_E8H.glb`
 - Required paint: Subaru E8H — Galaxy Blue Metallic (dark blue).
 - Registration node/material: `Plate_Р490ОК 125`; front and rear plate nodes are present.
 - Preserve accepted body geometry, plate geometry/placement, proportions, and scale.
 - Do not alter Subaru during Honda paint iterations.
 
 ## Godot import policy
-- Stable project-local filenames when importing: `honda_crz_zf2_2013_B584P.glb` and `subaru_levorg_vm4_2014_E8H.glb`.
+- Stable project-local filenames: `honda_crz_zf2_2013_B584P.glb` and `subaru_levorg_vm4_2014_E8H.glb`.
 - The two GLBs currently exist in the Library; they have not yet been copied into this Git branch. Do not claim that they are already bundled in the Godot project.
 - Copy only these two exact approved GLBs into `godot/assets/vehicles/` when preparing the next project commit.
 - Update vehicle scenes to reference project-local assets only after both files are present and verified.
