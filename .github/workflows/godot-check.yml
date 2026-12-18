@@ -31,4 +31,5 @@ jobs:
       - name: Validate canonical route data
         run: godot --headless --path godot --script res://scripts/validate_route.gd
       - name: Smoke-test road collision, fallback ground, and vehicle rig
+        if: always()
         run: timeout 90s godot --headless --path godot --script res://scripts/validate_game.gd
