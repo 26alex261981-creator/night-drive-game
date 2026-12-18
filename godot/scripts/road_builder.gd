@@ -194,7 +194,7 @@ static func _add_delineators(points: PackedVector3Array, lateral_offset: float, 
 		if tangent.length_squared() > 0.0001:
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
 			for sign_value in [-1.0, 1.0]:
-				var post_position := position + side * lateral_offset * sign_value + Vector3.UP * 0.36
+				var post_position: Vector3 = position + side * lateral_offset * sign_value + Vector3.UP * 0.36
 				post_transforms.append(Transform3D(Basis.IDENTITY, post_position))
 				reflector_transforms.append(Transform3D(Basis.IDENTITY, post_position + Vector3(0.0, 0.15, -0.055)))
 
