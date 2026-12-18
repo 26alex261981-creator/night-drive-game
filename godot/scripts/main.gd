@@ -18,7 +18,7 @@ func _ready() -> void:
 	)
 	if not terrain_result.get("ok", false):
 		push_error("DEM terrain unavailable: " + str(terrain_result.get("error", "unknown error")))
-		_add_flat_fallback(route_points)
+		_show_world_data_error(str(terrain_result.get("error", "unknown error")))
 		return
 
 	for i in range(route_points.size()):
@@ -32,6 +32,14 @@ func _ready() -> void:
 	add_child(road)
 	RoadBuilder.add_mesh_collision(road, self)
 	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self)
+
+	var context_result := NakhodkaContextBuilder.build_context(
+		float(route_data.x), float(route_data.y), terrain_builder, self
+	)
+	if not context_result.get("ok", false):
+		push_warning("Local map context unavailable: " + str(context_result.get("error", "unknown error")))
+	else:
+		print("Loaded local mapped context: %d road/path segments." % int(context_result.get("segments", 0)))
 
 	_add_start_car(route_points[0], route_points[1])
 	print("Loaded canonical route: %d vertices. DEM elevation range: %.1f–%.1f m." % [
@@ -76,24 +84,17 @@ func _setup_environment() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
-func _add_flat_fallback(points: PackedVector3Array) -> void:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.19, 0.28, 0.16)
-	var plane := MeshInstance3D.new()
-	var plane_mesh := PlaneMesh.new()
-	plane_mesh.size = Vector2(8500.0, 8500.0)
-	plane.mesh = plane_mesh
-	plane.material_override = material
-	plane.position = Vector3.ZERO
-	add_child(plane)
-	RoadBuilder.add_flat_ground_collision(self, plane_mesh.size, 0.0)
-	var road_material := StandardMaterial3D.new()
-	road_material.albedo_color = Color(0.105, 0.115, 0.125)
-	var road := RoadBuilder.build_road(points, ROAD_WIDTH, 0.018, road_material)
-	add_child(road)
-	RoadBuilder.add_mesh_collision(road, self)
-	RoadBuilder.add_road_details(points, ROAD_WIDTH, self)
-	_add_start_car(points[0], points[1])
+func _show_world_data_error(message: String) -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "WorldDataError"
+	add_child(layer)
+	var label := Label.new()
+	label.text = "НЕТ ДАННЫХ РЕЛЬЕФА\\n" + message + "\\nДобавьте локальные DEM-ресурсы в сборку."
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.add_theme_font_size_override("font_size", 22)
+	layer.add_child(label)
 
 func _add_start_car(start: Vector3, next_point: Vector3) -> void:
 	var car := VehicleController.new()
