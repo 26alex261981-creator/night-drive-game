@@ -252,7 +252,7 @@ def main():
         while cursor<len(local)-1 and math.hypot(local[cursor][0]-q[0],local[cursor][1]-q[1])>1e-6:
             cursor+=1
         simplified_coords.append(coords[cursor])
-    properties={"source":source,"distance_m":sum(steps),"anchor_count":len(anchors),
+    properties={"kind":"route_centerline","source":source,"distance_m":sum(steps),"anchor_count":len(anchors),
         "vertex_count":len(coords),"mean_step_m":sum(steps)/len(steps),"min_step_m":min(steps),
         "max_step_m":max(steps),"geometry":"source road geometry; no interpolation"}
     full_feature={"type":"Feature","properties":properties,"geometry":{"type":"LineString","coordinates":coords}}
