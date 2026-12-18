@@ -1,5 +1,5 @@
 name: Godot project validation
-# CI validates the full offline race scene, route and vehicle rigs.
+# CI verifies the offline race scene, terrain import and two-car AI start.
 
 on:
   push:
