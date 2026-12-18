@@ -38,7 +38,7 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 ## Adds shoulders, continuous edge lines, a broken centre line and simple roadside
 ## delineator posts. The details share the canonical route points and remain visual-only;
 ## the main road and DEM continue to provide collision.
-static func add_road_details(points: PackedVector3Array, road_width: float, parent: Node) -> Node3D:
+static func add_road_details(points: PackedVector3Array, road_width: float, parent: Node, terrain: TerrainBuilder = null) -> Node3D:
 	var root := Node3D.new()
 	root.name = "RoadDetails"
 	parent.add_child(root)
@@ -50,12 +50,19 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	shoulder_material.albedo_color = Color(0.19, 0.19, 0.17)
 	shoulder_material.roughness = 1.0
 
+	var gravel_material := StandardMaterial3D.new()
+	gravel_material.albedo_color = Color(0.31, 0.30, 0.26)
+	gravel_material.roughness = 1.0
+
 	var marking_material := StandardMaterial3D.new()
 	marking_material.albedo_color = Color(0.82, 0.83, 0.79)
 	marking_material.roughness = 0.88
 
-	_add_offset_strip(points, half_width, half_width + SHOULDER_WIDTH, SHOULDER_Y, shoulder_material, root, false)
-	_add_offset_strip(points, -half_width, -half_width - SHOULDER_WIDTH, SHOULDER_Y, shoulder_material, root, true)
+	# The inner shoulder is compacted dark material; the outer 0.4 m blends into gravel.
+	_add_offset_strip(points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain)
+	_add_offset_strip(points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain)
+	_add_offset_strip(points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain)
+	_add_offset_strip(points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain)
 
 	# Narrow solid edge lines, set slightly in from the asphalt edge.
 	_add_offset_strip(points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false)
@@ -94,7 +101,7 @@ static func _append_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector
 		surface.add_vertex(c)
 
 
-static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool) -> void:
+static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(points.size() - 1):
@@ -102,14 +109,30 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 		if tangent.length_squared() < 0.0001:
 			continue
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
-		var a := points[i] + Vector3.UP * y_offset
-		var b := points[i + 1] + Vector3.UP * y_offset
-		_append_quad(surface,
-			a + side * inner_offset,
-			a + side * outer_offset,
-			b + side * inner_offset,
-			b + side * outer_offset,
-			reverse)
+		var a := points[i]
+		var b := points[i + 1]
+		var a_inner := a + side * inner_offset
+		var a_outer := a + side * outer_offset
+		var b_inner := b + side * inner_offset
+		var b_outer := b + side * outer_offset
+		if terrain != null:
+			var span := maxf(absf(outer_offset - inner_offset), 0.001)
+			var inner_drop := 0.10
+			var outer_drop := 0.025
+			var inner_height := terrain.height_for_local_position(a_inner) + inner_drop
+			var outer_height := terrain.height_for_local_position(a_outer) + outer_drop
+			var b_inner_height := terrain.height_for_local_position(b_inner) + inner_drop
+			var b_outer_height := terrain.height_for_local_position(b_outer) + outer_drop
+			a_inner.y = inner_height
+			a_outer.y = outer_height
+			b_inner.y = b_inner_height
+			b_outer.y = b_outer_height
+		else:
+			a_inner.y += y_offset
+			a_outer.y += y_offset
+			b_inner.y += y_offset
+			b_outer.y += y_offset
+		_append_quad(surface, a_inner, a_outer, b_inner, b_outer, reverse)
 	surface.generate_normals()
 	var mesh_instance := MeshInstance3D.new()
 	mesh_instance.mesh = surface.commit()
