@@ -123,15 +123,29 @@ func _height_at_integer_pixel(global_px: int, global_py: int) -> float:
 	# Mapzen Terrarium encoding: elevation = R*256 + G + B/256 - 32768.
 	return color.r * 255.0 * 256.0 + color.g * 255.0 + color.b * 255.0 / 256.0 - 32768.0
 
-func _terrain_color(height: float, slope: float) -> Color:
+func _terrain_color(height: float, slope: float, local_x: float, local_z: float) -> Color:
 	var normalized := clampf((height - _min_height) / maxf(_max_height - _min_height, 1.0), 0.0, 1.0)
-	var color := Color(0.20, 0.31, 0.16).lerp(Color(0.31, 0.39, 0.20), normalized)
-	if height < _min_height + 3.0:
-		color = Color(0.48, 0.43, 0.30)
-	elif slope > 0.72:
-		color = Color(0.43, 0.40, 0.35)
-	elif slope > 0.38:
-		color = color.lerp(Color(0.34, 0.33, 0.27), 0.55)
+	# Base vegetation shifts gradually with elevation; no geometry or DEM values are altered.
+	var color := Color(0.16, 0.25, 0.13).lerp(Color(0.30, 0.37, 0.19), normalized)
+	if normalized < 0.12:
+		color = color.lerp(Color(0.39, 0.36, 0.25), 0.38)
+	elif normalized > 0.78:
+		color = color.lerp(Color(0.34, 0.36, 0.27), 0.28)
+
+	# Exposed steep faces become muted stone; gentler slopes retain forest ground cover.
+	if slope > 0.92:
+		color = Color(0.39, 0.38, 0.34).lerp(Color(0.48, 0.46, 0.41), normalized * 0.45)
+	elif slope > 0.58:
+		color = color.lerp(Color(0.38, 0.36, 0.30), clampf((slope - 0.58) / 0.55, 0.0, 0.72))
+	elif slope > 0.30:
+		color = color.lerp(Color(0.25, 0.27, 0.19), 0.22)
+
+	# Fine deterministic mottling breaks up large flat color patches without runtime noise textures.
+	var variation := sin(local_x * 0.071 + sin(local_z * 0.037)) * cos(local_z * 0.053 - local_x * 0.019)
+	var tint := 1.0 + variation * 0.055
+	color.r *= tint
+	color.g *= tint
+	color.b *= tint
 	return color
 
 func _create_mesh() -> MeshInstance3D:
@@ -167,7 +181,7 @@ func _create_mesh() -> MeshInstance3D:
 			var index := row * columns + column
 			vertices[index] = Vector3(local_x, elevation, local_z)
 			normals[index] = Vector3(-dx, 1.0, -dz).normalized()
-			colors[index] = _terrain_color(_height_at_global_pixel(px, py), slope)
+			colors[index] = _terrain_color(_height_at_global_pixel(px, py), slope, local_x, local_z)
 
 	for row in range(rows - 1):
 		for column in range(columns - 1):
