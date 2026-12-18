@@ -306,6 +306,24 @@ func _build_touch_controls() -> void:
 	_add_hold_button(root, "НАЗАД", "reverse", Vector2(-216, -208), Vector2(94, 82), true)
 	_add_hold_button(root, "ТОРМОЗ", "brake", Vector2(-216, -112), Vector2(94, 82), true)
 	_add_hold_button(root, "РУЧНИК", "handbrake", Vector2(-112, -104), Vector2(94, 72), true)
+	_add_restart_touch_button(root)
+
+func _add_restart_touch_button(root: Control) -> void:
+	var button := Button.new()
+	button.text = "СБРОС"
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(92, 54)
+	button.size = Vector2(92, 54)
+	button.anchor_left = 1.0
+	button.anchor_right = 1.0
+	button.offset_left = -116
+	button.offset_right = -24
+	button.offset_top = 24
+	button.offset_bottom = 78
+	button.add_theme_font_size_override("font_size", 16)
+	button.modulate = Color(1.0, 1.0, 1.0, 0.78)
+	button.pressed.connect(_restart_at_checkpoint)
+	root.add_child(button)
 
 func _add_hold_button(root: Control, caption: String, action: String, offset: Vector2, button_size: Vector2, right_side: bool) -> void:
 	var button := Button.new()
