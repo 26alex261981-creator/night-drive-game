@@ -209,8 +209,10 @@ func _build_wheels() -> void:
 func _build_camera() -> void:
 	_camera = Camera3D.new()
 	_camera.name = "FollowCamera"
-	_camera.position = Vector3(0.0, 4.3, 8.8)
-	_camera.rotation_degrees = Vector3(-17.0, 180.0, 0.0)
+	# Local +Z is behind the car (vehicle forward is -Z). Keep the camera facing -Z,
+	# toward the bonnet and the road ahead; the previous 180-degree yaw looked away.
+	_camera.position = Vector3(0.0, 6.2, 12.5)
+	_camera.rotation_degrees = Vector3(-24.0, 0.0, 0.0)
 	_camera.current = true
 	_camera.fov = 72.0
 	add_child(_camera)
