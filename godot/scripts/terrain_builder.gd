@@ -27,7 +27,7 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Di
 		for tile_x in range(TILE_X_MIN, TILE_X_MAX + 1):
 			var key := Vector2i(tile_x, tile_y)
 			var path := "%s/%d_%d_%d.png" % [DEM_DIR, TILE_ZOOM, tile_x, tile_y]
-			if not FileAccess.file_exists(path):
+			if not ResourceLoader.exists(path):
 				return {"ok": false, "error": "Отсутствует локальный DEM: " + path}
 			# Load through Godot's import pipeline so the DEM remains available in exported PCK/APK.
 			var texture := ResourceLoader.load(path) as Texture2D
