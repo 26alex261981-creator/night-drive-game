@@ -155,6 +155,14 @@ func _run_checks() -> void:
 	if typeof(buildings_data) != TYPE_DICTIONARY or buildings_data.get("features", []).size() < 1:
 		_fail("Bundled offline building footprints are invalid or empty.")
 		return
+	var export_preset := FileAccess.open("res://export_presets.cfg", FileAccess.READ)
+	if export_preset == null:
+		_fail("Android export preset is missing.")
+		return
+	var export_text := export_preset.get_as_text()
+	if not export_text.contains("permissions/internet=false") or export_text.contains("permissions/internet=true"):
+		_fail("Android build must not request the INTERNET permission.")
+		return
 
 	print("SMOKE 11: instantiate the actual Nakhodka race scene with bundled route and DEM")
 	var race_scene := load("res://scenes/main.tscn") as PackedScene
