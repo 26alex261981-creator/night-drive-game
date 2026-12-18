@@ -208,31 +208,55 @@ func _run_checks() -> void:
 	if race.get_node_or_null("DEM_Terrain_15_Offline") == null:
 		_fail("Actual race scene did not build bundled offline DEM terrain.")
 		return
-	if race.get_node_or_null("Levorg_Player") == null:
-		_fail("Actual race scene did not spawn the player Levorg.")
-		return
-	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
-	if rival == null or not rival.ai_controlled or rival.get_node_or_null("VehicleModel") == null:
-		_fail("Actual race scene did not spawn the AI-controlled Honda CR-Z rival.")
-		return
-	if race.get_node_or_null("Honda_Rival_AI") == null:
-		_fail("Actual race scene did not attach the offline Honda waypoint driver.")
-		return
-	if race.get_node_or_null("RaceHUD") == null:
-		_fail("Actual race scene did not create the race HUD.")
+	if race.get_node_or_null("VehicleSelection") == null:
+		_fail("Actual race scene did not show the vehicle selection screen.")
 		return
 	var live_route: PackedVector3Array = race.get("_route_points")
 	if live_route.size() < 100:
 		_fail("Actual race scene loaded too few route points: %d." % live_route.size())
 		return
-	var rival_start := rival.global_position
-	await create_timer(2.5).timeout
-	print("AI DIAGNOSTIC: pos=%s start=%s velocity=%s speed=%.2f km/h throttle=%.2f brake=%.2f steer=%.2f progress=%d wheel_contacts=%d" % [str(rival.global_position), str(rival_start), str(rival.linear_velocity), rival.linear_velocity.length() * 3.6, rival.ai_throttle, rival.ai_brake, rival.ai_steer, (race.get_node("Honda_Rival_AI") as RivalDriver).progress_index, rival._wheel_nodes.filter(func(w): return w.visible).size()])
-	if rival.global_position.distance_to(rival_start) < 1.0 or rival.linear_velocity.length() * 3.6 < 5.0:
-		_fail("Honda AI rival did not accelerate along the route during the live-scene simulation.")
+
+	# Exercise the Subaru choice: Subaru must be player and Honda must be AI rival.
+	race.call("_start_race", false)
+	await process_frame
+	if race.get_node_or_null("Levorg_Player") == null:
+		_fail("Choosing Subaru did not create the Levorg player.")
 		return
-	print("AI RIVAL DRIVE OK: moved %.1f m, speed %.1f km/h." % [rival.global_position.distance_to(rival_start), rival.linear_velocity.length() * 3.6])
-	print("ACTUAL RACE SCENE OK: route vertices=%d, DEM terrain=OK, road mesh/collision=OK, player Levorg=OK, Honda AI rival=OK, race HUD=OK." % live_route.size())
+	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
+	if rival == null or not rival.ai_controlled or rival.get_node_or_null("VehicleModel") == null:
+		_fail("Choosing Subaru did not create the AI-controlled Honda CR-Z rival.")
+		return
+	if race.get_node_or_null("Honda_Rival_AI") == null or race.get_node_or_null("RaceHUD") == null:
+		_fail("Subaru selection did not create the rival driver and race HUD.")
+		return
+
+	# Remove the first race actors and exercise the opposite choice on the same loaded route.
+	race.get_node("Levorg_Player").free()
+	race.get_node("Honda_CRZ_Rival").free()
+	race.get_node("Rival_AI").free()
+	race.get_node("RaceHUD").free()
+	race.set("_checkpoint_positions", [])
+	race.set("_checkpoint_forwards", [])
+	race.call("_start_race", true)
+	await process_frame
+	if race.get_node_or_null("Honda_CRZ_Player") == null:
+		_fail("Choosing Honda did not create the Honda CR-Z player.")
+		return
+	var honda_rival := race.get_node_or_null("Levorg_Rival") as VehicleController
+	if honda_rival == null or not honda_rival.ai_controlled or honda_rival.get_node_or_null("VehicleModel") == null:
+		_fail("Choosing Honda did not create the AI-controlled Subaru Levorg rival.")
+		return
+	if race.get_node_or_null("Rival_AI") == null or race.get_node_or_null("RaceHUD") == null:
+		_fail("Honda selection did not create the rival driver and race HUD.")
+		return
+	var rival_start := honda_rival.global_position
+	await create_timer(2.5).timeout
+	print("AI DIAGNOSTIC: pos=%s start=%s velocity=%s speed=%.2f km/h throttle=%.2f brake=%.2f steer=%.2f progress=%d" % [str(honda_rival.global_position), str(rival_start), str(honda_rival.linear_velocity), honda_rival.linear_velocity.length() * 3.6, honda_rival.ai_throttle, honda_rival.ai_brake, honda_rival.ai_steer, (race.get_node("Rival_AI") as RivalDriver).progress_index])
+	if honda_rival.global_position.distance_to(rival_start) < 1.0 or honda_rival.linear_velocity.length() * 3.6 < 5.0:
+		_fail("Subaru AI rival did not accelerate along the route during the live-scene simulation.")
+		return
+	print("AI RIVAL DRIVE OK: moved %.1f m, speed %.1f km/h." % [honda_rival.global_position.distance_to(rival_start), honda_rival.linear_velocity.length() * 3.6])
+	print("ACTUAL RACE SCENE OK: route vertices=%d, DEM terrain=OK, road mesh/collision=OK, Subaru/Honda player selection and automatic rival swap=OK, race HUD=OK." % live_route.size())
 	print("GAME SMOKE TEST OK: road fixture points=%d, road width=12m, road surfaces=%d, road collision=OK, offline buildings=%d, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK, full race scene=OK." % [smoke_road_points.size(), road.mesh.get_surface_count(), buildings_data.get("features", []).size()])
 	quit(0)
 
