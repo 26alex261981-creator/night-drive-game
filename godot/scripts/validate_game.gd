@@ -216,17 +216,25 @@ func _run_checks() -> void:
 		_fail("Actual race scene loaded too few route points: %d." % live_route.size())
 		return
 
-	# Exercise the Subaru choice: Subaru must be player and Honda must be AI rival.
-	race.call("_start_race", false)
+	# Exercise the real Subaru menu button: Subaru must become player and Honda AI rival.
+	var subaru_button := race.get_node("VehicleSelection").find_child("SelectSubaruButton", true, false) as Button
+	if subaru_button == null:
+		_fail("Vehicle selection screen is missing its Subaru button.")
+		return
+	subaru_button.pressed.emit()
 	await process_frame
 	if race.get_node_or_null("Levorg_Player") == null:
 		_fail("Choosing Subaru did not create the Levorg player.")
 		return
+	var subaru_player := race.get_node_or_null("Levorg_Player") as VehicleController
+	if subaru_player == null or not subaru_player.enable_camera or subaru_player.get_node_or_null("FollowCamera") == null or not (subaru_player.get_node("FollowCamera") as Camera3D).current:
+		_fail("Subaru player does not own the active follow camera.")
+		return
 	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
-	if rival == null or not rival.ai_controlled or rival.get_node_or_null("VehicleModel") == null:
+	if rival == null or not rival.ai_controlled or rival.enable_camera or rival.get_node_or_null("VehicleModel") == null:
 		_fail("Choosing Subaru did not create the AI-controlled Honda CR-Z rival.")
 		return
-	if race.get_node_or_null("Honda_Rival_AI") == null or race.get_node_or_null("RaceHUD") == null:
+	if race.get_node_or_null("Rival_AI") == null or race.get_node_or_null("RaceHUD") == null:
 		_fail("Subaru selection did not create the rival driver and race HUD.")
 		return
 
@@ -237,13 +245,18 @@ func _run_checks() -> void:
 	race.get_node("RaceHUD").free()
 	race.set("_checkpoint_positions", [])
 	race.set("_checkpoint_forwards", [])
+	race.set("_race_setup_complete", false)
 	race.call("_start_race", true)
 	await process_frame
 	if race.get_node_or_null("Honda_CRZ_Player") == null:
 		_fail("Choosing Honda did not create the Honda CR-Z player.")
 		return
+	var honda_player := race.get_node_or_null("Honda_CRZ_Player") as VehicleController
+	if honda_player == null or not honda_player.enable_camera or honda_player.get_node_or_null("FollowCamera") == null or not (honda_player.get_node("FollowCamera") as Camera3D).current:
+		_fail("Honda player does not own the active follow camera.")
+		return
 	var honda_rival := race.get_node_or_null("Levorg_Rival") as VehicleController
-	if honda_rival == null or not honda_rival.ai_controlled or honda_rival.get_node_or_null("VehicleModel") == null:
+	if honda_rival == null or not honda_rival.ai_controlled or honda_rival.enable_camera or honda_rival.get_node_or_null("VehicleModel") == null:
 		_fail("Choosing Honda did not create the AI-controlled Subaru Levorg rival.")
 		return
 	if race.get_node_or_null("Rival_AI") == null or race.get_node_or_null("RaceHUD") == null:
