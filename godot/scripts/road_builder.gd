@@ -135,9 +135,10 @@ static func _sample_at_distance(points: PackedVector3Array, distance: float) -> 
 	return points[points.size() - 1]
 
 
-static func _tangent_at_distance(points: PackedVector3Array, distance: float) -> Vector3:
+static func _tangent_at_distance(points: PackedVector3Array, distance: float, total_length: float = -1.0) -> Vector3:
+	var route_length := total_length if total_length >= 0.0 else _total_length(points)
 	var before := _sample_at_distance(points, maxf(0.0, distance - 0.5))
-	var after := _sample_at_distance(points, minf(_total_length(points), distance + 0.5))
+	var after := _sample_at_distance(points, minf(route_length, distance + 0.5))
 	var tangent := after - before
 	tangent.y = 0.0
 	return tangent.normalized()
@@ -150,17 +151,17 @@ static func _add_broken_center_line(points: PackedVector3Array, y_offset: float,
 	var dash_length := 3.0
 	var cycle_length := 9.0
 	var half_line := 0.055
-	var distance := 0.0
-	while distance < total:
+	var dash_count := int(ceil(total / cycle_length))
+	for dash_index in range(dash_count):
+		var distance := float(dash_index) * cycle_length
 		var dash_end := minf(distance + dash_length, total)
 		var a := _sample_at_distance(points, distance) + Vector3.UP * y_offset
 		var b := _sample_at_distance(points, dash_end) + Vector3.UP * y_offset
-		var tangent := _tangent_at_distance(points, (distance + dash_end) * 0.5)
+		var tangent := _tangent_at_distance(points, (distance + dash_end) * 0.5, total)
 		if tangent.length_squared() > 0.0001:
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
 			_append_quad(surface, a - side * half_line, a + side * half_line,
 				b - side * half_line, b + side * half_line, false)
-		distance += cycle_length
 	surface.generate_normals()
 	var line := MeshInstance3D.new()
 	line.name = "BrokenCentreLine"
