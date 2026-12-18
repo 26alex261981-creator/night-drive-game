@@ -29,9 +29,13 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Di
 			var path := "%s/%d_%d_%d.png" % [DEM_DIR, TILE_ZOOM, tile_x, tile_y]
 			if not FileAccess.file_exists(path):
 				return {"ok": false, "error": "Отсутствует локальный DEM: " + path}
-			var image := Image.new()
-			if image.load(path) != OK:
-				return {"ok": false, "error": "Не удалось прочитать локальный DEM: " + path}
+			# Load through Godot's import pipeline so the DEM remains available in exported PCK/APK.
+			var texture := ResourceLoader.load(path) as Texture2D
+			if texture == null:
+				return {"ok": false, "error": "Не удалось загрузить импортированный локальный DEM: " + path}
+			var image := texture.get_image()
+			if image == null or image.is_empty():
+				return {"ok": false, "error": "Импортированный DEM пуст: " + path}
 			if image.get_width() != TILE_SIZE or image.get_height() != TILE_SIZE:
 				return {"ok": false, "error": "Неверный размер DEM-тайла (ожидается 256x256): " + path}
 			_tiles[key] = image
