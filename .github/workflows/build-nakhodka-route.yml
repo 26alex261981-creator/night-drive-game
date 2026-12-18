@@ -1,0 +1,37 @@
+name: Build real Nakhodka OSRM route
+
+on:
+  push:
+    branches: [feature/road-surface-pass]
+    paths:
+      - "godot/tracks/nakhodka/anchors.txt"
+      - "tools/build_nakhodka_route.py"
+      - ".github/workflows/build-nakhodka-route.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  route:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/road-surface-pass
+      - name: Request and validate full OSRM road geometry
+        run: python3 tools/build_nakhodka_route.py
+      - name: Commit generated route resources
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add godot/tracks/nakhodka/route.geojson godot/tracks/nakhodka/route_simplified.geojson godot/tracks/nakhodka/projection.json godot/tracks/nakhodka/forks.json godot/tracks/nakhodka/route_validation.json
+          git commit -m "Build verified Nakhodka road geometry from OSRM" || echo "No generated route changes"
+          git push
+      - name: Upload route build report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nakhodka-route-build-report
+          path: godot/tracks/nakhodka/route_validation.json
+          if-no-files-found: warn
