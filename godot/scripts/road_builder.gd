@@ -101,7 +101,7 @@ static func _append_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector
 		surface.add_vertex(c)
 
 
-static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null) -> void:
+static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(points.size() - 1):
@@ -116,9 +116,11 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 		var b_inner := b + side * inner_offset
 		var b_outer := b + side * outer_offset
 		if terrain != null:
-			var span := maxf(absf(outer_offset - inner_offset), 0.001)
-			var inner_drop := 0.10
-			var outer_drop := 0.025
+			var edge_offset := maxf(road_edge_offset, 0.0)
+			var inner_fraction := clampf((absf(inner_offset) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
+			var outer_fraction := clampf((absf(outer_offset) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
+			var inner_drop := lerpf(0.10, 0.025, inner_fraction)
+			var outer_drop := lerpf(0.10, 0.025, outer_fraction)
 			var inner_height := terrain.height_for_local_position(a_inner) + inner_drop
 			var outer_height := terrain.height_for_local_position(a_outer) + outer_drop
 			var b_inner_height := terrain.height_for_local_position(b_inner) + inner_drop
