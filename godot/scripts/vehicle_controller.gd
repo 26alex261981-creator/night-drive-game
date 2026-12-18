@@ -100,8 +100,8 @@ func _physics_process(delta: float) -> void:
 			is_skidding = true
 		var lateral_force := -lateral_speed * mass * grip * 0.25
 		var longitudinal_force := 0.0
-		if i < 2:
-			longitudinal_force += drive * engine_force * 0.5
+		# Levorg VM4 uses symmetrical AWD: distribute drive torque across all four contact patches.
+		longitudinal_force += drive * engine_force * 0.25
 		if braking_input > 0.0 or (absf(throttle) < 0.05 and absf(longitudinal_speed) > 0.4):
 			var brake := brake_force * maxf(braking_input, 0.18)
 			longitudinal_force -= signf(longitudinal_speed) * minf(brake, absf(longitudinal_speed) * mass * 2.0) * (1.0 if braking_input > 0.0 else 0.35)
