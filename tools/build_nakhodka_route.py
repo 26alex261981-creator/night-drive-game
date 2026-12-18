@@ -334,18 +334,50 @@ def main():
         if d>MAX_ANCHOR_OFFSET_M:
             raise RuntimeError(f"Anchor {i+1} is {d:.2f} m from {source} route (>15 m); route rejected")
     steps=[haversine(a,b) for a,b in zip(coords,coords[1:])]
-    simplified=rdp(local,SIMPLIFY_TOLERANCE_M)
-    tolerance=SIMPLIFY_TOLERANCE_M
-    # Map RDP points back to source coordinates without creating synthetic vertices.
-    simplified_coords=[]
-    cursor=0
-    for q in simplified:
-        while cursor<len(local)-1 and math.hypot(local[cursor][0]-q[0],local[cursor][1]-q[1])>1e-6:
-            cursor+=1
-        simplified_coords.append(coords[cursor])
-    properties={"kind":"route_centerline","source":source,"distance_m":sum(steps),"anchor_count":len(anchors),
-        "vertex_count":len(coords),"mean_step_m":sum(steps)/len(steps),"min_step_m":min(steps),
-        "max_step_m":max(steps),"max_anchor_offset_m":max(offsets),"geometry":"source road geometry; no interpolation"}
+    def map_rdp_to_source(epsilon):
+        reduced=rdp(local,epsilon)
+        mapped=[]
+        cursor=0
+        for q in reduced:
+            while cursor<len(local)-1 and math.hypot(local[cursor][0]-q[0],local[cursor][1]-q[1])>1e-6:
+                cursor+=1
+            mapped.append(coords[cursor])
+        return mapped
+
+    def route_metrics(points):
+        point_xy=[local_xy(p,lon0,lat0) for p in points]
+        segment_steps=[haversine(a,b) for a,b in zip(points,points[1:])]
+        anchor_distances=[min(point_segment_distance(local_xy(anchor,lon0,lat0),point_xy[j],point_xy[j+1])
+                              for j in range(len(point_xy)-1)) for anchor in anchors]
+        return segment_steps,anchor_distances
+
+    # RDP is accepted only if the simplified, real-source vertices themselves
+    # still satisfy the agreed density and anchor-offset limits.
+    simplified_coords=None
+    tolerance=None
+    for epsilon in (SIMPLIFY_TOLERANCE_M,1.0,0.5):
+        candidate=map_rdp_to_source(epsilon)
+        candidate_steps,candidate_offsets=route_metrics(candidate)
+        if (candidate_steps and sum(candidate_steps)/len(candidate_steps)<=50.0
+                and max(candidate_steps)<=150.0 and max(candidate_offsets)<=MAX_ANCHOR_OFFSET_M):
+            simplified_coords=candidate
+            tolerance=epsilon
+            break
+    if simplified_coords is None:
+        # No RDP: preserve every original OSRM/Valhalla/Overpass source vertex.
+        simplified_coords=list(coords)
+        tolerance=0.0
+    final_steps,final_offsets=route_metrics(simplified_coords)
+    final_mean=sum(final_steps)/len(final_steps)
+    final_max=max(final_steps)
+    final_distance=sum(final_steps)
+    final_max_anchor=max(final_offsets)
+    if final_mean>50.0 or final_max>150.0 or final_max_anchor>MAX_ANCHOR_OFFSET_M:
+        raise RuntimeError("Final route geometry failed post-simplification limits: mean %.3f m, max %.3f m, anchor offset %.3f m" %
+                           (final_mean,final_max,final_max_anchor))
+    properties={"kind":"route_centerline","source":source,"distance_m":final_distance,"anchor_count":len(anchors),
+        "vertex_count":len(simplified_coords),"mean_step_m":final_mean,"min_step_m":min(final_steps),
+        "max_step_m":final_max,"max_anchor_offset_m":final_max_anchor,"geometry":"source road geometry; no interpolation"}
     full_feature={"type":"Feature","properties":properties,"geometry":{"type":"LineString","coordinates":coords}}
     simple_feature={"type":"Feature","properties":{**properties,"simplification":"Ramer-Douglas-Peucker",
         "tolerance_m":tolerance,"vertex_count":len(simplified_coords)},
@@ -365,10 +397,10 @@ def main():
         "finish":range(max(0,len(coords)-5),len(coords))}.items():
         fragments[name]=[coords[i] for i in indexes]
     report={"status":"validated","source":source,"attempts":attempts,
-        "distance_m":sum(steps),"full_vertex_count":len(coords),
-        "simplified_vertex_count":len(simplified_coords),"mean_step_m":sum(steps)/len(steps),
-        "min_step_m":min(steps),"max_step_m":max(steps),"rdp_tolerance_m":tolerance,
-        "anchor_offsets_m":[round(x,3) for x in offsets],"max_anchor_offset_m":round(max(offsets),3),
+        "distance_m":final_distance,"full_vertex_count":len(coords),
+        "simplified_vertex_count":len(simplified_coords),"mean_step_m":final_mean,
+        "min_step_m":min(final_steps),"max_step_m":final_max,"rdp_tolerance_m":tolerance,
+        "anchor_offsets_m":[round(x,3) for x in final_offsets],"max_anchor_offset_m":round(final_max_anchor,3),
         "fragments_lon_lat":fragments}
     (TRACK/"route_validation.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     print(json.dumps(report,indent=2))
