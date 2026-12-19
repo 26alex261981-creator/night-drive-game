@@ -272,7 +272,12 @@ static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node) -> S
 	var body := StaticBody3D.new()
 	body.name = mesh_instance.name + "_Collision"
 	var shape := CollisionShape3D.new()
-	shape.shape = mesh_instance.mesh.create_trimesh_shape()
+	var trimesh := mesh_instance.mesh.create_trimesh_shape() as ConcavePolygonShape3D
+	if trimesh != null:
+		trimesh.backface_collision = true
+	shape.shape = trimesh
+	body.collision_layer = 1
+	body.collision_mask = 3
 	body.add_child(shape)
 	parent.add_child(body)
 	return body
