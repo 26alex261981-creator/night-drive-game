@@ -32,10 +32,12 @@ static func load_route(path: String) -> PackedVector3Array:
 		return PackedVector3Array()
 
 	var origin: Vector2 = _mercator(float(coordinates[0][0]), float(coordinates[0][1]))
+	# Web Mercator coordinates are enlarged by sec(latitude); convert them to ground metres.
+	var ground_scale := cos(deg_to_rad(clampf(float(coordinates[0][1]), -85.0, 85.0)))
 	var source_points := PackedVector3Array()
 	for coordinate in coordinates:
 		var projected := _mercator(float(coordinate[0]), float(coordinate[1]))
-		source_points.append(Vector3(projected.x - origin.x, 0.0, -(projected.y - origin.y)))
+		source_points.append(Vector3((projected.x - origin.x) * ground_scale, 0.0, -(projected.y - origin.y) * ground_scale))
 
 	# OSRM's source geometry is intentionally retained, but its vertex spacing
 	# can reach ~147 m. Resample each real segment to keep road mesh and AI
