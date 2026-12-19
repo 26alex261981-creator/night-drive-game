@@ -10,6 +10,17 @@ const TILE_Y_MAX := 12068
 const PIXEL_STEP := 4
 const EARTH_CIRCUMFERENCE := 2.0 * PI * 6378137.0
 const DEM_DIR := "res://data/dem"
+# The cement-plant descent is real, but the coarse DEM concentrates too much
+# elevation change into a short stretch. Smooth only the road corridor here.
+const GRADE_SMOOTHING_CENTER_M := 2785.0
+const GRADE_SMOOTHING_SAMPLE_STEP_M := 5.0
+const GRADE_SMOOTHING_PROFILE_HALF_RANGE_M := 220.0
+const GRADE_SMOOTHING_GAUSSIAN_SIGMA_M := 40.0
+const GRADE_SMOOTHING_KERNEL_RADIUS_M := 120.0
+const GRADE_SMOOTHING_FULL_WEIGHT_RADIUS_M := 100.0
+const GRADE_SMOOTHING_FADE_RADIUS_M := 200.0
+const GRADE_SMOOTHING_LATERAL_FULL_M := 6.0
+const GRADE_SMOOTHING_LATERAL_FADE_M := 20.0
 
 var _tiles: Dictionary = {}
 var _raw_diagnostic_tiles: Dictionary = {}
@@ -19,8 +30,15 @@ var _ground_scale := 1.0
 var _base_height := 0.0
 var _min_height := INF
 var _max_height := -INF
+var _grade_smoothing_route_points := PackedVector3Array()
+var _grade_smoothing_segment_starts := PackedVector3Array()
+var _grade_smoothing_segment_ends := PackedVector3Array()
+var _grade_smoothing_segment_distances := PackedFloat32Array()
+var _grade_smoothing_segment_lengths := PackedFloat32Array()
+var _grade_smoothing_distances := PackedFloat32Array()
+var _grade_smoothing_corrections := PackedFloat32Array()
 
-func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Dictionary:
+func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route_points: PackedVector3Array = PackedVector3Array()) -> Dictionary:
 	_tiles.clear()
 	_ground_scale = cos(deg_to_rad(clampf(route_origin_lat, -85.0, 85.0)))
 	_origin_pixel = _geo_to_global_pixel(route_origin_lon, route_origin_lat)
@@ -55,6 +73,7 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Di
 	if not is_finite(_min_height) or not is_finite(_max_height) or _max_height - _min_height < 0.5:
 		return {"ok": false, "error": "DEM содержит недостоверный диапазон высот"}
 	_base_height = _min_height
+	_configure_cement_plant_grade_smoothing(route_points)
 
 	var mesh_instance := _create_mesh()
 	mesh_instance.name = "DEM_Terrain_15_Offline"
@@ -91,7 +110,7 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Di
 func height_for_local_position(local_position: Vector3) -> float:
 	var px := _origin_pixel.x + local_position.x * _pixel_scale / _ground_scale
 	var py := _origin_pixel.y + local_position.z * _pixel_scale / _ground_scale
-	return _height_at_global_pixel(px, py) - _base_height
+	return _height_at_global_pixel(px, py) - _base_height + _grade_correction_for_local_position(local_position)
 
 ## Samples the exact piecewise-triangle surface used by the rendered/collidable DEM mesh.
 ## This keeps the road and vehicle spawn heights aligned with the coarse terrain mesh,
@@ -124,7 +143,7 @@ func mesh_height_for_local_position(local_position: Vector3) -> float:
 		height = h00 + fy * (h01 - h00) + fx * (h10 - h00)
 	else:
 		height = h11 + (1.0 - fy) * (h10 - h11) + (1.0 - fx) * (h01 - h11)
-	return height - _base_height
+	return height - _base_height + _grade_correction_for_local_position(local_position)
 
 ## Returns local ground gradient magnitude (rise/run) from central DEM samples.
 ## Used by scenery placement to keep trees off exposed, very steep terrain.
@@ -247,6 +266,128 @@ func _terrain_color(height: float, slope: float, local_x: float, local_z: float)
 	color.b *= tint
 	return color
 
+func _configure_cement_plant_grade_smoothing(route_points: PackedVector3Array) -> void:
+	_grade_smoothing_route_points = route_points
+	_grade_smoothing_segment_starts.clear()
+	_grade_smoothing_segment_ends.clear()
+	_grade_smoothing_segment_distances.clear()
+	_grade_smoothing_segment_lengths.clear()
+	_grade_smoothing_distances.clear()
+	_grade_smoothing_corrections.clear()
+	if route_points.size() < 2:
+		return
+
+	var route_distance := 0.0
+	for i in range(route_points.size() - 1):
+		var a := route_points[i]
+		var b := route_points[i + 1]
+		var segment_length := Vector2(b.x - a.x, b.z - a.z).length()
+		if segment_length < 0.01:
+			continue
+		var segment_end_distance := route_distance + segment_length
+		if segment_end_distance >= GRADE_SMOOTHING_CENTER_M - GRADE_SMOOTHING_PROFILE_HALF_RANGE_M - 10.0 and route_distance <= GRADE_SMOOTHING_CENTER_M + GRADE_SMOOTHING_PROFILE_HALF_RANGE_M + 10.0:
+			_grade_smoothing_segment_starts.append(a)
+			_grade_smoothing_segment_ends.append(b)
+			_grade_smoothing_segment_distances.append(route_distance)
+			_grade_smoothing_segment_lengths.append(segment_length)
+		route_distance = segment_end_distance
+
+	if _grade_smoothing_segment_starts.is_empty():
+		return
+
+	var raw_heights := PackedFloat32Array()
+	var sample_distance := GRADE_SMOOTHING_CENTER_M - GRADE_SMOOTHING_PROFILE_HALF_RANGE_M
+	while sample_distance <= GRADE_SMOOTHING_CENTER_M + GRADE_SMOOTHING_PROFILE_HALF_RANGE_M + 0.01:
+		var route_position := _sample_horizontal_route(route_points, sample_distance)
+		_grade_smoothing_distances.append(sample_distance)
+		raw_heights.append(mesh_height_for_local_position(route_position))
+		sample_distance += GRADE_SMOOTHING_SAMPLE_STEP_M
+
+	for i in range(_grade_smoothing_distances.size()):
+		var weighted_height := 0.0
+		var total_weight := 0.0
+		for j in range(_grade_smoothing_distances.size()):
+			var distance_delta: float = _grade_smoothing_distances[j] - _grade_smoothing_distances[i]
+			if absf(distance_delta) > GRADE_SMOOTHING_KERNEL_RADIUS_M:
+				continue
+			var normalized_delta := distance_delta / GRADE_SMOOTHING_GAUSSIAN_SIGMA_M
+			var weight := exp(-0.5 * normalized_delta * normalized_delta)
+			weighted_height += raw_heights[j] * weight
+			total_weight += weight
+		var smoothed_height := weighted_height / maxf(total_weight, 0.0001)
+		var offset_from_center := absf(_grade_smoothing_distances[i] - GRADE_SMOOTHING_CENTER_M)
+		var envelope := 1.0
+		if offset_from_center > GRADE_SMOOTHING_FULL_WEIGHT_RADIUS_M:
+			var fade_t := clampf(
+				(offset_from_center - GRADE_SMOOTHING_FULL_WEIGHT_RADIUS_M) /
+				(GRADE_SMOOTHING_FADE_RADIUS_M - GRADE_SMOOTHING_FULL_WEIGHT_RADIUS_M),
+				0.0, 1.0
+			)
+			envelope = 1.0 - fade_t * fade_t * (3.0 - 2.0 * fade_t)
+		_grade_smoothing_corrections.append((smoothed_height - raw_heights[i]) * envelope)
+
+	var maximum_correction := 0.0
+	for correction in _grade_smoothing_corrections:
+		maximum_correction = maxf(maximum_correction, absf(correction))
+	print("CEMENT PLANT ROAD PROFILE: localized Gaussian smoothing active at %.0fm; max terrain correction %.2fm; lateral fade %.1f–%.1fm." % [
+		GRADE_SMOOTHING_CENTER_M, maximum_correction,
+		GRADE_SMOOTHING_LATERAL_FULL_M, GRADE_SMOOTHING_LATERAL_FADE_M
+	])
+
+func _sample_horizontal_route(points: PackedVector3Array, target_distance: float) -> Vector3:
+	var remaining := maxf(target_distance, 0.0)
+	for i in range(points.size() - 1):
+		var a := points[i]
+		var b := points[i + 1]
+		var segment_length := Vector2(b.x - a.x, b.z - a.z).length()
+		if segment_length < 0.001:
+			continue
+		if remaining <= segment_length:
+			return a.lerp(b, clampf(remaining / segment_length, 0.0, 1.0))
+		remaining -= segment_length
+	return points[points.size() - 1]
+
+func _grade_correction_for_local_position(local_position: Vector3) -> float:
+	if _grade_smoothing_distances.is_empty() or _grade_smoothing_segment_starts.is_empty():
+		return 0.0
+	var nearest_distance := INF
+	var nearest_route_distance := -1.0
+	for i in range(_grade_smoothing_segment_starts.size()):
+		var a := _grade_smoothing_segment_starts[i]
+		var b := _grade_smoothing_segment_ends[i]
+		var segment := Vector2(b.x - a.x, b.z - a.z)
+		var segment_length_squared := segment.length_squared()
+		if segment_length_squared < 0.0001:
+			continue
+		var relative := Vector2(local_position.x - a.x, local_position.z - a.z)
+		var t := clampf(relative.dot(segment) / segment_length_squared, 0.0, 1.0)
+		var closest := a + (b - a) * t
+		var lateral_distance := Vector2(local_position.x - closest.x, local_position.z - closest.z).length()
+		if lateral_distance < nearest_distance:
+			nearest_distance = lateral_distance
+			nearest_route_distance = _grade_smoothing_segment_distances[i] + t * _grade_smoothing_segment_lengths[i]
+	if nearest_route_distance < 0.0 or nearest_distance >= GRADE_SMOOTHING_LATERAL_FADE_M:
+		return 0.0
+
+	var sample_position := clampf(
+		(nearest_route_distance - _grade_smoothing_distances[0]) / GRADE_SMOOTHING_SAMPLE_STEP_M,
+		0.0, float(_grade_smoothing_distances.size() - 1)
+	)
+	var lower_index := clampi(floori(sample_position), 0, _grade_smoothing_corrections.size() - 1)
+	var upper_index := mini(lower_index + 1, _grade_smoothing_corrections.size() - 1)
+	var correction := lerpf(
+		_grade_smoothing_corrections[lower_index],
+		_grade_smoothing_corrections[upper_index],
+		sample_position - float(lower_index)
+	)
+	var lateral_t := clampf(
+		(nearest_distance - GRADE_SMOOTHING_LATERAL_FULL_M) /
+		(GRADE_SMOOTHING_LATERAL_FADE_M - GRADE_SMOOTHING_LATERAL_FULL_M),
+		0.0, 1.0
+	)
+	var lateral_weight := 1.0 - lateral_t * lateral_t * (3.0 - 2.0 * lateral_t)
+	return correction * lateral_weight
+
 func _create_mesh() -> MeshInstance3D:
 	var start_x := TILE_X_MIN * TILE_SIZE
 	var end_x := (TILE_X_MAX + 1) * TILE_SIZE - 1
@@ -268,11 +409,16 @@ func _create_mesh() -> MeshInstance3D:
 			var py := mini(start_y + row * PIXEL_STEP, end_y)
 			var local_x := (float(px) - _origin_pixel.x) / _pixel_scale * _ground_scale
 			var local_z := ((float(py) - _origin_pixel.y) / _pixel_scale * _ground_scale)
-			var elevation := _height_at_global_pixel(px, py) - _base_height
-			var west := _height_at_global_pixel(px - PIXEL_STEP, py)
-			var east := _height_at_global_pixel(px + PIXEL_STEP, py)
-			var north := _height_at_global_pixel(px, py - PIXEL_STEP)
-			var south := _height_at_global_pixel(px, py + PIXEL_STEP)
+			var local_position := Vector3(local_x, 0.0, local_z)
+			var elevation := _height_at_global_pixel(px, py) - _base_height + _grade_correction_for_local_position(local_position)
+			var west_position := local_position + Vector3.LEFT * (float(PIXEL_STEP) / _pixel_scale * _ground_scale)
+			var east_position := local_position + Vector3.RIGHT * (float(PIXEL_STEP) / _pixel_scale * _ground_scale)
+			var north_position := local_position + Vector3.FORWARD * (float(PIXEL_STEP) / _pixel_scale * _ground_scale)
+			var south_position := local_position + Vector3.BACK * (float(PIXEL_STEP) / _pixel_scale * _ground_scale)
+			var west := _height_at_global_pixel(px - PIXEL_STEP, py) - _base_height + _grade_correction_for_local_position(west_position)
+			var east := _height_at_global_pixel(px + PIXEL_STEP, py) - _base_height + _grade_correction_for_local_position(east_position)
+			var north := _height_at_global_pixel(px, py - PIXEL_STEP) - _base_height + _grade_correction_for_local_position(north_position)
+			var south := _height_at_global_pixel(px, py + PIXEL_STEP) - _base_height + _grade_correction_for_local_position(south_position)
 			var meters_per_sample := float(PIXEL_STEP) / _pixel_scale * _ground_scale
 			var dx := (east - west) / (2.0 * meters_per_sample)
 			var dz := (south - north) / (2.0 * meters_per_sample)
