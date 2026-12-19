@@ -77,6 +77,30 @@ func _run_checks() -> void:
 		_fail("Guardrail support posts were not generated.")
 		return
 
+	# Curved asphalt must be one connected strip: neighbouring cross-sections
+	# share exact edge vertices, with no cracks at source-route bends.
+	var continuous_road := RoadBuilder.build_road(curved_points, 6.0, 0.12, material)
+	if continuous_road.mesh == null or continuous_road.mesh.get_surface_count() == 0:
+		_fail("Continuous curved road mesh was not generated.")
+		return
+	var continuous_arrays := continuous_road.mesh.surface_get_arrays(0)
+	var continuous_vertices: PackedVector3Array = continuous_arrays[Mesh.ARRAY_VERTEX]
+	if continuous_vertices.size() < 12 or continuous_vertices.size() % 6 != 0:
+		_fail("Curved road mesh has an invalid triangle sequence.")
+		return
+	var road_quad_count := int(continuous_vertices.size() / 6)
+	for quad_index in range(road_quad_count - 1):
+		var vertex_offset := quad_index * 6
+		var next_offset := (quad_index + 1) * 6
+		if not continuous_vertices[vertex_offset + 1].is_equal_approx(continuous_vertices[next_offset]):
+			_fail("Curved road left edge has a gap between adjacent quads.")
+			return
+		if not continuous_vertices[vertex_offset + 5].is_equal_approx(continuous_vertices[next_offset + 2]):
+			_fail("Curved road right edge has a gap between adjacent quads.")
+			return
+	continuous_road.free()
+	print("ROAD CONTINUITY: %d connected curved asphalt quads; shared edges verified." % road_quad_count)
+
 	var road_shape := road_collision.get_child(0) as CollisionShape3D
 	if road_shape == null or road_shape.shape == null or not (road_shape.shape is ConcavePolygonShape3D):
 		_fail("Road mesh collision was not generated.")
