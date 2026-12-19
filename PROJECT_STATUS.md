@@ -4,8 +4,8 @@
 
 ## Активная разработка
 - Репозиторий: https://github.com/26alex261981-creator/night-drive-game
-- Интеграционная ветка: `release/clean-start-screen-and-gameplay`
-- Базовая рабочая ветка до интеграции исправлений: `work/dec18-baseline`
+- Активная рабочая ветка: `work/dec18-baseline`
+- Изменения интегрированы из `release/clean-start-screen-and-gameplay` через PR #5.
 - Godot project: `godot/`
 - Engine: Godot 4.8, Mobile renderer.
 - Main scene: `godot/scenes/main.tscn`
@@ -41,7 +41,7 @@
 
 ## Состояние проверок
 - Pull Request #4 с исправлениями ориентации Honda, направления руления, видимости дороги и камеры интегрирован в эту ветку.
-- Автоматические проверки и Android APK для текущего HEAD ещё должны завершиться после последних изменений.
+- Godot smoke validation прошла на исходном tree PR #5 (run #285). Android APK build #166 запущен на merge commit; его итог фиксируется отдельно.
 - Физическая проверка последнего APK на Poco F3 не подтверждена. CI не заменяет запуск на устройстве.
 
 ## Что осталось
