@@ -397,6 +397,12 @@ func _run_checks() -> void:
 		_fail("Subaru player does not own the active follow camera.")
 		return
 	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
+	if rival == null or rival.mass != 1550.0 or rival.vehicle_profile != VehicleController.VehicleProfile.SUBARU_LEVORG:
+		_fail("Subaru must use its VM4 turbo Lineartronic AWD vehicle profile and 1,550 kg reference mass.")
+		return
+	if rival._get_driven_wheel_share(0) != 0.25 or rival._get_driven_wheel_share(2) != 0.25:
+		_fail("Subaru Levorg must distribute propulsion across all four wheels.")
+		return
 	if rival == null or not rival.ai_controlled or rival.enable_camera or rival.get_node_or_null("VehicleModel") == null:
 		_fail("Choosing Subaru did not create the AI-controlled Honda CR-Z rival.")
 		return
@@ -418,6 +424,15 @@ func _run_checks() -> void:
 		_fail("Choosing Honda did not create the Honda CR-Z player.")
 		return
 	var honda_player := race.get_node_or_null("Honda_CRZ_Player") as VehicleController
+	if honda_player == null or honda_player.mass != 1170.0 or honda_player.vehicle_profile != VehicleController.VehicleProfile.HONDA_CRZ:
+		_fail("Honda must use its ZF2 hybrid CVT vehicle profile and 1,170 kg reference mass.")
+		return
+	if honda_player._get_driven_wheel_share(0) != 0.5 or honda_player._get_driven_wheel_share(2) != 0.0:
+		_fail("Honda CR-Z CVT must send propulsion only to the front axle.")
+		return
+	if honda_player._calculate_cvt_drive_force(1.0, 20.0) <= 0.0 or honda_player._calculate_cvt_drive_force(1.0, 80.0) <= 0.0:
+		_fail("Honda hybrid CVT must generate positive drive force across its operating range.")
+		return
 	if honda_player == null or not honda_player.enable_camera or honda_player.get_node_or_null("FollowCamera") == null or not (honda_player.get_node("FollowCamera") as Camera3D).current:
 		_fail("Honda player does not own the active follow camera.")
 		return
