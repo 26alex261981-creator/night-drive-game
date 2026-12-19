@@ -478,8 +478,8 @@ func _run_checks() -> void:
 	if subaru_player == null or rival == null:
 		_fail("Subaru selection did not create both GEVP vehicles.")
 		return
-	if subaru_player.vehicle_profile != VehicleController.VehicleProfile.SUBARU_LEVORG or subaru_player.mass != 1550.0:
-		_fail("Subaru GEVP profile must use the configured VM4 reference mass.")
+	if subaru_player.vehicle_profile != VehicleController.VehicleProfile.SUBARU_LEVORG or subaru_player.mass != 1520.0:
+		_fail("Subaru 1.6GT GEVP profile must use the 1520 kg catalog curb mass.")
 		return
 	if not is_equal_approx(subaru_player.front_torque_split, 0.5) or not subaru_player.rear_axle.is_drive_axle:
 		_fail("Subaru GEVP drivetrain must power both axles.")
@@ -489,6 +489,12 @@ func _run_checks() -> void:
 		return
 	if not is_equal_approx(subaru_player.front_left_wheel.position.z, -1.325) or not is_equal_approx(subaru_player.front_left_wheel.position.x, -0.7725):
 		_fail("Subaru GEVP wheel anchors must match the VM4 wheelbase and track reference.")
+		return
+	if not is_equal_approx(subaru_player.front_left_wheel.tire_radius, 0.3239) or not is_equal_approx(subaru_player.front_left_wheel.tire_width, 215.0):
+		_fail("Subaru GEVP tire geometry must match 215/50R17 catalog dimensions.")
+		return
+	if not is_equal_approx(subaru_player.front_resting_ratio, 0.55) or not is_equal_approx(subaru_player.rear_resting_ratio, 0.55):
+		_fail("Subaru GEVP profile resting ratios must survive wheel-rig construction.")
 		return
 	if subaru_player.torque_curve == null or subaru_player.gear_ratios.size() != 1 or subaru_player.automatic_transmission:
 		_fail("Subaru GEVP engine and continuous CVT profile were not configured.")
@@ -518,6 +524,12 @@ func _run_checks() -> void:
 		return
 	if not is_equal_approx(rival.front_left_wheel.position.z, -1.2175) or not is_equal_approx(rival.front_left_wheel.position.x, -0.7575):
 		_fail("Honda GEVP wheel anchors must match the ZF2 wheelbase and track reference.")
+		return
+	if not is_equal_approx(rival.front_left_wheel.tire_radius, 0.30815) or not is_equal_approx(rival.front_left_wheel.tire_width, 205.0):
+		_fail("Honda Dressed Label II GEVP tire geometry must match 205/45R17 catalog dimensions.")
+		return
+	if not is_equal_approx(rival.front_resting_ratio, 0.55) or not is_equal_approx(rival.rear_resting_ratio, 0.55):
+		_fail("Honda GEVP profile resting ratios must survive wheel-rig construction.")
 		return
 	if rival.gear_ratios.size() != 1 or rival.automatic_transmission:
 		_fail("Honda GEVP must use the continuous CVT controller, not stepped automatic gears.")
