@@ -942,6 +942,8 @@ func _run_checks() -> void:
 	print("GAME SMOKE TEST OK: road/terrain checks, offline world, both production vehicle profiles and GEVP physics initialized.")
 	# Explicitly release every fixture and instantiated race node before SceneTree shutdown.
 	test_root.free()
+	# Let AudioServer finish releasing stopped generator playbacks before ObjectDB cleanup.
+	await create_timer(0.2).timeout
 	quit(0)
 
 func _run_bump_recovery_test(parent: Node3D, use_honda: bool, test_x: float) -> bool:
