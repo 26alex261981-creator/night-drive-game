@@ -16,7 +16,7 @@
 - Subaru Levorg VM4 2014: `godot/assets/vehicles/subaru_levorg_vm4_2014_E8H.glb`, цвет E8H Galaxy Blue Metallic, номер Р490ОК 125.
 - Honda CR-Z ZF2 2013: `godot/assets/vehicles/honda_crz_zf2_2013_B584P.glb`, цвет B584P Deep Sapphire Blue Pearl II, номер Т717СЕ 125.
 - Активные сцены: `godot/scenes/vehicles/*_glb.tscn`.
-- Утверждённые GLB используются в гонке и showroom. Процедурные прототипы перемещены в `godot/archive/legacy-procedural/`.
+- Утверждённые GLB используются в гонке и showroom. Процедурные прототипы перемещены в `archive/legacy-procedural/`.
 - У импортированных GLB объединённая геометрия колёс: физические точки контакта и подвеска работают, но независимая визуальная анимация каждого колеса пока не реализована.
 
 ## Трасса и окружение
@@ -53,6 +53,6 @@
 6. Обновить manifest только после успешных проверок и записать точный commit SHA/результаты CI.
 
 ## Архив
-- Старые процедурные модели и сцены сохранены в `godot/archive/legacy-procedural/`.
+- Старые процедурные модели и сцены сохранены в `archive/legacy-procedural/`.
 - Резервная ветка исходных GLB остаётся отдельно: `backup/vehicles-original-no-lighting`.
 - Архив не подключается к активной сцене.
