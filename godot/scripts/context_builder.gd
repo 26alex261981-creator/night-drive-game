@@ -215,6 +215,7 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 		building_body.name = "OfflineOSMBuildings_Collision"
 		building_body.collision_layer = 1
 		building_body.collision_mask = 3
+		building_body.add_to_group("Obstacle")
 		var building_collision := CollisionShape3D.new()
 		var building_shape := mesh_instance.mesh.create_trimesh_shape() as ConcavePolygonShape3D
 		if building_shape != null:
