@@ -280,9 +280,9 @@ func _start_race(choose_honda: bool) -> void:
 	])
 
 func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> void:
+	# Keep the road's vertical grade so the chassis and suspension align to the
+	# actual 3D surface at the start line instead of forcing a flat pitch.
 	var forward := (next_point - start).normalized()
-	forward.y = 0.0
-	forward = forward.normalized()
 	var side := Vector3(-forward.z, 0.0, forward.x)
 	var player_model: PackedScene = HONDA_MODEL if choose_honda else LEVORG_MODEL
 	var rival_model: PackedScene = LEVORG_MODEL if choose_honda else HONDA_MODEL
