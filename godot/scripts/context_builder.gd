@@ -69,7 +69,8 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 	parent.add_child(root)
 	var building_count := _build_buildings(origin_lon, origin_lat, terrain, parent)
 	var vegetation_count := _build_roadside_vegetation(route_points, terrain, parent, origin_lon, origin_lat)
-	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "root": root}
+	var ground_cover := _build_ground_cover(route_points, terrain, parent, origin_lon, origin_lat)
+	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "rocks": ground_cover.rocks, "root": root}
 
 static func _build_buildings(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node) -> int:
 	var file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
@@ -373,6 +374,108 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	pines.material_override = pine_material
 	parent.add_child(pines)
 	return trunk_transforms.size()
+
+
+## Low-cost roadside ground cover: instanced grass tufts and collidable rock clusters.
+## These are deterministic, generated from the same offline DEM and kept clear of mapped buildings.
+static func _build_ground_cover(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, origin_lon: float, origin_lat: float) -> Dictionary:
+	if route_points.size() < 2:
+		return {"grass": 0, "rocks": 0}
+	var total := 0.0
+	for i in range(route_points.size() - 1):
+		total += route_points[i].distance_to(route_points[i + 1])
+	if total < 100.0:
+		return {"grass": 0, "rocks": 0}
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261219
+	var building_clearance := _load_building_clearance_polygons(origin_lon, origin_lat)
+
+	var grass_mesh := PrismMesh.new()
+	grass_mesh.size = Vector3(0.34, 0.58, 0.34)
+	var grass_multi := MultiMesh.new()
+	grass_multi.transform_format = MultiMesh.TRANSFORM_3D
+	grass_multi.mesh = grass_mesh
+	var grass_transforms: Array[Transform3D] = []
+
+	var rock_mesh := SphereMesh.new()
+	rock_mesh.radius = 1.0
+	rock_mesh.height = 1.35
+	rock_mesh.radial_segments = 6
+	rock_mesh.rings = 3
+	var rock_multi := MultiMesh.new()
+	rock_multi.transform_format = MultiMesh.TRANSFORM_3D
+	rock_multi.mesh = rock_mesh
+	var rock_transforms: Array[Transform3D] = []
+	var rock_collision_root := StaticBody3D.new()
+	rock_collision_root.name = "RoadsideRock_Collision"
+	rock_collision_root.collision_layer = 1
+	rock_collision_root.collision_mask = 3
+
+	var distance := 4.0
+	while distance < total - 4.0:
+		var point := _sample_route_distance(route_points, distance)
+		var tangent := _route_tangent_at(route_points, distance, total)
+		if tangent.length_squared() > 0.001:
+			var side := Vector3(-tangent.z, 0.0, tangent.x)
+			for sign_value in [-1.0, 1.0]:
+				# Two sparse bands soften the asphalt-to-forest transition without
+				# placing vegetation on the road shoulder or mapped building plots.
+				for band in range(2):
+					if rng.randf() < 0.76:
+						var offset := rng.randf_range(8.0 + float(band) * 7.0, 15.0 + float(band) * 10.0)
+						var grass_position: Vector3 = point + side * float(sign_value) * offset
+						if terrain.slope_for_local_position(grass_position) < 0.52 and not _is_near_building_footprint(grass_position, building_clearance, 4.0):
+							grass_position.y = terrain.height_for_local_position(grass_position) + 0.25
+							var scale_value := rng.randf_range(0.72, 1.28)
+							var grass_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_value, scale_value, scale_value))
+							grass_transforms.append(Transform3D(grass_basis, grass_position))
+				# Low-poly stone outcrops sit farther from the road and follow the DEM.
+				if fposmod(distance, 31.0) < 8.0 and rng.randf() < 0.48:
+					var rock_position: Vector3 = point + side * float(sign_value) * rng.randf_range(17.0, 29.0)
+					if not _is_near_building_footprint(rock_position, building_clearance, 7.0):
+						var ground_y := terrain.height_for_local_position(rock_position)
+						var scale_x := rng.randf_range(0.85, 1.8)
+						var scale_y := rng.randf_range(0.42, 0.92)
+						var scale_z := rng.randf_range(0.8, 1.65)
+						var rock_center := Vector3(rock_position.x, ground_y + scale_y * 0.52, rock_position.z)
+						var rock_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_x, scale_y, scale_z))
+						rock_transforms.append(Transform3D(rock_basis, rock_center))
+						var collision := CollisionShape3D.new()
+						var collision_shape := SphereShape3D.new()
+						collision_shape.radius = maxf(scale_x, scale_z) * 0.72
+						collision.shape = collision_shape
+						collision.position = rock_center
+						rock_collision_root.add_child(collision)
+		distance += 7.5
+
+	grass_multi.instance_count = grass_transforms.size()
+	for i in range(grass_transforms.size()):
+		grass_multi.set_instance_transform(i, grass_transforms[i])
+	var grass := MultiMeshInstance3D.new()
+	grass.name = "RoadsideGrassTufts"
+	grass.multimesh = grass_multi
+	var grass_material := StandardMaterial3D.new()
+	grass_material.albedo_color = Color(0.22, 0.34, 0.14)
+	grass_material.roughness = 1.0
+	grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	grass.material_override = grass_material
+	parent.add_child(grass)
+
+	rock_multi.instance_count = rock_transforms.size()
+	for i in range(rock_transforms.size()):
+		rock_multi.set_instance_transform(i, rock_transforms[i])
+	var rocks := MultiMeshInstance3D.new()
+	rocks.name = "RoadsideRockOutcrops"
+	rocks.multimesh = rock_multi
+	var rock_material := StandardMaterial3D.new()
+	rock_material.albedo_color = Color(0.39, 0.38, 0.34)
+	rock_material.roughness = 1.0
+	rocks.material_override = rock_material
+	parent.add_child(rocks)
+	if rock_collision_root.get_child_count() > 0:
+		parent.add_child(rock_collision_root)
+	return {"grass": grass_transforms.size(), "rocks": rock_transforms.size()}
 
 
 static func _combine_transformed_mesh(source_mesh: Mesh, transforms: Array[Transform3D]) -> ArrayMesh:
