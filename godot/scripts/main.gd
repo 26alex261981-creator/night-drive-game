@@ -296,7 +296,7 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 	_player.model_yaw_offset = PI if choose_honda else 0.0
 	_player.enable_camera = true
 	add_child(_player)
-	_player.global_position = start - side * 1.25 + Vector3.UP * 0.37
+	_player.global_position = start - side * 1.25 + Vector3.UP * _player.get_static_ride_height()
 	_player.global_basis = Basis.looking_at(forward, Vector3.UP)
 
 	_rival = VehicleController.new()
@@ -307,7 +307,7 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 	_rival.enable_camera = false
 	_rival.ai_controlled = true
 	add_child(_rival)
-	_rival.global_position = start + side * 1.25 + Vector3.UP * 0.37
+	_rival.global_position = start + side * 1.25 + Vector3.UP * _rival.get_static_ride_height()
 	_rival.global_basis = Basis.looking_at(forward, Vector3.UP)
 
 	var rival_driver := RivalDriver.new()
@@ -416,7 +416,7 @@ func _build_checkpoints(points: PackedVector3Array) -> void:
 	while distance < total - 25.0:
 		var sample := _sample_route(points, distance)
 		var forward := _route_tangent(points, distance)
-		_checkpoint_positions.append(sample + Vector3.UP * 0.37)
+		_checkpoint_positions.append(sample + Vector3.UP * _player.get_static_ride_height())
 		_checkpoint_forwards.append(forward)
 		_add_checkpoint_area(sample + Vector3.UP * 1.0, index)
 		index += 1
