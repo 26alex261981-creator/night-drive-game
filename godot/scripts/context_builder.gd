@@ -398,6 +398,16 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	grass_multi.mesh = grass_mesh
 	var grass_transforms: Array[Transform3D] = []
 
+	var shrub_mesh := SphereMesh.new()
+	shrub_mesh.radius = 1.0
+	shrub_mesh.height = 1.25
+	shrub_mesh.radial_segments = 7
+	shrub_mesh.rings = 4
+	var shrub_multi := MultiMesh.new()
+	shrub_multi.transform_format = MultiMesh.TRANSFORM_3D
+	shrub_multi.mesh = shrub_mesh
+	var shrub_transforms: Array[Transform3D] = []
+
 	var rock_mesh := SphereMesh.new()
 	rock_mesh.radius = 1.0
 	rock_mesh.height = 1.35
@@ -431,6 +441,17 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 							var scale_value := rng.randf_range(0.72, 1.28)
 							var grass_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_value, scale_value, scale_value))
 							grass_transforms.append(Transform3D(grass_basis, grass_position))
+					# Low shrubs fill the gap between roadside grass and the taller forest.
+				if rng.randf() < 0.22:
+					var shrub_position: Vector3 = point + side * float(sign_value) * rng.randf_range(12.0, 24.0)
+					if terrain.slope_for_local_position(shrub_position) < 0.58 and not _is_near_building_footprint(shrub_position, building_clearance, 5.0):
+						var shrub_ground := terrain.height_for_local_position(shrub_position)
+						var shrub_x := rng.randf_range(0.85, 1.55)
+						var shrub_y := rng.randf_range(0.55, 0.95)
+						var shrub_z := rng.randf_range(0.85, 1.55)
+						var shrub_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(shrub_x, shrub_y, shrub_z))
+						var shrub_center := Vector3(shrub_position.x, shrub_ground + shrub_y * 0.48, shrub_position.z)
+						shrub_transforms.append(Transform3D(shrub_basis, shrub_center))
 				# Low-poly stone outcrops sit farther from the road and follow the DEM.
 				if fposmod(distance, 31.0) < 8.0 and rng.randf() < 0.48:
 					var rock_position: Vector3 = point + side * float(sign_value) * rng.randf_range(17.0, 29.0)
@@ -469,6 +490,18 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	grass.material_override = grass_material
 	parent.add_child(grass)
 
+	shrub_multi.instance_count = shrub_transforms.size()
+	for i in range(shrub_transforms.size()):
+		shrub_multi.set_instance_transform(i, shrub_transforms[i])
+	var shrubs := MultiMeshInstance3D.new()
+	shrubs.name = "RoadsideShrubClusters"
+	shrubs.multimesh = shrub_multi
+	var shrub_material := StandardMaterial3D.new()
+	shrub_material.albedo_color = Color(0.14, 0.27, 0.105)
+	shrub_material.roughness = 1.0
+	shrubs.material_override = shrub_material
+	parent.add_child(shrubs)
+
 	rock_multi.instance_count = rock_transforms.size()
 	for i in range(rock_transforms.size()):
 		rock_multi.set_instance_transform(i, rock_transforms[i])
@@ -486,7 +519,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	parent.add_child(rocks)
 	if rock_collision_root.get_child_count() > 0:
 		parent.add_child(rock_collision_root)
-	return {"grass": grass_transforms.size(), "rocks": rock_transforms.size()}
+	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size()}
 
 
 static func _combine_transformed_mesh(source_mesh: Mesh, transforms: Array[Transform3D]) -> ArrayMesh:
