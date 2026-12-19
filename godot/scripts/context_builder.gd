@@ -487,14 +487,18 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 							rng.randf_range(-0.16, 0.16)
 						)
 						var rock_basis := Basis.from_euler(rock_rotation).scaled(Vector3(scale_x, scale_y, scale_z))
-						var rock_center := Vector3(rock_position.x, ground_y + scale_y * 0.52, rock_position.z)
-						rock_transforms.append(Transform3D(rock_basis, rock_center))
-						# Build the collider from the exact transformed low-poly visual vertices.
-						# The same rotation and scale keep the hitbox aligned with each varied rock.
-						var collision_shape := ConvexPolygonShape3D.new()
+						# Rotate first, then lift the rock so its lowest transformed vertex
+						# rests just above the sampled DEM instead of clipping into slopes.
 						var collision_points := PackedVector3Array()
+						var lowest_vertex_y := INF
 						for vertex in rock_vertices:
-							collision_points.append(rock_basis * vertex)
+							var transformed_vertex := rock_basis * vertex
+							collision_points.append(transformed_vertex)
+							lowest_vertex_y = minf(lowest_vertex_y, transformed_vertex.y)
+						var rock_center := Vector3(rock_position.x, ground_y - lowest_vertex_y + 0.025, rock_position.z)
+						rock_transforms.append(Transform3D(rock_basis, rock_center))
+						# The convex hitbox uses the exact same transformed vertices as the visual.
+						var collision_shape := ConvexPolygonShape3D.new()
 						collision_shape.points = collision_points
 						var collision := CollisionShape3D.new()
 						collision.shape = collision_shape
