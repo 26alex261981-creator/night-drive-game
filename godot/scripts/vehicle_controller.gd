@@ -299,12 +299,9 @@ func _update_audio(speed_kmh: float, throttle: float, is_skidding: bool) -> void
 
 
 
-func _update_lighting_for_drive_state(braking_input: float, throttle: float, signed_speed_kmh: float) -> void:
-	# Reverse lamps illuminate once the car is actually moving backwards.
-	# While reverse is selected at a standstill, keep the red brake lamps on.
-	var reverse_selected := signed_speed_kmh < -0.5
-	var reverse_selected_at_standstill := throttle < -0.05 and absf(signed_speed_kmh) <= 0.5
-	_apply_lighting_state(braking_input > 0.05 or reverse_selected_at_standstill, reverse_selected)
+func _update_lighting_for_drive_state(braking_input: float, _throttle: float, _signed_speed_kmh: float) -> void:
+	# Reverse-lamp behavior is intentionally disabled; only red brake lamps are used.
+	_apply_lighting_state(braking_input > 0.05, false)
 
 func set_running_lights_enabled(enabled: bool) -> void:
 	running_lights_on = enabled
@@ -312,7 +309,7 @@ func set_running_lights_enabled(enabled: bool) -> void:
 
 func _apply_lighting_state(brake_pressed: bool, reverse_selected: bool) -> void:
 	brake_lights_active = brake_pressed
-	reverse_lights_active = reverse_selected
+	reverse_lights_active = false
 	var red_emission := 2.4 if brake_pressed else (0.32 if running_lights_on else 0.0)
 	for material in _tail_lamp_materials:
 		if is_instance_valid(material):
