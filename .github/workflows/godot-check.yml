@@ -40,7 +40,7 @@ jobs:
           set -o pipefail
           LOG_FILE="$(mktemp)"
           timeout 90s godot --verbose --headless --path godot --script res://scripts/validate_game.gd 2>&1 | tee "$LOG_FILE"
-          if grep -E '(^| )ERROR:|SCRIPT ERROR:' "$LOG_FILE"; then
-            echo "::error::Godot emitted runtime errors during the smoke test."
+          if grep -E '(^| )ERROR:|SCRIPT ERROR:|ObjectDB instances were leaked' "$LOG_FILE"; then
+            echo "::error::Godot emitted runtime errors or leaked objects during the smoke test."
             exit 1
           fi
