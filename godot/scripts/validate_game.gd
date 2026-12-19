@@ -256,13 +256,13 @@ func _run_checks() -> void:
 		return
 	var flat_start := flat_honda.global_position
 	flat_honda.touch_actions["accelerate"] = 1.0
-	await create_timer(7.0).timeout
+	await create_timer(9.0).timeout
 	flat_honda.touch_actions["accelerate"] = 0.0
 	var flat_distance := flat_honda.global_position.distance_to(flat_start)
 	var flat_speed := flat_honda.linear_velocity.length() * 3.6
 	var flat_uprightness := flat_honda.global_basis.y.dot(Vector3.UP)
 	print("GEVP FLAT DRIVE: moved=%.2f m speed=%.1f km/h rpm=%.0f ratio=%.3f contacts=%d upright=%.3f." % [flat_distance, flat_speed, flat_honda.motor_rpm, flat_honda.gear_ratios[0], flat_honda.get_wheel_contact_count(), flat_uprightness])
-	if flat_distance < 5.0 or flat_speed < 40.0 or flat_speed > 250.0 or flat_uprightness < 0.92 or flat_honda.gear_ratios[0] >= flat_honda.cvt_ratio_max:
+	if flat_distance < 8.0 or flat_speed < 55.0 or flat_speed > 250.0 or flat_uprightness < 0.92 or flat_honda.gear_ratios[0] >= flat_honda.cvt_ratio_max:
 		_fail("GEVP Honda CVT acceleration, ratio change or stability is outside the safe test envelope.")
 		return
 	var heading_before := Vector2(-flat_honda.global_basis.z.x, -flat_honda.global_basis.z.z).normalized()
