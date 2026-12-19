@@ -17,7 +17,7 @@
 - Subaru Levorg VM4 2014: `godot/assets/vehicles/subaru_levorg_vm4_2014_E8H.glb`, E8H, plate Р490ОК 125.
 - Honda CR-Z ZF2 2013: `godot/assets/vehicles/honda_crz_zf2_2013_B584P.glb`, B584P, plate Т717СЕ 125.
 - Active wrappers are the `*_glb.tscn` scenes.
-- Procedural blockouts are archived in `godot/archive/legacy-procedural/` and must not be reconnected to the live race scene.
+- Procedural blockouts are archived in `archive/legacy-procedural/` and must not be reconnected to the live race scene.
 
 ## Route contract
 - Use `godot/tracks/nakhodka/route.geojson` and 41 original anchors.
@@ -54,6 +54,6 @@ The imported GLBs contain merged wheel geometry. Four physics wheel probes, susp
 
 ## Archive and cleanup policy
 - Keep only active production GLBs in the live vehicle scenes.
-- Old procedural prototypes are retained under `godot/archive/legacy-procedural/` for recovery/reference.
+- Old procedural prototypes are retained under `archive/legacy-procedural/` for recovery/reference.
 - Keep route source data, DEM, local map data, validation scripts and build tools; these are active development inputs, not junk.
 - Do not delete history, backup branches, source map anchors, offline resources or validation tools as part of cleanup.
