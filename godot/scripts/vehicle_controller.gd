@@ -153,6 +153,26 @@ func _ready() -> void:
 	# Vehicle.initialize() configures the four Wheel raycasts, spring/damper
 	# rates, axle coupling, differential and brake distribution.
 	super._ready()
+	_seed_initial_suspension_state()
+
+func _seed_initial_suspension_state() -> void:
+	# GEVP's default Wheel.previous_compression is zero. If the car spawns already
+	# sitting on the road, the first physics tick interprets static sag as an
+	# instantaneous high-speed bump and can launch the chassis. Seed the damper
+	# history from the actual raycast contact before the first physics step.
+	for wheel_index in range(_wheel_nodes.size()):
+		var wheel := _wheel_nodes[wheel_index]
+		var resting_ratio := front_resting_ratio if wheel_index < 2 else rear_resting_ratio
+		var initial_compression := wheel.spring_length * resting_ratio * 1000.0
+		wheel.force_raycast_update()
+		if wheel.is_colliding():
+			var hub_to_ground := wheel.get_collision_point().distance_to(wheel.global_position)
+			var initial_spring_length := clampf(hub_to_ground - wheel.tire_radius, 0.0, wheel.spring_length)
+			initial_compression = (wheel.spring_length - initial_spring_length) * 1000.0
+			wheel.spring_current_length = initial_spring_length
+		wheel.previous_compression = initial_compression
+		wheel.previous_global_position = wheel.global_position
+		wheel.local_velocity = Vector3.ZERO
 
 func _build_chassis() -> void:
 	var collision := CollisionShape3D.new()
