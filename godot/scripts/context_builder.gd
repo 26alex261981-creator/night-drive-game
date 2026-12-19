@@ -277,9 +277,9 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	rng.seed = 20261218
 	var trunk_source := CylinderMesh.new()
 	trunk_source.top_radius = 0.12
-	trunk_mesh.bottom_radius = 0.22
-	trunk_mesh.height = 2.8
-	trunk_mesh.radial_segments = 12
+	trunk_source.bottom_radius = 0.22
+	trunk_source.height = 2.8
+	trunk_source.radial_segments = 12
 	var trunk_mesh := _create_rooted_tree_trunk_mesh(trunk_source)
 	var crown_source := SphereMesh.new()
 	crown_source.radius = 1.0
