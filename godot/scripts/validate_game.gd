@@ -125,7 +125,8 @@ func _run_checks() -> void:
 		_fail("Subaru running-light level is incorrect.")
 		return
 	car._apply_lighting_state(true, false)
-	if not car.brake_lights_active or car._tail_lamp_shader_materials[0].get_shader_parameter("brake_level") < 11.0:
+	print("BRAKE DIAGNOSTIC: active=%s shader_count=%d brake_level=%s" % [str(car.brake_lights_active), car._tail_lamp_shader_materials.size(), str(car._tail_lamp_shader_materials[0].get_shader_parameter("brake_level"))])
+	if not car.brake_lights_active or float(car._tail_lamp_shader_materials[0].get_shader_parameter("brake_level")) < 11.0:
 		_fail("Subaru brake-light level did not increase.")
 		return
 	car._apply_lighting_state(false, true)
