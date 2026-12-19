@@ -423,12 +423,12 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 ## These are deterministic, generated from the same offline DEM and kept clear of mapped buildings.
 static func _build_ground_cover(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, origin_lon: float, origin_lat: float) -> Dictionary:
 	if route_points.size() < 2:
-		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0, "ferns": 0}
+		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0, "ferns": 0, "deadwood": 0}
 	var total := 0.0
 	for i in range(route_points.size() - 1):
 		total += Vector2(route_points[i + 1].x - route_points[i].x, route_points[i + 1].z - route_points[i].z).length()
 	if total < 100.0:
-		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0, "ferns": 0}
+		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0, "ferns": 0, "deadwood": 0}
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261219
@@ -698,7 +698,6 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	deadwood_material.uv1_triplanar = true
 	deadwood_material.uv1_scale = Vector3(0.8, 0.8, 0.8)
 	deadwood_material.roughness = 1.0
-	deadwood.multi_mesh = deadwood_multi
 	deadwood.material_override = deadwood_material
 	parent.add_child(deadwood)
 
