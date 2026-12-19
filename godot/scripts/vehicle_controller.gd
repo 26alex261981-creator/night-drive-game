@@ -65,8 +65,11 @@ func build_visual_rig() -> void:
 		_build_camera()
 	_attach_vehicle_model()
 
+func _get_player_steer_input() -> float:
+	return maxf(Input.get_action_strength("steer_left"), float(touch_actions.get("steer_left", 0.0))) - maxf(Input.get_action_strength("steer_right"), float(touch_actions.get("steer_right", 0.0)))
+
 func _physics_process(delta: float) -> void:
-	var steer_input := ai_steer if ai_controlled else maxf(Input.get_action_strength("steer_left"), float(touch_actions.get("steer_left", 0.0))) - maxf(Input.get_action_strength("steer_right"), float(touch_actions.get("steer_right", 0.0)))
+	var steer_input := ai_steer if ai_controlled else _get_player_steer_input()
 	var speed_kmh := linear_velocity.length() * 3.6
 	var speed_steer_ratio := clampf(speed_kmh / maxf(steering_speed_reference_kmh, 1.0), 0.0, 1.0)
 	var speed_steer_limit := lerpf(max_steer_angle, high_speed_steer_angle, speed_steer_ratio)
