@@ -2,7 +2,7 @@
 
 ## Активная интеграционная ветка
 - Репозиторий: `26alex261981-creator/night-drive-game`
-- Ветка: `release/clean-start-screen-and-gameplay`
+- Ветка: `work/dec18-baseline`
 - Godot project: `godot/`
 - Основная сцена: `res://scenes/main.tscn`
 - Godot 4.8 / Android.
