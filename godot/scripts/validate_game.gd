@@ -182,9 +182,9 @@ func _run_checks() -> void:
 	if honda_lighting_car._tail_lamp_materials.is_empty() or honda_lighting_car._tail_lamp_shader_materials.is_empty():
 		_fail("Honda original rear red/clear lamp materials were not initialized.")
 		return
-	honda_lighting_car._update_lighting_for_drive_state(0.0, -1.0, 0.0)
-	if not honda_lighting_car.reverse_gear_engaged or honda_lighting_car.reverse_lights_active:
-		_fail("Honda must drive in reverse without illuminating reverse lamps.")
+	honda_lighting_car._update_lighting_for_drive_state(0.0, 0.0, 0.0)
+	if honda_lighting_car.brake_lights_active or honda_lighting_car.reverse_lights_active:
+		_fail("Honda idle state must not illuminate brake or reverse lamps.")
 		return
 	honda_lighting_car._apply_lighting_state(true, false)
 	if not honda_lighting_car.brake_lights_active or honda_lighting_car._tail_lamp_materials[0].emission_energy_multiplier < 2.0:
