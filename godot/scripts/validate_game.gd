@@ -105,6 +105,25 @@ func _run_checks() -> void:
 	if car._wheel_nodes.size() != 4:
 		_fail("Subaru controller must retain four independent physics wheel probes.")
 		return
+	if car._tail_lamp_shader_materials.is_empty():
+		_fail("Subaru original rear lamp shader was not initialized.")
+		return
+	car._apply_lighting_state(false, false)
+	if not is_equal_approx(car._tail_lamp_shader_materials[0].get_shader_parameter("running_level"), 0.32):
+		_fail("Subaru running-light level is incorrect.")
+		return
+	car._apply_lighting_state(true, false)
+	if not car.brake_lights_active or car._tail_lamp_shader_materials[0].get_shader_parameter("brake_level") < 2.0:
+		_fail("Subaru brake-light level did not increase.")
+		return
+	car._apply_lighting_state(false, true)
+	if not car.reverse_lights_active or car._tail_lamp_shader_materials[0].get_shader_parameter("reverse_level") <= 0.0:
+		_fail("Subaru reverse-light section did not activate.")
+		return
+	car._apply_lighting_state(true, true)
+	if not car.brake_lights_active or not car.reverse_lights_active:
+		_fail("Subaru brake and reverse states cannot coexist.")
+		return
 
 	print("SMOKE 8: loading approved imported Honda GLB")
 	var honda_scene := load("res://scenes/vehicles/honda_crz_zf2_glb.tscn") as PackedScene
@@ -122,6 +141,25 @@ func _run_checks() -> void:
 		return
 	if honda.find_child("license_plate_front_GOST_1A", true, false) == null:
 		_fail("Honda GLB front registration plate mesh is missing.")
+		return
+	var honda_lighting_car := VehicleController.new()
+	honda_lighting_car.vehicle_model_scene = honda_scene
+	honda_lighting_car.enable_camera = false
+	test_root.add_child(honda_lighting_car)
+	if honda_lighting_car._tail_lamp_materials.is_empty() or honda_lighting_car._tail_lamp_shader_materials.is_empty():
+		_fail("Honda original rear red/clear lamp materials were not initialized.")
+		return
+	honda_lighting_car._apply_lighting_state(true, false)
+	if not honda_lighting_car.brake_lights_active or honda_lighting_car._tail_lamp_materials[0].emission_energy_multiplier < 2.0:
+		_fail("Honda brake lights did not brighten the original red lens.")
+		return
+	honda_lighting_car._apply_lighting_state(false, true)
+	if not honda_lighting_car.reverse_lights_active or honda_lighting_car._tail_lamp_shader_materials[0].get_shader_parameter("reverse_level") <= 0.0:
+		_fail("Honda original clear lamp section did not activate for reverse.")
+		return
+	honda_lighting_car._apply_lighting_state(true, true)
+	if not honda_lighting_car.brake_lights_active or not honda_lighting_car.reverse_lights_active:
+		_fail("Honda brake and reverse states cannot coexist.")
 		return
 
 	print("SMOKE 9: Honda checked, loading showroom")

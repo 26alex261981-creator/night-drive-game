@@ -39,6 +39,11 @@ var _skid_audio: AudioStreamPlayer3D
 var _model_root: Node3D
 var _model_body: Node3D
 var _model_wheels: Array[Node3D] = []
+var _tail_lamp_materials: Array[StandardMaterial3D] = []
+var _tail_lamp_shader_materials: Array[ShaderMaterial] = []
+var running_lights_on := true
+var brake_lights_active := false
+var reverse_lights_active := false
 
 func _ready() -> void:
 	mass = 1450.0
@@ -68,6 +73,7 @@ func _physics_process(delta: float) -> void:
 	var throttle := ai_throttle if ai_controlled else maxf(Input.get_action_strength("accelerate"), float(touch_actions.get("accelerate", 0.0))) - maxf(Input.get_action_strength("reverse"), float(touch_actions.get("reverse", 0.0)))
 	var braking_input := ai_brake if ai_controlled else maxf(Input.get_action_strength("brake"), float(touch_actions.get("brake", 0.0)))
 	var handbrake := ai_handbrake if ai_controlled else (Input.is_action_pressed("handbrake") or float(touch_actions.get("handbrake", 0.0)) > 0.5)
+	_apply_lighting_state(braking_input > 0.05, throttle < -0.05)
 	var is_skidding := false
 	var drive := throttle
 	if speed_kmh >= max_speed_kmh and drive > 0.0:
@@ -289,6 +295,108 @@ func _update_audio(speed_kmh: float, throttle: float, is_skidding: bool) -> void
 		elif not is_skidding and _skid_audio.playing:
 			_skid_audio.stop()
 
+
+
+func set_running_lights_enabled(enabled: bool) -> void:
+	running_lights_on = enabled
+	_apply_lighting_state(brake_lights_active, reverse_lights_active)
+
+func _apply_lighting_state(brake_pressed: bool, reverse_selected: bool) -> void:
+	brake_lights_active = brake_pressed
+	reverse_lights_active = reverse_selected
+	var red_emission := 2.4 if brake_pressed else (0.32 if running_lights_on else 0.0)
+	for material in _tail_lamp_materials:
+		if is_instance_valid(material):
+			material.emission_energy_multiplier = red_emission
+	for material in _tail_lamp_shader_materials:
+		if is_instance_valid(material):
+			material.set_shader_parameter("running_level", 0.32 if running_lights_on else 0.0)
+			material.set_shader_parameter("brake_level", 2.4 if brake_pressed else 0.0)
+			material.set_shader_parameter("reverse_level", 2.0 if reverse_selected else 0.0)
+
+func _setup_vehicle_lighting(candidate: Node3D) -> void:
+	_tail_lamp_materials.clear()
+	_tail_lamp_shader_materials.clear()
+	var red_meshes: Array[MeshInstance3D] = []
+	var textured_lamp_meshes: Array[MeshInstance3D] = []
+	# Honda CR-Z: original red lens mesh plus the factory textured lamp insert.
+	var honda_red := candidate.find_child("car_honda_crz_2010_Mesh:M_GlassColor_High_red_glass_0", true, false) as MeshInstance3D
+	var honda_insert := candidate.find_child("car_honda_crz_2010_Mesh:M_LightRefracted_High_Light_R_0", true, false) as MeshInstance3D
+	if honda_red != null:
+		red_meshes.append(honda_red)
+	if honda_insert != null:
+		textured_lamp_meshes.append(honda_insert)
+	# Subaru Levorg: the original rear lamp mesh has red and clear regions in its UV atlas.
+	var subaru_lamp := candidate.find_child("Object_13", true, false) as MeshInstance3D
+	if subaru_lamp != null:
+		textured_lamp_meshes.append(subaru_lamp)
+
+	for lamp_mesh in red_meshes:
+		if lamp_mesh.mesh == null:
+			continue
+		lamp_mesh.mesh = lamp_mesh.mesh.duplicate() as Mesh
+		for surface_index in range(lamp_mesh.mesh.get_surface_count()):
+			var source_material := lamp_mesh.mesh.surface_get_material(surface_index)
+			if source_material is StandardMaterial3D:
+				var light_material := (source_material as StandardMaterial3D).duplicate() as StandardMaterial3D
+				light_material.emission_enabled = true
+				light_material.emission = Color(1.0, 0.008, 0.002, 1.0)
+				light_material.emission_energy_multiplier = 0.32 if running_lights_on else 0.0
+				lamp_mesh.mesh.surface_set_material(surface_index, light_material)
+				_tail_lamp_materials.append(light_material)
+
+	for lamp_mesh in textured_lamp_meshes:
+		if lamp_mesh.mesh == null:
+			continue
+		lamp_mesh.mesh = lamp_mesh.mesh.duplicate() as Mesh
+		for surface_index in range(lamp_mesh.mesh.get_surface_count()):
+			var source_material := lamp_mesh.mesh.surface_get_material(surface_index)
+			if not source_material is StandardMaterial3D:
+				continue
+			var standard := source_material as StandardMaterial3D
+			if standard.albedo_texture == null:
+				continue
+			var shader := Shader.new()
+			shader.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform vec4 base_color : source_color = vec4(1.0);
+uniform float roughness_value = 0.5;
+uniform float metallic_value = 0.0;
+uniform float running_level = 0.32;
+uniform float brake_level = 0.0;
+uniform float reverse_level = 0.0;
+void fragment() {
+	vec4 texel = texture(albedo_tex, UV) * base_color;
+	ALBEDO = texel.rgb;
+	ALPHA = texel.a;
+	ROUGHNESS = roughness_value;
+	METALLIC = metallic_value;
+	float red_mask = step(texel.g * 1.35, texel.r) * step(texel.b * 1.35, texel.r) * step(0.16, texel.r);
+	float white_mask = step(0.52, min(texel.r, min(texel.g, texel.b))) *
+		(1.0 - step(0.22, abs(texel.r - texel.g))) *
+		(1.0 - step(0.22, abs(texel.g - texel.b)));
+	EMISSION = texel.rgb * (red_mask * (running_level + brake_level) + white_mask * reverse_level);
+}
+"""
+			var shader_material := ShaderMaterial.new()
+			shader_material.shader = shader
+			shader_material.set_shader_parameter("albedo_tex", standard.albedo_texture)
+			shader_material.set_shader_parameter("base_color", standard.albedo_color)
+			shader_material.set_shader_parameter("roughness_value", standard.roughness)
+			shader_material.set_shader_parameter("metallic_value", standard.metallic)
+			shader_material.set_shader_parameter("running_level", 0.32 if running_lights_on else 0.0)
+			shader_material.set_shader_parameter("brake_level", 0.0)
+			shader_material.set_shader_parameter("reverse_level", 0.0)
+			lamp_mesh.mesh.surface_set_material(surface_index, shader_material)
+			_tail_lamp_shader_materials.append(shader_material)
+
+	if _tail_lamp_materials.is_empty() and _tail_lamp_shader_materials.is_empty():
+		push_warning("No original rear lamp materials found for imported vehicle.")
+	_apply_lighting_state(false, false)
+	print("In-lamp lighting ready: %d red surface(s), %d textured lamp surface(s)." % [_tail_lamp_materials.size(), _tail_lamp_shader_materials.size()])
+
 func _attach_vehicle_model() -> void:
 	if vehicle_model_scene == null or is_instance_valid(_model_root):
 		return
@@ -302,6 +410,7 @@ func _attach_vehicle_model() -> void:
 	add_child(_model_root)
 	var candidate := instance as Node3D
 	_model_root.add_child(candidate)
+	_setup_vehicle_lighting(candidate)
 
 	var body := candidate.find_child("body", true, false) as Node3D
 	var required_wheels := ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]
