@@ -90,7 +90,7 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Di
 
 func height_for_local_position(local_position: Vector3) -> float:
 	var px := _origin_pixel.x + local_position.x * _pixel_scale / _ground_scale
-	var py := _origin_pixel.y - local_position.z * _pixel_scale / _ground_scale
+	var py := _origin_pixel.y + local_position.z * _pixel_scale / _ground_scale
 	return _height_at_global_pixel(px, py) - _base_height
 
 ## Samples the exact piecewise-triangle surface used by the rendered/collidable DEM mesh.
@@ -267,7 +267,7 @@ func _create_mesh() -> MeshInstance3D:
 			var px := mini(start_x + column * PIXEL_STEP, end_x)
 			var py := mini(start_y + row * PIXEL_STEP, end_y)
 			var local_x := (float(px) - _origin_pixel.x) / _pixel_scale * _ground_scale
-			var local_z := -((float(py) - _origin_pixel.y) / _pixel_scale * _ground_scale)
+			var local_z := ((float(py) - _origin_pixel.y) / _pixel_scale * _ground_scale)
 			var elevation := _height_at_global_pixel(px, py) - _base_height
 			var west := _height_at_global_pixel(px - PIXEL_STEP, py)
 			var east := _height_at_global_pixel(px + PIXEL_STEP, py)
@@ -275,7 +275,7 @@ func _create_mesh() -> MeshInstance3D:
 			var south := _height_at_global_pixel(px, py + PIXEL_STEP)
 			var meters_per_sample := float(PIXEL_STEP) / _pixel_scale * _ground_scale
 			var dx := (east - west) / (2.0 * meters_per_sample)
-			var dz := (north - south) / (2.0 * meters_per_sample)
+			var dz := (south - north) / (2.0 * meters_per_sample)
 			var slope := Vector2(dx, dz).length()
 			var index := row * columns + column
 			vertices[index] = Vector3(local_x, elevation, local_z)
