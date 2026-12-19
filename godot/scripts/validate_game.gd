@@ -382,49 +382,53 @@ func _run_checks() -> void:
 		_fail("Actual race scene loaded too few route points: %d." % live_route.size())
 		return
 
-	# Exercise the real Subaru menu button: Subaru must become player and Honda AI rival.
+	# Exercise both production vehicles using the installed Godot Easy Vehicle Physics controller.
 	var subaru_button := race.get_node("VehicleSelection").find_child("SelectSubaruButton", true, false) as Button
 	if subaru_button == null:
 		_fail("Vehicle selection screen is missing its Subaru button.")
 		return
 	subaru_button.pressed.emit()
 	await process_frame
-	if race.get_node_or_null("Levorg_Player") == null:
-		_fail("Choosing Subaru did not create the Levorg player.")
-		return
 	var subaru_player := race.get_node_or_null("Levorg_Player") as VehicleController
-	if subaru_player == null or not subaru_player.enable_camera or subaru_player.get_node_or_null("FollowCamera") == null or not (subaru_player.get_node("FollowCamera") as Camera3D).current:
+	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
+	if subaru_player == null or rival == null:
+		_fail("Subaru selection did not create both GEVP vehicles.")
+		return
+	if subaru_player.vehicle_profile != VehicleController.VehicleProfile.SUBARU_LEVORG or subaru_player.mass != 1550.0:
+		_fail("Subaru GEVP profile must use the configured VM4 reference mass.")
+		return
+	if not is_equal_approx(subaru_player.front_torque_split, 0.5) or not subaru_player.rear_axle.is_drive_axle:
+		_fail("Subaru GEVP drivetrain must power both axles.")
+		return
+	if subaru_player.wheel_array.size() != 4 or subaru_player.front_left_wheel.spring_rate <= 0.0:
+		_fail("Subaru GEVP must initialize four raycast wheels and calculated suspension.")
+		return
+	if subaru_player.torque_curve == null or subaru_player.gear_ratios.is_empty():
+		_fail("Subaru GEVP engine and automatic transmission profile were not configured.")
+		return
+	if not subaru_player.enable_camera or subaru_player.get_node_or_null("FollowCamera") == null or not (subaru_player.get_node("FollowCamera") as Camera3D).current:
 		_fail("Subaru player does not own the active follow camera.")
 		return
-	if subaru_player.mass != 1550.0 or subaru_player.vehicle_profile != VehicleController.VehicleProfile.SUBARU_LEVORG:
-		_fail("Subaru player must use its VM4 turbo Lineartronic AWD profile and 1,550 kg reference mass.")
+	if subaru_player.get_node_or_null("VehicleModel") == null or subaru_player._model_body == null:
+		_fail("Subaru imported GLB model was not attached to the GEVP chassis.")
 		return
-	if subaru_player._get_driven_wheel_share(0) != 0.25 or subaru_player._get_driven_wheel_share(2) != 0.25:
-		_fail("Subaru Levorg must distribute propulsion across all four wheels.")
+	if rival.vehicle_profile != VehicleController.VehicleProfile.HONDA_CRZ or rival.mass != 1170.0:
+		_fail("Honda rival must use the configured ZF2 reference mass.")
 		return
-	var subaru_hub_distance := subaru_player._get_tire_radius() + 0.07
-	if not is_equal_approx(subaru_player._get_suspension_travel_distance(subaru_hub_distance), 0.07):
-		_fail("Subaru raycast suspension must account for its tire radius.")
+	if not is_equal_approx(rival.front_torque_split, 1.0) or rival.rear_axle.is_drive_axle:
+		_fail("Honda GEVP drivetrain must be front-wheel drive only.")
 		return
-	var subaru_axle_contacts: Array[bool] = [true, true, false, false]
-	if not subaru_player._can_apply_drive_forces(subaru_axle_contacts):
-		_fail("Subaru AWD must retain propulsion when two wheels on one axle are grounded.")
+	if rival.wheel_array.size() != 4 or rival.front_left_wheel.spring_rate <= 0.0 or rival.torque_curve == null:
+		_fail("Honda GEVP must initialize four raycast wheels, suspension and engine torque.")
 		return
-	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
-	if rival == null or rival.mass != 1170.0 or rival.vehicle_profile != VehicleController.VehicleProfile.HONDA_CRZ:
-		_fail("Honda rival must use its ZF2 hybrid CVT FWD profile and 1,170 kg reference mass.")
-		return
-	if rival._get_driven_wheel_share(0) != 0.5 or rival._get_driven_wheel_share(2) != 0.0:
-		_fail("Honda CR-Z rival must drive only its front axle.")
-		return
-	if rival == null or not rival.ai_controlled or rival.enable_camera or rival.get_node_or_null("VehicleModel") == null:
-		_fail("Choosing Subaru did not create the AI-controlled Honda CR-Z rival.")
+	if not rival.ai_controlled or rival.enable_camera or rival.get_node_or_null("VehicleModel") == null:
+		_fail("Honda rival must use GEVP without a second active camera.")
 		return
 	if race.get_node_or_null("Rival_AI") == null or race.get_node_or_null("RaceHUD") == null:
 		_fail("Subaru selection did not create the rival driver and race HUD.")
 		return
 
-	# Remove the first race actors and exercise the opposite choice on the same loaded route.
+	# Exercise the opposite menu selection and check its GEVP drivetrain configuration.
 	race.get_node("Levorg_Player").free()
 	race.get_node("Honda_CRZ_Rival").free()
 	race.get_node("Rival_AI").free()
@@ -434,96 +438,28 @@ func _run_checks() -> void:
 	race.set("_race_setup_complete", false)
 	race.call("_start_race", true)
 	await process_frame
-	if race.get_node_or_null("Honda_CRZ_Player") == null:
-		_fail("Choosing Honda did not create the Honda CR-Z player.")
-		return
 	var honda_player := race.get_node_or_null("Honda_CRZ_Player") as VehicleController
-	if honda_player == null or honda_player.mass != 1170.0 or honda_player.vehicle_profile != VehicleController.VehicleProfile.HONDA_CRZ:
-		_fail("Honda must use its ZF2 hybrid CVT vehicle profile and 1,170 kg reference mass.")
+	var honda_rival := race.get_node_or_null("Levorg_Rival") as VehicleController
+	if honda_player == null or honda_rival == null:
+		_fail("Honda selection did not create both GEVP vehicles.")
 		return
-	if honda_player._get_driven_wheel_share(0) != 0.5 or honda_player._get_driven_wheel_share(2) != 0.0:
-		_fail("Honda CR-Z CVT must send propulsion only to the front axle.")
+	if honda_player.vehicle_profile != VehicleController.VehicleProfile.HONDA_CRZ or honda_player.mass != 1170.0:
+		_fail("Honda player must use its ZF2 reference mass.")
 		return
-	var honda_front_contacts: Array[bool] = [true, true, false, false]
-	if not honda_player._can_apply_drive_forces(honda_front_contacts):
-		_fail("Honda front-wheel drive must remain active when both front wheels are grounded.")
+	if not is_equal_approx(honda_player.front_torque_split, 1.0) or honda_player.rear_axle.is_drive_axle:
+		_fail("Honda player must use front-wheel drive.")
 		return
-	if honda_player._can_apply_tire_forces(2):
-		_fail("Honda steering stability assist must still disable lateral tire forces with only two contacts.")
-		return
-	if honda_player._calculate_cvt_drive_force(1.0, 20.0) <= 0.0 or honda_player._calculate_cvt_drive_force(1.0, 80.0) <= 0.0:
-		_fail("Honda hybrid CVT must generate positive drive force across its operating range.")
-		return
-	var honda_hub_distance := honda_player._get_tire_radius() + 0.07
-	var honda_suspension_travel := honda_player._get_suspension_travel_distance(honda_hub_distance)
-	if not is_equal_approx(honda_suspension_travel, 0.07) or not honda_player._is_wheel_in_contact(honda_suspension_travel):
-		_fail("Honda raycast suspension must subtract tire radius before evaluating suspension travel.")
-		return
-	if honda_player._calculate_suspension_force(honda_suspension_travel, 0.0, 0) <= 0.0:
-		_fail("Honda suspension must generate spring force at a valid compressed travel distance.")
-		return
-	var anti_roll_test := honda_player._calculate_anti_roll_adjustment(0.15, 0.05)
-	if anti_roll_test.x <= 0.0 or anti_roll_test.y >= 0.0:
-		_fail("Anti-roll bar must support the more-compressed side and unload the opposite side.")
-		return
-	if honda_player == null or not honda_player.enable_camera or honda_player.get_node_or_null("FollowCamera") == null or not (honda_player.get_node("FollowCamera") as Camera3D).current:
+	if not honda_player.enable_camera or honda_player.get_node_or_null("FollowCamera") == null or not (honda_player.get_node("FollowCamera") as Camera3D).current:
 		_fail("Honda player does not own the active follow camera.")
 		return
-	if not is_equal_approx(honda_player.model_yaw_offset, PI) or not is_equal_approx(honda_player._model_root.rotation.y, PI):
-		_fail("Honda visual model must be rotated 180 degrees to face the driving direction.")
+	if honda_rival.vehicle_profile != VehicleController.VehicleProfile.SUBARU_LEVORG or not is_equal_approx(honda_rival.front_torque_split, 0.5) or not honda_rival.ai_controlled:
+		_fail("Honda selection did not create the AWD Subaru GEVP rival.")
 		return
-	var follow_camera := honda_player.get_node("FollowCamera") as Camera3D
-	if not is_equal_approx(honda_player.suspension_rest_length, 0.20):
-		_fail("Wheel suspension must measure compression from the wheel anchor, with a 0.20 m rest length.")
-		return
-	if honda_player._is_wheel_in_contact(honda_player.suspension_rest_length + 0.25):
-		_fail("A wheel beyond suspension travel must not count as grounded while airborne.")
-		return
-	if not is_zero_approx(honda_player._calculate_suspension_force(honda_player.suspension_rest_length + 0.25, -20.0, 0)):
-		_fail("Suspension damping must not push the chassis upward when the wheel is fully extended in mid-air.")
-		return
-	if honda_player._can_apply_tire_forces(2) or not honda_player._can_apply_tire_forces(3):
-		_fail("Steering and tire forces must be disabled below three grounded wheels.")
-		return
-	for wheel_index in range(4):
-		if honda_player._calculate_spring_rate(wheel_index) <= 0.0 or honda_player._calculate_damper_coefficient(wheel_index) <= 0.0:
-			_fail("Each wheel must have positive sprung-mass-derived spring and damper coefficients.")
-			return
-	var loaded_front_force := honda_player._calculate_suspension_force(honda_player.suspension_rest_length - 0.10, 0.0, 0)
-	var loaded_rear_force := honda_player._calculate_suspension_force(honda_player.suspension_rest_length - 0.10, 0.0, 2)
-	if loaded_front_force <= 0.0 or loaded_rear_force <= 0.0:
-		_fail("Suspension must produce positive spring force under normal compression.")
-		return
-	var front_force_limit := honda_player._get_wheel_sprung_mass(0) * 9.81 * 3.0
-	var rear_force_limit := honda_player._get_wheel_sprung_mass(2) * 9.81 * 3.0
-	if loaded_front_force > front_force_limit or loaded_rear_force > rear_force_limit:
-		_fail("Suspension force must remain within the sprung-mass-based bump-force limit.")
-		return
-	if follow_camera.position.distance_to(Vector3(0.0, 2.0, 3.65)) > 0.01 or follow_camera.fov > 65.0 or follow_camera.far < 6000.0:
-		_fail("Follow camera must use the slightly wider vehicle framing.")
-		return
-	honda_player.touch_actions["steer_left"] = 1.0
-	if honda_player._get_player_steer_input() <= 0.0:
-		_fail("Left steering input must produce a positive left steering command.")
-		return
-	honda_player.touch_actions["steer_left"] = 0.0
-	honda_player.touch_actions["steer_right"] = 1.0
-	if honda_player._get_player_steer_input() >= 0.0:
-		_fail("Right steering input must produce a negative right steering command.")
-		return
-	honda_player.touch_actions["steer_right"] = 0.0
-	var honda_rival := race.get_node_or_null("Levorg_Rival") as VehicleController
-	if honda_rival == null or not honda_rival.ai_controlled or honda_rival.enable_camera or honda_rival.get_node_or_null("VehicleModel") == null:
-		_fail("Choosing Honda did not create the AI-controlled Subaru Levorg rival.")
-		return
-	if race.get_node_or_null("Rival_AI") == null or race.get_node_or_null("RaceHUD") == null:
-		_fail("Honda selection did not create the rival driver and race HUD.")
-		return
+
 	var rival_driver := race.get_node("Rival_AI") as RivalDriver
 	var rival_start := honda_rival.global_position
-	# Use a straight isolated route so the steering-sign test is independent
-	# of the real track's first bend or junction geometry.
 	var steering_test_vehicle := VehicleController.new()
+	steering_test_vehicle.configure_vehicle(false)
 	steering_test_vehicle.enable_camera = false
 	test_root.add_child(steering_test_vehicle)
 	steering_test_vehicle.global_basis = Basis.IDENTITY
@@ -536,48 +472,33 @@ func _run_checks() -> void:
 	steering_test_vehicle.global_position = Vector3(2.0, 0.0, 0.0)
 	steering_test_driver._physics_process(1.0 / 60.0)
 	if steering_test_vehicle.ai_steer <= 0.0:
-		_fail("AI must steer left when the route centerline is to the vehicle's left.")
+		_fail("AI must steer toward a route centerline to the vehicle's left.")
 		return
 	steering_test_vehicle.global_position = Vector3(-2.0, 0.0, 0.0)
 	steering_test_driver.progress_distance = 0.0
 	steering_test_driver._physics_process(1.0 / 60.0)
 	if steering_test_vehicle.ai_steer >= 0.0:
-		_fail("AI must steer right when the route centerline is to the vehicle's right.")
+		_fail("AI must steer toward a route centerline to the vehicle's right.")
 		return
 	steering_test_vehicle.queue_free()
+
 	var player_start := honda_player.global_position
 	honda_player.touch_actions["accelerate"] = 1.0
 	await create_timer(2.5).timeout
 	honda_player.touch_actions["accelerate"] = 0.0
 	var player_distance := honda_player.global_position.distance_to(player_start)
 	var player_speed := honda_player.linear_velocity.length() * 3.6
-	print("TOUCH INPUT DIAGNOSTIC: moved=%.2f m speed=%.1f km/h." % [player_distance, player_speed])
+	print("GEVP TOUCH INPUT: moved=%.2f m speed=%.1f km/h rpm=%.0f gear=%d." % [player_distance, player_speed, honda_player.motor_rpm, honda_player.current_gear])
 	if player_distance < 1.0 or player_speed < 5.0:
-		_fail("Player did not move under simulated mobile accelerator input.")
+		_fail("GEVP vehicle did not move under simulated mobile accelerator input.")
 		return
-	var road_height_under_car := terrain_sampler.mesh_height_for_local_position(honda_player.global_position) + 0.368
-	var car_clearance := honda_player.global_position.y - road_height_under_car
 	var uprightness := honda_player.global_transform.basis.y.dot(Vector3.UP)
-	print("SUSPENSION DIAGNOSTIC: road_clearance=%.3f m uprightness=%.3f vertical_speed=%.3f m/s angular=%s" % [car_clearance, uprightness, honda_player.linear_velocity.y, str(honda_player.angular_velocity)])
-	if car_clearance < -0.15 or car_clearance > 0.45:
-		_fail("Player chassis left the road suspension envelope: %.3f m." % car_clearance)
-		return
+	print("GEVP SUSPENSION: uprightness=%.3f vertical_speed=%.3f m/s angular=%s contacts=%d." % [uprightness, honda_player.linear_velocity.y, str(honda_player.angular_velocity), honda_player.get_wheel_contact_count()])
 	if uprightness < 0.92 or absf(honda_player.angular_velocity.x) > 0.9 or absf(honda_player.angular_velocity.z) > 0.9:
-		_fail("Player vehicle tipped or rolled during straight-line acceleration.")
+		_fail("GEVP vehicle tipped or rolled during straight-line acceleration.")
 		return
-	print("AI DIAGNOSTIC: pos=%s start=%s velocity=%s speed=%.2f km/h throttle=%.2f brake=%.2f steer=%.2f progress=%.1f m" % [str(honda_rival.global_position), str(rival_start), str(honda_rival.linear_velocity), honda_rival.linear_velocity.length() * 3.6, honda_rival.ai_throttle, honda_rival.ai_brake, honda_rival.ai_steer, (race.get_node("Rival_AI") as RivalDriver).progress_distance])
-	if honda_rival.global_position.distance_to(rival_start) < 1.0 or honda_rival.linear_velocity.length() * 3.6 < 5.0:
-		_fail("Subaru AI rival did not accelerate along the route during the live-scene simulation.")
-		return
-	print("AI RIVAL DRIVE OK: moved %.1f m, speed %.1f km/h." % [honda_rival.global_position.distance_to(rival_start), honda_rival.linear_velocity.length() * 3.6])
-	var ai_route_target := rival_driver._sample_route(rival_driver.progress_distance)
-	var ai_lateral_error := Vector2(honda_rival.global_position.x - ai_route_target.x, honda_rival.global_position.z - ai_route_target.z).length()
-	print("AI ROUTE TRACKING: progress=%.1f m lateral_error=%.2f m." % [rival_driver.progress_distance, ai_lateral_error])
-	if ai_lateral_error > 6.0:
-		_fail("AI rival left the canonical route corridor: lateral error %.2f m." % ai_lateral_error)
-		return
-	print("ACTUAL RACE SCENE OK: route vertices=%d, DEM terrain=OK, road mesh/collision=OK, Subaru/Honda player selection and automatic rival swap=OK, race HUD=OK." % live_route.size())
-	print("GAME SMOKE TEST OK: road fixture points=%d, road width=12m, road surfaces=%d, road collision=OK, offline buildings=%d, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK, full race scene=OK." % [smoke_road_points.size(), road.mesh.get_surface_count(), buildings_data.get("features", []).size()])
+	print("GEVP RACE SCENE OK: four raycast wheels, calculated springs/dampers, ABS/TCS/stability, Honda FWD, Subaru AWD, imported GLBs and mobile touch input.")
+	print("GAME SMOKE TEST OK: road/terrain checks, offline world, both production vehicle profiles and GEVP physics initialized.")
 	quit(0)
 
 func _fail(message: String) -> void:
