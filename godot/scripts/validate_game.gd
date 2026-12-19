@@ -490,7 +490,7 @@ func _run_checks() -> void:
 	if not is_equal_approx(subaru_player.front_left_wheel.position.z, -1.325) or not is_equal_approx(subaru_player.front_left_wheel.position.x, -0.7725):
 		_fail("Subaru GEVP wheel anchors must match the VM4 wheelbase and track reference.")
 		return
-	if not is_equal_approx(subaru_player.front_left_wheel.tire_radius, 0.3239) or not is_equal_approx(subaru_player.front_left_wheel.tire_width, 215.0):
+	if not is_equal_approx(subaru_player.front_left_wheel.tire_radius, 0.3234) or not is_equal_approx(subaru_player.front_left_wheel.tire_width, 215.0):
 		_fail("Subaru GEVP tire geometry must match 215/50R17 catalog dimensions.")
 		return
 	if not is_equal_approx(subaru_player.front_resting_ratio, 0.55) or not is_equal_approx(subaru_player.rear_resting_ratio, 0.55):
