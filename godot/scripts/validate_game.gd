@@ -287,6 +287,15 @@ func _run_checks() -> void:
 	if steering_change < 1.0:
 		_fail("GEVP Honda steering input did not change the vehicle heading.")
 		return
+	flat_honda.touch_actions["steer_left"] = 1.0
+	await create_timer(0.9).timeout
+	flat_honda.touch_actions["steer_left"] = 0.0
+	var honda_counter_heading := Vector2(-flat_honda.global_basis.z.x, -flat_honda.global_basis.z.z).normalized()
+	var honda_counter_change := rad_to_deg(acos(clampf(heading_after.dot(honda_counter_heading), -1.0, 1.0)))
+	print("GEVP HONDA SLALOM: counter-steer heading_change=%.1f deg upright=%.3f." % [honda_counter_change, flat_honda.global_basis.y.dot(Vector3.UP)])
+	if honda_counter_change < 0.5 or flat_honda.global_basis.y.dot(Vector3.UP) < 0.88:
+		_fail("GEVP Honda failed the counter-steer direction-change stability check.")
+		return
 	var speed_before_braking := flat_honda.linear_velocity.length() * 3.6
 	flat_honda.touch_actions["brake"] = 1.0
 	await create_timer(1.5).timeout
@@ -345,6 +354,15 @@ func _run_checks() -> void:
 	print("GEVP SUBARU HANDLING: steering_change=%.1f deg speed=%.1f km/h." % [subaru_steering_change, flat_subaru.linear_velocity.length() * 3.6])
 	if subaru_steering_change < 1.0 or flat_subaru.global_basis.y.dot(Vector3.UP) < 0.92:
 		_fail("GEVP Subaru steering input did not produce a stable heading change.")
+		return
+	flat_subaru.touch_actions["steer_left"] = 1.0
+	await create_timer(0.9).timeout
+	flat_subaru.touch_actions["steer_left"] = 0.0
+	var subaru_counter_heading := Vector2(-flat_subaru.global_basis.z.x, -flat_subaru.global_basis.z.z).normalized()
+	var subaru_counter_change := rad_to_deg(acos(clampf(subaru_heading_after.dot(subaru_counter_heading), -1.0, 1.0)))
+	print("GEVP SUBARU SLALOM: counter-steer heading_change=%.1f deg upright=%.3f." % [subaru_counter_change, flat_subaru.global_basis.y.dot(Vector3.UP)])
+	if subaru_counter_change < 0.5 or flat_subaru.global_basis.y.dot(Vector3.UP) < 0.88:
+		_fail("GEVP Subaru failed the counter-steer direction-change stability check.")
 		return
 	var subaru_speed_before_braking := flat_subaru.linear_velocity.length() * 3.6
 	flat_subaru.touch_actions["brake"] = 1.0
