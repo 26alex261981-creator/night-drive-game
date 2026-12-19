@@ -240,12 +240,16 @@ func _run_checks() -> void:
 	var roadside_tree_collision := race.get_node_or_null("RoadsideTreeTrunk_Collision") as StaticBody3D
 	if roadside_grass == null or roadside_grass.multimesh == null or roadside_grass.multimesh.instance_count < 100:
 		_fail("Roadside ground cover did not generate enough instanced grass tufts.")
+		return
 	if roadside_rocks == null or roadside_rocks.multimesh == null or roadside_rocks.multimesh.instance_count < 10:
 		_fail("Roadside low-poly rock outcrops were not generated.")
+		return
 	if roadside_rock_collision == null or roadside_rock_collision.get_child_count() != roadside_rocks.multimesh.instance_count:
 		_fail("Roadside rock visuals must have matching static collision shapes.")
+		return
 	if roadside_tree_collision == null or roadside_tree_collision.get_child_count() < 10:
 		_fail("Roadside tree trunks are missing their solid collision shapes.")
+		return
 	print("SCENERY CHECK: grass=%d rocks=%d tree_colliders=%d rock_colliders=%d" % [
 		roadside_grass.multimesh.instance_count,
 		roadside_rocks.multimesh.instance_count,
