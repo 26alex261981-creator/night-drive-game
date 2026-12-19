@@ -5,6 +5,10 @@ enum VehicleProfile { SUBARU_LEVORG, HONDA_CRZ }
 
 var vehicle_profile: VehicleProfile = VehicleProfile.SUBARU_LEVORG
 var _profile_configured := false
+var cvt_ratio_min := 0.570
+var cvt_ratio_max := 3.581
+var cvt_target_rpm_cruise := 2200.0
+var cvt_target_rpm_full_throttle := 4800.0
 var vehicle_model_scene: PackedScene
 @export var model_yaw_offset := 0.0
 @export var enable_camera := true
@@ -38,7 +42,11 @@ func configure_vehicle(use_honda: bool) -> void:
 		idle_rpm = 900.0
 		clutch_out_rpm = 2400.0
 		final_drive = 5.274
-		gear_ratios = [2.526, 1.95, 1.55, 1.22, 0.96, 0.72, 0.421]
+		cvt_ratio_min = 0.421
+		cvt_ratio_max = 2.526
+		cvt_target_rpm_cruise = 2600.0
+		cvt_target_rpm_full_throttle = 6250.0
+		gear_ratios = [cvt_ratio_max]
 		front_torque_split = 1.0
 		front_tire_radius = 0.300
 		rear_tire_radius = 0.300
@@ -54,7 +62,11 @@ func configure_vehicle(use_honda: bool) -> void:
 		idle_rpm = 750.0
 		clutch_out_rpm = 2200.0
 		final_drive = 3.900
-		gear_ratios = [3.581, 2.75, 2.15, 1.68, 1.30, 0.98, 0.75, 0.570]
+		cvt_ratio_min = 0.570
+		cvt_ratio_max = 3.581
+		cvt_target_rpm_cruise = 2200.0
+		cvt_target_rpm_full_throttle = 4800.0
+		gear_ratios = [cvt_ratio_max]
 		front_torque_split = 0.5
 		front_tire_radius = 0.325
 		rear_tire_radius = 0.325
@@ -62,7 +74,10 @@ func configure_vehicle(use_honda: bool) -> void:
 		rear_spring_length = 0.20
 		front_damping_ratio = 0.82
 		rear_damping_ratio = 0.82
-	automatic_transmission = true
+	# The GEVP transmission is driven as a continuously variable ratio below.
+	automatic_transmission = false
+	current_gear = 1
+	requested_gear = 1
 	traction_control_max_slip = 8.0
 	enable_stability = true
 	stability_upright_spring = 1.0
@@ -76,20 +91,35 @@ func configure_vehicle(use_honda: bool) -> void:
 	collision_mask = 3
 	_build_torque_curve()
 
+func _calculate_cvt_ratio(forward_speed_mps: float, throttle: float) -> float:
+	var target_rpm := lerpf(cvt_target_rpm_cruise, cvt_target_rpm_full_throttle, pow(clampf(throttle, 0.0, 1.0), 0.65))
+	var wheel_rpm := absf(forward_speed_mps) / maxf(average_drive_wheel_radius, 0.1) * ANGULAR_VELOCITY_TO_RPM
+	if wheel_rpm < 1.0:
+		return cvt_ratio_max
+	return clampf(target_rpm / (wheel_rpm * final_drive), cvt_ratio_min, cvt_ratio_max)
+
+func process_transmission() -> void:
+	# Keep one forward ratio and continuously vary it to hold the target engine RPM.
+	# Reverse is intentionally not implemented in this game.
+	if gear_ratios.is_empty():
+		gear_ratios.append(cvt_ratio_max)
+	current_gear = 1
+	requested_gear = 1
+	gear_ratios[0] = _calculate_cvt_ratio(absf(local_velocity.z), throttle_amount)
+
 func _build_torque_curve() -> void:
 	var curve := Curve.new()
 	if vehicle_profile == VehicleProfile.HONDA_CRZ:
-		curve.add_point(Vector2(0.0, 0.58))
-		curve.add_point(Vector2(0.15, 0.78))
+		curve.add_point(Vector2(0.0, 0.74))
+		curve.add_point(Vector2(0.15, 0.90))
 		curve.add_point(Vector2(0.40, 1.0))
-		curve.add_point(Vector2(0.72, 0.88))
-		curve.add_point(Vector2(1.0, 0.62))
+		curve.add_point(Vector2(0.72, 0.90))
+		curve.add_point(Vector2(1.0, 0.83))
 	else:
 		curve.add_point(Vector2(0.0, 0.55))
-		curve.add_point(Vector2(0.22, 0.92))
-		curve.add_point(Vector2(0.55, 1.0))
-		curve.add_point(Vector2(0.80, 0.88))
-		curve.add_point(Vector2(1.0, 0.68))
+		curve.add_point(Vector2(0.30, 1.0))
+		curve.add_point(Vector2(0.80, 1.0))
+		curve.add_point(Vector2(1.0, 0.80))
 	torque_curve = curve
 
 func _ready() -> void:
