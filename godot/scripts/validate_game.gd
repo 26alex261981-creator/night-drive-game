@@ -243,11 +243,14 @@ func _run_checks() -> void:
 	if splash_node == null or splash_node.texture == null:
 		_fail("Bundled coastal splash artwork did not decode into a texture.")
 		return
-	if splash_node.texture.get_width() != 320 or splash_node.texture.get_height() != 180:
-		_fail("Splash artwork dimensions do not match the packaged image.")
+	if splash_node.texture.get_width() != 1672 or splash_node.texture.get_height() != 941:
+		_fail("Uploaded splash PNG dimensions do not match the approved artwork.")
 		return
-	if selection_layer.get_node_or_null("NakhodkaSplashTitle") == null or selection_layer.get_node_or_null("VehicleSelectionPanel") == null:
-		_fail("Splash title or vehicle-selection panel is missing.")
+	if selection_layer.get_node_or_null("NakhodkaSplashTitle") == null:
+		_fail("Splash title panel is missing.")
+		return
+	if selection_layer.find_child("SelectSubaruButton", true, false) == null or selection_layer.find_child("SelectHondaButton", true, false) == null:
+		_fail("Separate Subaru and Honda vehicle-selection buttons are missing.")
 		return
 	var terrain_sampler := race.get("_terrain_builder") as TerrainBuilder
 	var actual_road := race.get_node_or_null("CanonicalRoadCenterline") as MeshInstance3D
