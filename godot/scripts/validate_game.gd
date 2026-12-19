@@ -228,6 +228,49 @@ func _run_checks() -> void:
 		_fail("Android build must not request the INTERNET permission.")
 		return
 
+	print("SMOKE 10B: isolate GEVP vehicle physics on a flat collision test pad")
+	var flat_root := Node3D.new()
+	flat_root.name = "GEVPFlatPhysicsFixture"
+	flat_root.position = Vector3(10000.0, 0.0, 10000.0)
+	test_root.add_child(flat_root)
+	var flat_ground := StaticBody3D.new()
+	flat_ground.name = "GEVPFlatGround"
+	flat_ground.collision_layer = 1
+	flat_ground.collision_mask = 3
+	var flat_ground_shape := CollisionShape3D.new()
+	var flat_ground_box := BoxShape3D.new()
+	flat_ground_box.size = Vector3(200.0, 1.0, 200.0)
+	flat_ground_shape.shape = flat_ground_box
+	flat_ground_shape.position.y = -0.5
+	flat_ground.add_child(flat_ground_shape)
+	flat_root.add_child(flat_ground)
+
+	var flat_honda := VehicleController.new()
+	flat_honda.name = "GEVPHondaFlatTest"
+	flat_honda.configure_vehicle(true)
+	flat_honda.enable_camera = false
+	flat_honda.transform = Transform3D(Basis.IDENTITY, Vector3(0.0, flat_honda.get_static_ride_height(), 0.0))
+	flat_root.add_child(flat_honda)
+	await create_timer(0.25).timeout
+	var flat_initial_contacts := flat_honda.get_wheel_contact_count()
+	print("GEVP FLAT INITIAL: contacts=%d/4 pos=%s up=%.3f." % [flat_initial_contacts, str(flat_honda.global_position), flat_honda.global_basis.y.dot(Vector3.UP)])
+	if flat_initial_contacts < 3:
+		_fail("GEVP reference controller cannot settle on a simple flat ground plane.")
+		return
+	var flat_start := flat_honda.global_position
+	flat_honda.touch_actions["accelerate"] = 1.0
+	await create_timer(2.5).timeout
+	flat_honda.touch_actions["accelerate"] = 0.0
+	var flat_distance := flat_honda.global_position.distance_to(flat_start)
+	var flat_speed := flat_honda.linear_velocity.length() * 3.6
+	var flat_uprightness := flat_honda.global_basis.y.dot(Vector3.UP)
+	print("GEVP FLAT DRIVE: moved=%.2f m speed=%.1f km/h rpm=%.0f ratio=%.3f contacts=%d upright=%.3f." % [flat_distance, flat_speed, flat_honda.motor_rpm, flat_honda.gear_ratios[0], flat_honda.get_wheel_contact_count(), flat_uprightness])
+	if flat_distance < 1.0 or flat_speed < 5.0 or flat_speed > 250.0 or flat_uprightness < 0.92:
+		_fail("GEVP flat-road acceleration or stability is outside the safe test envelope.")
+		return
+	flat_honda.queue_free()
+	await process_frame
+
 	print("SMOKE 11: instantiate the actual Nakhodka race scene with bundled route and DEM")
 	var race_scene := load("res://scenes/main.tscn") as PackedScene
 	if race_scene == null:
