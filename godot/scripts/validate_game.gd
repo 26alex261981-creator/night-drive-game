@@ -108,6 +108,22 @@ func _run_checks() -> void:
 	if car._tail_lamp_shader_materials.is_empty():
 		_fail("Subaru original rear lamp shader was not initialized.")
 		return
+	car._update_lighting_for_drive_state(0.0, -1.0, 0.0)
+	if not car.brake_lights_active or car.reverse_lights_active:
+		_fail("Selecting reverse at standstill must retain red brake lamps before backward motion.")
+		return
+	car._update_lighting_for_drive_state(0.0, -1.0, -1.0)
+	if car.brake_lights_active or not car.reverse_lights_active:
+		_fail("Backward signed speed must activate clear reverse lamps.")
+		return
+	car._update_lighting_for_drive_state(1.0, 0.0, 10.0)
+	if not car.brake_lights_active or car.reverse_lights_active:
+		_fail("Brake input while moving forward must activate red brake lamps only.")
+		return
+	car._update_lighting_for_drive_state(0.0, 0.0, 0.0)
+	if car.brake_lights_active or car.reverse_lights_active:
+		_fail("Rear brake and reverse lamps must return to idle after inputs stop.")
+		return
 	car._apply_lighting_state(false, false)
 	if not is_equal_approx(car._tail_lamp_shader_materials[0].get_shader_parameter("running_level"), 0.32):
 		_fail("Subaru running-light level is incorrect.")
