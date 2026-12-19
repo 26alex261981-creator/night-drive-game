@@ -453,6 +453,14 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	shrub_multi.mesh = shrub_mesh
 	var shrub_transforms: Array[Transform3D] = []
 
+	# Small, flattened leaf clusters add a forest-floor layer without individual nodes.
+	var leaf_litter_mesh := _create_leaf_litter_mesh()
+	var leaf_litter_multi := MultiMesh.new()
+	leaf_litter_multi.transform_format = MultiMesh.TRANSFORM_3D
+	leaf_litter_multi.use_colors = true
+	leaf_litter_multi.mesh = leaf_litter_mesh
+	var leaf_litter_transforms: Array[Transform3D] = []
+
 	var rock_source := SphereMesh.new()
 	rock_source.radius = 1.0
 	rock_source.height = 1.35
@@ -503,6 +511,14 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 						var shrub_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(shrub_x, shrub_y, shrub_z))
 						var shrub_center := Vector3(shrub_position.x, shrub_ground + shrub_y * 0.48, shrub_position.z)
 						shrub_transforms.append(Transform3D(shrub_basis, shrub_center))
+				# Fallen leaves gather in scattered patches beneath the roadside canopy.
+				if rng.randf() < 0.62:
+					var leaf_position: Vector3 = point + side * float(sign_value) * rng.randf_range(13.0, 27.0)
+					if terrain.slope_for_local_position(leaf_position) < 0.50 and not _is_near_building_footprint(leaf_position, building_clearance, 5.0):
+						leaf_position.y = terrain.height_for_local_position(leaf_position) + 0.035
+						var leaf_scale := rng.randf_range(0.78, 1.42)
+						var leaf_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(leaf_scale, leaf_scale, leaf_scale))
+						leaf_litter_transforms.append(Transform3D(leaf_basis, leaf_position))
 				# Low-poly stone outcrops sit farther from the road and follow the DEM.
 				if fposmod(distance, 31.0) < 8.0 and rng.randf() < 0.48:
 					var rock_position: Vector3 = point + side * float(sign_value) * rng.randf_range(17.0, 29.0)
@@ -568,6 +584,22 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	shrubs.material_override = shrub_material
 	parent.add_child(shrubs)
 
+	leaf_litter_multi.instance_count = leaf_litter_transforms.size()
+	for i in range(leaf_litter_transforms.size()):
+		leaf_litter_multi.set_instance_transform(i, leaf_litter_transforms[i])
+		var leaf_tint := 0.84 + fposmod(float(i) * 0.6180339, 0.28)
+		leaf_litter_multi.set_instance_color(i, Color(leaf_tint, 0.72 * leaf_tint, 0.48 * leaf_tint, 1.0))
+	var leaf_litter := MultiMeshInstance3D.new()
+	leaf_litter.name = "RoadsideLeafLitter"
+	leaf_litter.multimesh = leaf_litter_multi
+	var leaf_material := StandardMaterial3D.new()
+	leaf_material.albedo_color = Color(0.54, 0.37, 0.20)
+	leaf_material.vertex_color_use_as_albedo = true
+	leaf_material.roughness = 1.0
+	leaf_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	leaf_litter.material_override = leaf_material
+	parent.add_child(leaf_litter)
+
 	rock_multi.instance_count = rock_transforms.size()
 	for i in range(rock_transforms.size()):
 		rock_multi.set_instance_transform(i, rock_transforms[i])
@@ -592,9 +624,39 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	parent.add_child(rocks)
 	if rock_collision_root.get_child_count() > 0:
 		parent.add_child(rock_collision_root)
-	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size()}
+	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size(), "leaf_litter": leaf_litter_transforms.size()}
 
 
+static func _create_leaf_litter_mesh() -> ArrayMesh:
+	# One shared mesh containing six flat, irregular leaf silhouettes per patch.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for leaf_index in range(6):
+		var angle := float(leaf_index) * TAU / 6.0 + float(leaf_index % 2) * 0.18
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var across := Vector3(-direction.z, 0.0, direction.x)
+		var base := direction * (0.035 + float(leaf_index % 3) * 0.025)
+		var length := 0.22 + float(leaf_index % 3) * 0.045
+		var half_width := 0.055 + float(leaf_index % 2) * 0.012
+		var left := base - across * half_width
+		var right := base + across * half_width
+		var tip := base + direction * length
+		var center := base + direction * length * 0.52
+		# Four triangles form a pointed leaf; winding keeps the upper face normal upward.
+		surface.add_vertex(base)
+		surface.add_vertex(left)
+		surface.add_vertex(center)
+		surface.add_vertex(left)
+		surface.add_vertex(tip)
+		surface.add_vertex(center)
+		surface.add_vertex(center)
+		surface.add_vertex(tip)
+		surface.add_vertex(right)
+		surface.add_vertex(center)
+		surface.add_vertex(right)
+		surface.add_vertex(base)
+	surface.generate_normals()
+	return surface.commit() as ArrayMesh
 
 
 static func _create_broadleaf_canopy_mesh(source: Mesh) -> ArrayMesh:
