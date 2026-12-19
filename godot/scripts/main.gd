@@ -265,13 +265,13 @@ func _start_race(choose_honda: bool) -> void:
 	if _route_points.size() < 2:
 		push_error("Cannot start race: canonical route has fewer than two points.")
 		return
-	if is_instance_valid(_selection_layer):
-		_selection_layer.queue_free()
-	_selection_layer = null
 	var start_distance := _find_start_grid_distance(_route_points)
 	if start_distance < 0.0:
 		push_error("Race start cancelled because no collision-free grid was found.")
 		return
+	if is_instance_valid(_selection_layer):
+		_selection_layer.queue_free()
+	_selection_layer = null
 	var start_position := _sample_route(_route_points, start_distance)
 	var start_next := _sample_route(_route_points, minf(_route_length(_route_points), start_distance + 5.0))
 	print("Selected stable start grid at %.1f m along route." % start_distance)
