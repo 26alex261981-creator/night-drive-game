@@ -14,12 +14,14 @@ const DEM_DIR := "res://data/dem"
 var _tiles: Dictionary = {}
 var _origin_pixel := Vector2.ZERO
 var _pixel_scale := float((1 << TILE_ZOOM) * TILE_SIZE) / EARTH_CIRCUMFERENCE
+var _ground_scale := 1.0
 var _base_height := 0.0
 var _min_height := INF
 var _max_height := -INF
 
 func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Dictionary:
 	_tiles.clear()
+	_ground_scale = cos(deg_to_rad(clampf(route_origin_lat, -85.0, 85.0)))
 	_origin_pixel = _geo_to_global_pixel(route_origin_lon, route_origin_lat)
 
 	# Runtime is strictly offline: every required tile must be bundled in the PCK/APK.
@@ -86,8 +88,8 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Di
 	}
 
 func height_for_local_position(local_position: Vector3) -> float:
-	var px := _origin_pixel.x + local_position.x * _pixel_scale
-	var py := _origin_pixel.y - local_position.z * _pixel_scale
+	var px := _origin_pixel.x + local_position.x * _pixel_scale / _ground_scale
+	var py := _origin_pixel.y - local_position.z * _pixel_scale / _ground_scale
 	return _height_at_global_pixel(px, py) - _base_height
 
 ## Samples the exact piecewise-triangle surface used by the rendered/collidable DEM mesh.
@@ -219,14 +221,14 @@ func _create_mesh() -> MeshInstance3D:
 		for column in range(columns):
 			var px := mini(start_x + column * PIXEL_STEP, end_x)
 			var py := mini(start_y + row * PIXEL_STEP, end_y)
-			var local_x := (float(px) - _origin_pixel.x) / _pixel_scale
-			var local_z := -((float(py) - _origin_pixel.y) / _pixel_scale)
+			var local_x := (float(px) - _origin_pixel.x) / _pixel_scale * _ground_scale
+			var local_z := -((float(py) - _origin_pixel.y) / _pixel_scale * _ground_scale)
 			var elevation := _height_at_global_pixel(px, py) - _base_height
 			var west := _height_at_global_pixel(px - PIXEL_STEP, py)
 			var east := _height_at_global_pixel(px + PIXEL_STEP, py)
 			var north := _height_at_global_pixel(px, py - PIXEL_STEP)
 			var south := _height_at_global_pixel(px, py + PIXEL_STEP)
-			var meters_per_sample := float(PIXEL_STEP) / _pixel_scale
+			var meters_per_sample := float(PIXEL_STEP) / _pixel_scale * _ground_scale
 			var dx := (east - west) / (2.0 * meters_per_sample)
 			var dz := (north - south) / (2.0 * meters_per_sample)
 			var slope := Vector2(dx, dz).length()
