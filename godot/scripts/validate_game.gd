@@ -379,8 +379,31 @@ func _run_checks() -> void:
 	if race.get_node_or_null("Rival_AI") == null or race.get_node_or_null("RaceHUD") == null:
 		_fail("Honda selection did not create the rival driver and race HUD.")
 		return
-	var player_start := honda_player.global_position
+	var rival_driver := race.get_node("Rival_AI") as RivalDriver
 	var rival_start := honda_rival.global_position
+	var rival_basis := honda_rival.global_basis
+	var route_forward := (live_route[1] - live_route[0]).normalized()
+	route_forward.y = 0.0
+	route_forward = route_forward.normalized()
+	var route_side := Vector3(-route_forward.z, 0.0, route_forward.x)
+	# Verify the AI steers back toward the centerline from either side of it.
+	honda_rival.global_basis = Basis.looking_at(route_forward, Vector3.UP)
+	honda_rival.global_position = live_route[0] + route_side * 2.0
+	rival_driver.progress_distance = 0.0
+	rival_driver._physics_process(1.0 / 60.0)
+	if honda_rival.ai_steer <= 0.0:
+		_fail("AI must steer left when the route centerline is to the vehicle's left.")
+		return
+	honda_rival.global_position = live_route[0] - route_side * 2.0
+	rival_driver.progress_distance = 0.0
+	rival_driver._physics_process(1.0 / 60.0)
+	if honda_rival.ai_steer >= 0.0:
+		_fail("AI must steer right when the route centerline is to the vehicle's right.")
+		return
+	honda_rival.global_position = rival_start
+	honda_rival.global_basis = rival_basis
+	rival_driver.progress_distance = 0.0
+	var player_start := honda_player.global_position
 	honda_player.touch_actions["accelerate"] = 1.0
 	await create_timer(2.5).timeout
 	honda_player.touch_actions["accelerate"] = 0.0
@@ -405,6 +428,12 @@ func _run_checks() -> void:
 		_fail("Subaru AI rival did not accelerate along the route during the live-scene simulation.")
 		return
 	print("AI RIVAL DRIVE OK: moved %.1f m, speed %.1f km/h." % [honda_rival.global_position.distance_to(rival_start), honda_rival.linear_velocity.length() * 3.6])
+	var ai_route_target := rival_driver._sample_route(rival_driver.progress_distance)
+	var ai_lateral_error := Vector2(honda_rival.global_position.x - ai_route_target.x, honda_rival.global_position.z - ai_route_target.z).length()
+	print("AI ROUTE TRACKING: progress=%.1f m lateral_error=%.2f m." % [rival_driver.progress_distance, ai_lateral_error])
+	if ai_lateral_error > 6.0:
+		_fail("AI rival left the canonical route corridor: lateral error %.2f m." % ai_lateral_error)
+		return
 	print("ACTUAL RACE SCENE OK: route vertices=%d, DEM terrain=OK, road mesh/collision=OK, Subaru/Honda player selection and automatic rival swap=OK, race HUD=OK." % live_route.size())
 	print("GAME SMOKE TEST OK: road fixture points=%d, road width=12m, road surfaces=%d, road collision=OK, offline buildings=%d, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK, full race scene=OK." % [smoke_road_points.size(), road.mesh.get_surface_count(), buildings_data.get("features", []).size()])
 	quit(0)
