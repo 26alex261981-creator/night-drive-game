@@ -70,7 +70,7 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 	var building_count := _build_buildings(origin_lon, origin_lat, terrain, parent)
 	var vegetation_count := _build_roadside_vegetation(route_points, terrain, parent, origin_lon, origin_lat)
 	var ground_cover := _build_ground_cover(route_points, terrain, parent, origin_lon, origin_lat)
-	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "rocks": ground_cover.rocks, "root": root}
+	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "shrubs": ground_cover.shrubs, "rocks": ground_cover.rocks, "root": root}
 
 static func _build_buildings(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node) -> int:
 	var file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
@@ -398,7 +398,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 ## These are deterministic, generated from the same offline DEM and kept clear of mapped buildings.
 static func _build_ground_cover(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, origin_lon: float, origin_lat: float) -> Dictionary:
 	if route_points.size() < 2:
-		return {"grass": 0, "rocks": 0}
+		return {"grass": 0, "shrubs": 0, "rocks": 0}
 	var total := 0.0
 	for i in range(route_points.size() - 1):
 		total += route_points[i].distance_to(route_points[i + 1])
