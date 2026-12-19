@@ -79,6 +79,10 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 	mesh_instance.name = "DEM_Terrain_15_Offline"
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
+	material.albedo_texture = _create_grass_ground_texture()
+	material.uv1_triplanar = true
+	material.uv1_scale = Vector3(0.42, 0.42, 0.42)
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	material.roughness = 1.0
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh_instance.material_override = material
@@ -237,6 +241,35 @@ func _raw_file_height_at_integer_pixel(global_px: int, global_py: int) -> float:
 		return 0.0
 	var color := image.get_pixel(posmod(sample_x, TILE_SIZE), posmod(sample_y, TILE_SIZE))
 	return color.r * 255.0 * 256.0 + color.g * 255.0 + color.b * 255.0 / 256.0 - 32768.0
+
+static func _create_grass_ground_texture() -> Texture2D:
+	# Small seamless procedural texture: subdued grass fibres and natural mottling.
+	# 128x128 keeps memory and import cost negligible; triplanar mapping avoids UV seams.
+	const texture_size := 128
+	var image := Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
+	var broad := FastNoiseLite.new()
+	broad.seed = 61241
+	broad.frequency = 0.035
+	broad.fractal_octaves = 2
+	var fine := FastNoiseLite.new()
+	fine.seed = 61242
+	fine.frequency = 0.19
+	fine.fractal_octaves = 2
+	for y in range(texture_size):
+		for x in range(texture_size):
+			var broad_value := broad.get_noise_2d(float(x), float(y))
+			var fine_value := fine.get_noise_2d(float(x), float(y))
+			var fibre := 1.0 - smoothstep(0.025, 0.22, absf(sin(float(x) * 0.47 + sin(float(y) * 0.075) * 1.3)))
+			var variation := broad_value * 0.055 + fine_value * 0.035 - fibre * 0.075
+			image.set_pixel(x, y, Color(
+				clampf(0.82 + variation * 0.72, 0.62, 0.94),
+				clampf(0.91 + variation, 0.69, 1.0),
+				clampf(0.72 + variation * 0.78, 0.52, 0.86),
+				1.0
+			))
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
+
 
 func _terrain_color(height: float, slope: float, local_x: float, local_z: float) -> Color:
 	var normalized := clampf((height - _min_height) / maxf(_max_height - _min_height, 1.0), 0.0, 1.0)
