@@ -94,7 +94,8 @@ jobs:
                       tex = js["textures"][base_tex["index"]]
                       image_index = tex["source"]
                       raw = get_image_bytes(js, binary, image_index)
-                      print("IMAGE DEBUG", im if False else js["images"][image_index], "RAW", raw[:24], "SIZE", len(raw))\n                      im = Image.open(io.BytesIO(raw)).convert("RGB")
+                      print("IMAGE DEBUG", js["images"][image_index], "RAW", raw[:24], "SIZE", len(raw))
+                      im = Image.open(io.BytesIO(raw)).convert("RGB")
                       px = im.load()
                       out = Image.new("RGB", im.size, (0,0,0))
                       op = out.load()
