@@ -142,7 +142,9 @@ static func _segment_tangent(points: PackedVector3Array, index: int) -> Vector3:
 
 
 static func _append_upward_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
-	if (b - a).cross(c - a).y < 0.0:
+	# Godot's generated mesh normals follow its clockwise front-face convention.
+	# Check the normal in that convention, then swap the last two vertices if needed.
+	if (c - a).cross(b - a).y < 0.0:
 		var swap := b
 		b = c
 		c = swap
