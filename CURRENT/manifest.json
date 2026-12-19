@@ -56,7 +56,7 @@
     "interpolation_used": false
   },
   "archive": [
-    "godot/archive/legacy-procedural/"
+    "archive/legacy-procedural/"
   ],
   "release_gate": [
     "Godot 4.8 import and headless validation succeed on the exact active HEAD",
