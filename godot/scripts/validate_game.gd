@@ -396,20 +396,26 @@ func _run_checks() -> void:
 	if subaru_player == null or not subaru_player.enable_camera or subaru_player.get_node_or_null("FollowCamera") == null or not (subaru_player.get_node("FollowCamera") as Camera3D).current:
 		_fail("Subaru player does not own the active follow camera.")
 		return
-	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
-	if rival == null or rival.mass != 1550.0 or rival.vehicle_profile != VehicleController.VehicleProfile.SUBARU_LEVORG:
-		_fail("Subaru must use its VM4 turbo Lineartronic AWD vehicle profile and 1,550 kg reference mass.")
+	if subaru_player.mass != 1550.0 or subaru_player.vehicle_profile != VehicleController.VehicleProfile.SUBARU_LEVORG:
+		_fail("Subaru player must use its VM4 turbo Lineartronic AWD profile and 1,550 kg reference mass.")
 		return
-	if rival._get_driven_wheel_share(0) != 0.25 or rival._get_driven_wheel_share(2) != 0.25:
+	if subaru_player._get_driven_wheel_share(0) != 0.25 or subaru_player._get_driven_wheel_share(2) != 0.25:
 		_fail("Subaru Levorg must distribute propulsion across all four wheels.")
 		return
-	var subaru_hub_distance := rival._get_tire_radius() + 0.07
-	if not is_equal_approx(rival._get_suspension_travel_distance(subaru_hub_distance), 0.07):
+	var subaru_hub_distance := subaru_player._get_tire_radius() + 0.07
+	if not is_equal_approx(subaru_player._get_suspension_travel_distance(subaru_hub_distance), 0.07):
 		_fail("Subaru raycast suspension must account for its tire radius.")
 		return
 	var subaru_axle_contacts: Array[bool] = [true, true, false, false]
-	if not rival._can_apply_drive_forces(subaru_axle_contacts):
+	if not subaru_player._can_apply_drive_forces(subaru_axle_contacts):
 		_fail("Subaru AWD must retain propulsion when two wheels on one axle are grounded.")
+		return
+	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
+	if rival == null or rival.mass != 1170.0 or rival.vehicle_profile != VehicleController.VehicleProfile.HONDA_CRZ:
+		_fail("Honda rival must use its ZF2 hybrid CVT FWD profile and 1,170 kg reference mass.")
+		return
+	if rival._get_driven_wheel_share(0) != 0.5 or rival._get_driven_wheel_share(2) != 0.0:
+		_fail("Honda CR-Z rival must drive only its front axle.")
 		return
 	if rival == null or not rival.ai_controlled or rival.enable_camera or rival.get_node_or_null("VehicleModel") == null:
 		_fail("Choosing Subaru did not create the AI-controlled Honda CR-Z rival.")
