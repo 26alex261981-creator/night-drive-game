@@ -528,11 +528,14 @@ func _find_start_grid_distance(points: PackedVector3Array) -> float:
 		var min_height := INF
 		var max_height := -INF
 		# Evaluate both start-grid lanes and all eight wheel contact patches.
-		for lane_offset in [-1.25, 1.25]:
-			for axle_offset in [-1.325, 1.325]:
-				for track_offset in [-0.7725, 0.7725]:
-					var wheel_position := center + forward * axle_offset + side * (lane_offset + track_offset)
-					var height := _terrain_builder.mesh_height_for_local_position(wheel_position)
+		for lane_index in range(2):
+			var lane_offset: float = -1.25 if lane_index == 0 else 1.25
+			for axle_index in range(2):
+				var axle_offset: float = -1.325 if axle_index == 0 else 1.325
+				for track_index in range(2):
+					var track_offset: float = -0.7725 if track_index == 0 else 0.7725
+					var wheel_position: Vector3 = center + forward * axle_offset + side * (lane_offset + track_offset)
+					var height: float = _terrain_builder.mesh_height_for_local_position(wheel_position)
 					min_height = minf(min_height, height)
 					max_height = maxf(max_height, height)
 		var before := _sample_route(points, maxf(0.0, distance - 4.0))
