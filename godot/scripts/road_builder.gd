@@ -166,14 +166,14 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 static func _total_length(points: PackedVector3Array) -> float:
 	var total := 0.0
 	for i in range(points.size() - 1):
-		total += points[i].distance_to(points[i + 1])
+		total += Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z).length()
 	return total
 
 
 static func _sample_at_distance(points: PackedVector3Array, distance: float) -> Vector3:
 	var remaining := maxf(distance, 0.0)
 	for i in range(points.size() - 1):
-		var segment_length := points[i].distance_to(points[i + 1])
+		var segment_length := Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z).length()
 		if segment_length < 0.0001:
 			continue
 		if remaining <= segment_length:
