@@ -403,7 +403,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	for i in range(route_points.size() - 1):
 		total += route_points[i].distance_to(route_points[i + 1])
 	if total < 100.0:
-		return {"grass": 0, "rocks": 0}
+		return {"grass": 0, "shrubs": 0, "rocks": 0}
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261219
