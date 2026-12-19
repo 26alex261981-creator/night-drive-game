@@ -355,24 +355,42 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	trunks.material_override = bark
 	parent.add_child(trunks)
 
-	var crowns := MeshInstance3D.new()
-	crowns.name = "RoadsideForestCanopies"
-	crowns.mesh = _combine_transformed_mesh(crown_mesh, crown_transforms)
-	var leaves := StandardMaterial3D.new()
-	leaves.albedo_color = Color(0.16, 0.31, 0.13)
-	leaves.roughness = 1.0
-	leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
-	crowns.material_override = leaves
-	parent.add_child(crowns)
+	# Split the already-combined canopy meshes into a few deterministic color groups.
+	# This adds forest depth without increasing per-tree draw calls.
+	var canopy_palette := [Color(0.13, 0.27, 0.11), Color(0.17, 0.33, 0.14), Color(0.21, 0.36, 0.16)]
+	for tint_index in range(canopy_palette.size()):
+		var group_transforms: Array[Transform3D] = []
+		for tree_index in range(crown_transforms.size()):
+			if tree_index % canopy_palette.size() == tint_index:
+				group_transforms.append(crown_transforms[tree_index])
+		if group_transforms.is_empty():
+			continue
+		var canopy_group := MeshInstance3D.new()
+		canopy_group.name = "RoadsideForestCanopies_%d" % tint_index
+		canopy_group.mesh = _combine_transformed_mesh(crown_mesh, group_transforms)
+		var leaves := StandardMaterial3D.new()
+		leaves.albedo_color = canopy_palette[tint_index]
+		leaves.roughness = 1.0
+		leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
+		canopy_group.material_override = leaves
+		parent.add_child(canopy_group)
 
-	var pines := MeshInstance3D.new()
-	pines.name = "RoadsideConifers"
-	pines.mesh = _combine_transformed_mesh(pine_mesh, pine_transforms)
-	var pine_material := StandardMaterial3D.new()
-	pine_material.albedo_color = Color(0.10, 0.23, 0.14)
-	pine_material.roughness = 1.0
-	pines.material_override = pine_material
-	parent.add_child(pines)
+	var pine_palette := [Color(0.08, 0.20, 0.13), Color(0.12, 0.26, 0.16)]
+	for tint_index in range(pine_palette.size()):
+		var group_transforms: Array[Transform3D] = []
+		for tree_index in range(pine_transforms.size()):
+			if tree_index % pine_palette.size() == tint_index:
+				group_transforms.append(pine_transforms[tree_index])
+		if group_transforms.is_empty():
+			continue
+		var pine_group := MeshInstance3D.new()
+		pine_group.name = "RoadsideConifers_%d" % tint_index
+		pine_group.mesh = _combine_transformed_mesh(pine_mesh, group_transforms)
+		var pine_material := StandardMaterial3D.new()
+		pine_material.albedo_color = pine_palette[tint_index]
+		pine_material.roughness = 1.0
+		pine_group.material_override = pine_material
+		parent.add_child(pine_group)
 	return trunk_transforms.size()
 
 
