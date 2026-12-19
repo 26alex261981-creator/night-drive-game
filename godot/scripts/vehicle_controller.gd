@@ -127,7 +127,7 @@ func _physics_process(delta: float) -> void:
 			# The ray measures from the wheel hub to the road. Remove tire radius
 			# first so suspension_rest_length represents suspension travel,
 			# not the full hub-to-ground distance.
-			distance = maxf(0.0, wheel_world.distance_to(hit.position) - _get_tire_radius())
+			distance = _get_suspension_travel_distance(wheel_world.distance_to(hit.position))
 			in_contact = _is_wheel_in_contact(distance)
 			if in_contact:
 				contact_count += 1
@@ -240,6 +240,10 @@ func _physics_process(delta: float) -> void:
 
 func _get_tire_radius() -> float:
 	return HONDA_TIRE_RADIUS if vehicle_profile == VehicleProfile.HONDA_CRZ else SUBARU_TIRE_RADIUS
+
+
+func _get_suspension_travel_distance(hub_to_road_distance: float) -> float:
+	return maxf(0.0, hub_to_road_distance - _get_tire_radius())
 
 
 func _get_driven_wheel_share(wheel_index: int) -> float:
