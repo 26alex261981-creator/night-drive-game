@@ -444,8 +444,27 @@ func _run_checks() -> void:
 	if race.get_node_or_null("CanonicalRoadCenterline_Collision") == null:
 		_fail("Actual race scene did not build road collision.")
 		return
-	if race.get_node_or_null("DEM_Terrain_15_Offline") == null:
+	var terrain_surface := race.get_node_or_null("DEM_Terrain_15_Offline") as MeshInstance3D
+	if terrain_surface == null:
 		_fail("Actual race scene did not build bundled offline DEM terrain.")
+		return
+	var terrain_material := terrain_surface.material_override as StandardMaterial3D
+	var grass_texture := terrain_material.albedo_texture as Texture2D if terrain_material != null else null
+	if grass_texture == null or grass_texture.get_width() != 128 or grass_texture.get_height() != 128:
+		_fail("DEM terrain must use the lightweight 128x128 procedural grass texture.")
+		return
+	var grass_image := grass_texture.get_image()
+	var grass_minimum := 1.0
+	var grass_maximum := 0.0
+	for grass_y in range(grass_image.get_height()):
+		for grass_x in range(grass_image.get_width()):
+			var grass_pixel := grass_image.get_pixel(grass_x, grass_y)
+			var grass_luminance := (grass_pixel.r + grass_pixel.g + grass_pixel.b) / 3.0
+			grass_minimum = minf(grass_minimum, grass_luminance)
+			grass_maximum = maxf(grass_maximum, grass_luminance)
+	if grass_maximum - grass_minimum < 0.035 or not terrain_material.uv1_triplanar:
+		_fail("Procedural grass texture must contain visible surface variation and seamless triplanar mapping.")
+		return
 	var roadside_grass := race.get_node_or_null("RoadsideGrassTufts") as MultiMeshInstance3D
 	var roadside_shrubs := race.get_node_or_null("RoadsideShrubClusters") as MultiMeshInstance3D
 	var roadside_rocks := race.get_node_or_null("RoadsideRockOutcrops") as MultiMeshInstance3D
@@ -528,7 +547,7 @@ func _run_checks() -> void:
 	var crack_pixel_count := 0
 	for pixel_y in range(asphalt_image.get_height()):
 		for pixel_x in range(asphalt_image.get_width()):
-			if asphalt_image.get_pixel(pixel_x, pixel_y).r < 0.075:
+			if asphalt_image.get_pixel(pixel_x, pixel_y).r < 0.10:
 				crack_pixel_count += 1
 	if crack_pixel_count < 8:
 		_fail("Race asphalt texture has no visible fine crack detail.")
