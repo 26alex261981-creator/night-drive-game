@@ -530,6 +530,32 @@ func _run_checks() -> void:
 		_fail("Actual race scene loaded too few route points: %d." % live_route.size())
 		return
 
+	# Sample the real mapped road profile at regular intervals to catch abrupt DEM
+	# elevation changes and geometrically impossible tight bends before driving.
+	var route_length: float = race.call("_route_length", live_route)
+	var maximum_route_grade := 0.0
+	var maximum_five_meter_rise := 0.0
+	var minimum_curve_radius := INF
+	var profile_samples := 0
+	for sample_distance in range(5, int(route_length) - 5, 5):
+		var before: Vector3 = race.call("_sample_route", live_route, maxf(0.0, float(sample_distance) - 2.5))
+		var after: Vector3 = race.call("_sample_route", live_route, minf(route_length, float(sample_distance) + 2.5))
+		var horizontal_span := Vector2(after.x - before.x, after.z - before.z).length()
+		var rise := absf(after.y - before.y)
+		var grade := rise / maxf(horizontal_span, 0.1)
+		maximum_route_grade = maxf(maximum_route_grade, grade)
+		maximum_five_meter_rise = maxf(maximum_five_meter_rise, rise)
+		var tangent_before: Vector3 = race.call("_route_tangent", live_route, maxf(0.0, float(sample_distance) - 10.0))
+		var tangent_after: Vector3 = race.call("_route_tangent", live_route, minf(route_length, float(sample_distance) + 10.0))
+		var turn_angle := acos(clampf(tangent_before.dot(tangent_after), -1.0, 1.0))
+		if turn_angle > 0.001:
+			minimum_curve_radius = minf(minimum_curve_radius, 20.0 / turn_angle)
+		profile_samples += 1
+	print("NAKHODKA ROUTE PROFILE: length=%.0fm samples=%d max_grade=%.1f%% max_5m_rise=%.2fm min_curve_radius=%.1fm." % [route_length, profile_samples, maximum_route_grade * 100.0, maximum_five_meter_rise, minimum_curve_radius])
+	if maximum_route_grade > 0.35 or maximum_five_meter_rise > 1.75 or (minimum_curve_radius < 5.0 and minimum_curve_radius != INF):
+		_fail("Mapped Nakhodka route contains an abrupt elevation transition or an implausibly tight curve.")
+		return
+
 	# Exercise both production vehicles using the installed Godot Easy Vehicle Physics controller.
 	await physics_frame
 	var subaru_button := race.get_node("VehicleSelection").find_child("SelectSubaruButton", true, false) as Button
@@ -720,6 +746,34 @@ func _run_checks() -> void:
 	if uprightness < 0.92 or absf(honda_player.angular_velocity.x) > 0.9 or absf(honda_player.angular_velocity.z) > 0.9:
 		_fail("GEVP vehicle tipped or rolled during straight-line acceleration.")
 		return
+
+	# Drive the AWD rival with its real route-following AI on the DEM-aligned
+	# Nakhodka course. Monitor route tracking, wheel contact, body attitude and tire slip.
+	var route_ai_driver := race.get_node("Rival_AI") as RivalDriver
+	var ai_start_distance := route_ai_driver.progress_distance
+	var ai_max_route_error := 0.0
+	var ai_min_contacts := 4
+	var ai_min_uprightness := 1.0
+	var ai_max_lateral_slip := 0.0
+	for frame_index in range(960):
+		await physics_frame
+		if frame_index % 12 == 0:
+			var route_target: Vector3 = race.call("_sample_route", live_route, route_ai_driver.progress_distance)
+			var route_error := Vector2(honda_rival.global_position.x - route_target.x, honda_rival.global_position.z - route_target.z).length()
+			ai_max_route_error = maxf(ai_max_route_error, route_error)
+			ai_min_contacts = mini(ai_min_contacts, honda_rival.get_wheel_contact_count())
+			ai_min_uprightness = minf(ai_min_uprightness, honda_rival.global_basis.y.dot(Vector3.UP))
+			for wheel in honda_rival.wheel_array:
+				ai_max_lateral_slip = maxf(ai_max_lateral_slip, absf(wheel.slip_vector.x))
+		var _keep_ai_progress := route_ai_driver.progress_distance
+	var ai_progress := route_ai_driver.progress_distance - ai_start_distance
+	var ai_final_contacts := honda_rival.get_wheel_contact_count()
+	var ai_final_uprightness := honda_rival.global_basis.y.dot(Vector3.UP)
+	print("GEVP REAL ROUTE AI: progress=%.1fm max_centerline_error=%.2fm min_contacts=%d/4 final_contacts=%d/4 min_upright=%.3f max_lateral_slip=%.3f speed=%.1fkm/h." % [ai_progress, ai_max_route_error, ai_min_contacts, ai_final_contacts, ai_min_uprightness, ai_max_lateral_slip, honda_rival.linear_velocity.length() * 3.6])
+	if ai_progress < 15.0 or ai_max_route_error > 6.0 or ai_min_contacts < 2 or ai_final_contacts < 3 or ai_min_uprightness < 0.88 or ai_final_uprightness < 0.92 or ai_max_lateral_slip > 1.2:
+		_fail("Subaru AWD rival failed the real Nakhodka route-following stability/grip envelope.")
+		return
+
 	print("GEVP RACE SCENE OK: four raycast wheels, calculated springs/dampers, ABS/TCS/stability, Honda FWD, Subaru AWD, imported GLBs and mobile touch input.")
 	print("GAME SMOKE TEST OK: road/terrain checks, offline world, both production vehicle profiles and GEVP physics initialized.")
 	quit(0)
