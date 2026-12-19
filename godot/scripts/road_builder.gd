@@ -116,8 +116,8 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	gravel_material.roughness = 1.0
 
 	var marking_material := StandardMaterial3D.new()
-	marking_material.albedo_color = Color(0.82, 0.83, 0.79)
-	marking_material.roughness = 0.88
+	marking_material.albedo_color = Color(0.88, 0.87, 0.81)
+	marking_material.roughness = 0.94
 
 	# The inner shoulder is compacted dark material; the outer 0.4 m blends into gravel.
 	_add_offset_strip(points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance, true)
@@ -126,9 +126,11 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	_add_offset_strip(points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true)
 
 	# Narrow solid edge lines, set slightly in from the asphalt edge.
-	_add_offset_strip(points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false)
-	_add_offset_strip(points, -half_width + 0.34, -half_width + 0.22, MARKING_Y, marking_material, root, true)
-	_add_broken_center_line(points, MARKING_Y, marking_material, root)
+	var right_edge_line := _add_offset_strip(points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false)
+	right_edge_line.name = "RightSolidEdgeLine"
+	var left_edge_line := _add_offset_strip(points, -half_width + 0.34, -half_width + 0.22, MARKING_Y, marking_material, root, true)
+	left_edge_line.name = "LeftSolidEdgeLine"
+	_add_broken_center_line(points, MARKING_Y, marking_material, root, terrain, road_clearance)
 	_add_delineators(points, half_width + 0.82, root)
 	_add_curve_guardrails(points, half_width + 2.0, root)
 	return root
@@ -193,13 +195,20 @@ static func create_asphalt_material() -> StandardMaterial3D:
 	grain.seed = 48129
 	grain.frequency = 0.43
 	grain.fractal_octaves = 1
+	var cracks := FastNoiseLite.new()
+	cracks.seed = 48130
+	cracks.frequency = 0.055
+	cracks.fractal_octaves = 2
 	for y in range(texture_size):
 		for x in range(texture_size):
 			var broad_value := _tileable_noise(broad, float(x), float(y), texture_size)
 			var aggregate_value := _tileable_noise(aggregate, float(x), float(y), texture_size)
 			var grain_value := _tileable_noise(grain, float(x), float(y), texture_size)
+			var crack_value := absf(_tileable_noise(cracks, float(x), float(y), texture_size))
+			# Fine, branching hairline cracks: sparse and low-contrast, not potholes.
+			var crack_strength := 1.0 - smoothstep(0.012, 0.042, crack_value)
 			var speckle := 1.0 if grain_value > 0.67 else (-0.65 if grain_value < -0.72 else 0.0)
-			var luminance := clampf(0.115 + broad_value * 0.012 + aggregate_value * 0.022 + grain_value * 0.012 + speckle * 0.018, 0.065, 0.19)
+			var luminance := clampf(0.115 + broad_value * 0.012 + aggregate_value * 0.022 + grain_value * 0.012 + speckle * 0.018 - crack_strength * 0.042, 0.035, 0.19)
 			image.set_pixel(x, y, Color(luminance * 0.97, luminance, luminance * 1.025, 1.0))
 	image.generate_mipmaps()
 	var asphalt_texture := ImageTexture.create_from_image(image)
@@ -231,7 +240,7 @@ static func _append_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector
 		surface.add_vertex(c)
 
 
-static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35, create_collision: bool = false) -> void:
+static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35, create_collision: bool = false) -> MeshInstance3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(points.size() - 1):
@@ -272,6 +281,7 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 	parent.add_child(mesh_instance)
 	if create_collision and mesh_instance.mesh != null and mesh_instance.mesh.get_surface_count() > 0:
 		add_mesh_collision(mesh_instance, parent)
+	return mesh_instance
 
 
 static func _total_length(points: PackedVector3Array) -> float:
@@ -302,7 +312,7 @@ static func _tangent_at_distance(points: PackedVector3Array, distance: float, to
 	return tangent.normalized()
 
 
-static func _add_broken_center_line(points: PackedVector3Array, y_offset: float, material: Material, parent: Node) -> void:
+static func _add_broken_center_line(points: PackedVector3Array, y_offset: float, material: Material, parent: Node, terrain: TerrainBuilder = null, road_clearance: float = 0.35) -> void:
 	var total := _total_length(points)
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -313,8 +323,14 @@ static func _add_broken_center_line(points: PackedVector3Array, y_offset: float,
 	for dash_index in range(dash_count):
 		var distance := float(dash_index) * cycle_length
 		var dash_end := minf(distance + dash_length, total)
-		var a := _sample_at_distance(points, distance) + Vector3.UP * y_offset
-		var b := _sample_at_distance(points, dash_end) + Vector3.UP * y_offset
+		var a := _sample_at_distance(points, distance)
+		var b := _sample_at_distance(points, dash_end)
+		if terrain != null:
+			a.y = terrain.mesh_height_for_local_position(a) + road_clearance + y_offset
+			b.y = terrain.mesh_height_for_local_position(b) + road_clearance + y_offset
+		else:
+			a.y += y_offset
+			b.y += y_offset
 		var tangent := _tangent_at_distance(points, (distance + dash_end) * 0.5, total)
 		if tangent.length_squared() > 0.0001:
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
