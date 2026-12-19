@@ -448,10 +448,17 @@ func _run_checks() -> void:
 	if terrain_surface == null:
 		_fail("Actual race scene did not build bundled offline DEM terrain.")
 		return
-	var terrain_material := terrain_surface.material_override as StandardMaterial3D
-	var grass_texture := terrain_material.albedo_texture as Texture2D if terrain_material != null else null
+	var terrain_material := terrain_surface.material_override as ShaderMaterial
+	if terrain_material == null or terrain_material.shader == null:
+		_fail("DEM terrain must use the grass/stone triplanar blend shader.")
+		return
+	var grass_texture := terrain_material.get_shader_parameter("grass_texture") as Texture2D
+	var stone_texture := terrain_material.get_shader_parameter("stone_texture") as Texture2D
 	if grass_texture == null or grass_texture.get_width() != 128 or grass_texture.get_height() != 128:
 		_fail("DEM terrain must use the lightweight 128x128 procedural grass texture.")
+		return
+	if stone_texture == null or stone_texture.get_width() != 128 or stone_texture.get_height() != 128:
+		_fail("DEM terrain must use the lightweight 128x128 procedural exposed-stone texture.")
 		return
 	var grass_image := grass_texture.get_image()
 	var grass_minimum := 1.0
@@ -462,8 +469,12 @@ func _run_checks() -> void:
 			var grass_luminance := (grass_pixel.r + grass_pixel.g + grass_pixel.b) / 3.0
 			grass_minimum = minf(grass_minimum, grass_luminance)
 			grass_maximum = maxf(grass_maximum, grass_luminance)
-	if grass_maximum - grass_minimum < 0.035 or not terrain_material.uv1_triplanar:
-		_fail("Procedural grass texture must contain visible surface variation and seamless triplanar mapping.")
+	if grass_maximum - grass_minimum < 0.035 or not terrain_material.shader.code.contains("triplanar_sample") or not terrain_material.shader.code.contains("COLOR.a"):
+		_fail("Grass/stone terrain shader must blend detailed textures with a slope mask.")
+		return
+	var roadside_rock_texture := TerrainBuilder.create_stone_texture()
+	if roadside_rock_texture == null or roadside_rock_texture.get_width() != 128 or roadside_rock_texture.get_height() != 128:
+		_fail("Roadside rock material must have a lightweight procedural mineral texture.")
 		return
 	var roadside_grass := race.get_node_or_null("RoadsideGrassTufts") as MultiMeshInstance3D
 	var roadside_shrubs := race.get_node_or_null("RoadsideShrubClusters") as MultiMeshInstance3D
@@ -478,6 +489,10 @@ func _run_checks() -> void:
 		return
 	if roadside_rocks == null or roadside_rocks.multimesh == null or roadside_rocks.multimesh.instance_count < 10:
 		_fail("Roadside low-poly rock outcrops were not generated.")
+		return
+	var roadside_rock_material := roadside_rocks.material_override as StandardMaterial3D
+	if roadside_rock_material == null or roadside_rock_material.albedo_texture == null or not roadside_rock_material.uv1_triplanar:
+		_fail("Roadside rock outcrops must use the shared procedural stone texture with triplanar mapping.")
 		return
 	for scenery_item in [roadside_grass, roadside_shrubs, roadside_rocks]:
 		if not scenery_item.multimesh.use_colors:
