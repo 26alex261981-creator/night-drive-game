@@ -71,6 +71,7 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Di
 	collision.shape = terrain_shape
 	terrain_body.collision_layer = 1
 	terrain_body.collision_mask = 3
+	terrain_body.add_to_group("Dirt")
 	terrain_body.add_child(collision)
 	parent.add_child(terrain_body)
 
