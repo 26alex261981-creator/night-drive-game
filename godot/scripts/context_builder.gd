@@ -63,6 +63,7 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 		var mesh := RoadBuilder.build_road(points, width, 0.0, material)
 		mesh.name = "OSM_%s_%03d" % [highway, built]
 		root.add_child(mesh)
+		RoadBuilder.add_mesh_collision(mesh, root)
 		built += 1
 
 	parent.add_child(root)
@@ -208,6 +209,18 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mesh_instance.material_override = material
 		parent.add_child(mesh_instance)
+		# The building is real 3D geometry, not a texture: give its complete walls and roof a solid collision shell.
+		var building_body := StaticBody3D.new()
+		building_body.name = "OfflineOSMBuildings_Collision"
+		building_body.collision_layer = 1
+		building_body.collision_mask = 3
+		var building_collision := CollisionShape3D.new()
+		var building_shape := mesh_instance.mesh.create_trimesh_shape() as ConcavePolygonShape3D
+		if building_shape != null:
+			building_shape.backface_collision = true
+		building_collision.shape = building_shape
+		building_body.add_child(building_collision)
+		parent.add_child(building_body)
 	return built
 
 
@@ -320,6 +333,20 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 			tree_transform.origin.z
 		))
 	trunks.set_meta("tree_count", trunk_transforms.size())
+	# Tree crowns stay visual; solid trunk capsules prevent driving through tree stems.
+	var tree_collision_root := StaticBody3D.new()
+	tree_collision_root.name = "RoadsideTreeTrunk_Collision"
+	tree_collision_root.collision_layer = 1
+	tree_collision_root.collision_mask = 3
+	for tree_transform in trunk_transforms:
+		var trunk_collision := CollisionShape3D.new()
+		var trunk_shape := CylinderShape3D.new()
+		trunk_shape.radius = 0.19
+		trunk_shape.height = tree_transform.basis.y.length() * 2.8
+		trunk_collision.shape = trunk_shape
+		trunk_collision.position = tree_transform.origin - Vector3.UP * (trunk_shape.height * 0.5)
+		tree_collision_root.add_child(trunk_collision)
+	parent.add_child(tree_collision_root)
 	trunks.set_meta("tree_ground_positions", tree_ground_positions)
 	var bark := StandardMaterial3D.new()
 	bark.albedo_color = Color(0.22, 0.16, 0.11)
