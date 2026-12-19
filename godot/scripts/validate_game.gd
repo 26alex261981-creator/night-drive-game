@@ -582,6 +582,7 @@ func _run_checks() -> void:
 		var mesh_before := terrain_diagnostic.mesh_height_for_local_position(maximum_grade_before)
 		var mesh_after := terrain_diagnostic.mesh_height_for_local_position(maximum_grade_after)
 		print("NAKHODKA GRADE SOURCE: raw_DEM=%.2f%% (%.2fm -> %.2fm), collision_mesh=%.2f%% (%.2fm -> %.2fm), road_centerline=%.2f%%; local_slope_before=%.2f after=%.2f." % [absf(raw_after - raw_before) / maxf(Vector2(maximum_grade_after.x - maximum_grade_before.x, maximum_grade_after.z - maximum_grade_before.z).length(), 0.1) * 100.0, raw_before + terrain_diagnostic._base_height, raw_after + terrain_diagnostic._base_height, absf(mesh_after - mesh_before) / maxf(Vector2(maximum_grade_after.x - maximum_grade_before.x, maximum_grade_after.z - maximum_grade_before.z).length(), 0.1) * 100.0, mesh_before + terrain_diagnostic._base_height, mesh_after + terrain_diagnostic._base_height, maximum_route_grade * 100.0, terrain_diagnostic.slope_for_local_position(maximum_grade_before), terrain_diagnostic.slope_for_local_position(maximum_grade_after)])
+		print(terrain_diagnostic.pixel_neighborhood_for_local_position(maximum_grade_before, 4))
 		for sample_index in range(5):
 			var t := float(sample_index) / 4.0
 			var sample_position: Vector3 = maximum_grade_before.lerp(maximum_grade_after, t)
