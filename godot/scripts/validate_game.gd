@@ -431,12 +431,25 @@ func _run_checks() -> void:
 	if honda_player._is_wheel_in_contact(honda_player.suspension_rest_length + 0.25):
 		_fail("A wheel beyond suspension travel must not count as grounded while airborne.")
 		return
-	if not is_zero_approx(honda_player._calculate_suspension_force(honda_player.suspension_rest_length + 0.25, -20.0)):
+	if not is_zero_approx(honda_player._calculate_suspension_force(honda_player.suspension_rest_length + 0.25, -20.0, 0)):
 		_fail("Suspension damping must not push the chassis upward when the wheel is fully extended in mid-air.")
 		return
-	var loaded_spring_force := honda_player._calculate_suspension_force(honda_player.suspension_rest_length - 0.10, 0.0)
-	if loaded_spring_force <= 0.0 or loaded_spring_force > 4000.0:
-		_fail("Suspension contact force must remain positive and capped under normal compression.")
+	if honda_player._can_apply_tire_forces(2) or not honda_player._can_apply_tire_forces(3):
+		_fail("Steering and tire forces must be disabled below three grounded wheels.")
+		return
+	for wheel_index in range(4):
+		if honda_player._calculate_spring_rate(wheel_index) <= 0.0 or honda_player._calculate_damper_coefficient(wheel_index) <= 0.0:
+			_fail("Each wheel must have positive sprung-mass-derived spring and damper coefficients.")
+			return
+	var loaded_front_force := honda_player._calculate_suspension_force(honda_player.suspension_rest_length - 0.10, 0.0, 0)
+	var loaded_rear_force := honda_player._calculate_suspension_force(honda_player.suspension_rest_length - 0.10, 0.0, 2)
+	if loaded_front_force <= 0.0 or loaded_rear_force <= 0.0:
+		_fail("Suspension must produce positive spring force under normal compression.")
+		return
+	var front_force_limit := honda_player._get_wheel_sprung_mass(0) * 9.81 * 3.0
+	var rear_force_limit := honda_player._get_wheel_sprung_mass(2) * 9.81 * 3.0
+	if loaded_front_force > front_force_limit or loaded_rear_force > rear_force_limit:
+		_fail("Suspension force must remain within the sprung-mass-based bump-force limit.")
 		return
 	if follow_camera.position.distance_to(Vector3(0.0, 2.0, 3.65)) > 0.01 or follow_camera.fov > 65.0 or follow_camera.far < 6000.0:
 		_fail("Follow camera must use the slightly wider vehicle framing.")
