@@ -79,7 +79,14 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(sample_count):
-		_append_quad(surface, left_edge[i], right_edge[i], left_edge[i + 1], right_edge[i + 1], true)
+		var a := left_edge[i]
+		var b := right_edge[i]
+		var c := left_edge[i + 1]
+		var d := right_edge[i + 1]
+		# Curved strips can twist a quad slightly around a sharp bend. Orient
+		# each triangle independently so every asphalt face points upward.
+		_append_upward_triangle(surface, a, b, c)
+		_append_upward_triangle(surface, b, d, c)
 	surface.generate_normals()
 	instance.mesh = surface.commit()
 	instance.material_override = material
@@ -132,6 +139,16 @@ static func _segment_tangent(points: PackedVector3Array, index: int) -> Vector3:
 		tangent = points[index + 1] - points[index]
 		tangent.y = 0.0
 	return tangent.normalized()
+
+
+static func _append_upward_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	if (b - a).cross(c - a).y < 0.0:
+		var swap := b
+		b = c
+		c = swap
+	surface.add_vertex(a)
+	surface.add_vertex(b)
+	surface.add_vertex(c)
 
 
 static func _append_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, reverse: bool) -> void:
