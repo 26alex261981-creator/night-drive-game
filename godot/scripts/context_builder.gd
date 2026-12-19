@@ -451,7 +451,8 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	rock_multi.transform_format = MultiMesh.TRANSFORM_3D
 	rock_multi.use_colors = true
 	rock_multi.mesh = rock_mesh
-	var rock_vertices: PackedVector3Array = rock_mesh.get_mesh_arrays()[Mesh.ARRAY_VERTEX]
+	var rock_arrays := rock_mesh.surface_get_arrays(0)
+	var rock_vertices: PackedVector3Array = rock_arrays[Mesh.ARRAY_VERTEX]
 	var rock_transforms: Array[Transform3D] = []
 	var rock_collision_root := StaticBody3D.new()
 	rock_collision_root.name = "RoadsideRock_Collision"
