@@ -88,7 +88,11 @@ func _physics_process(delta: float) -> void:
 	for i in range(_wheel_anchors.size()):
 		var anchor: Vector3 = _wheel_anchors[i]
 		var wheel_world := global_transform * anchor
-		var ray_start := wheel_world + global_transform.basis.y * 0.20
+		# The road surface is intentionally raised 0.368 m above the DEM.
+		# Wheel probes must begin above that asphalt plane; starting only 0.20 m
+		# above a wheel anchor put the ray origin below the road, so it missed
+		# the one-sided concave road collider and fell through to the DEM.
+		var ray_start := wheel_world + global_transform.basis.y * 0.57
 		var ray_end := wheel_world - global_transform.basis.y * RAY_LENGTH
 		var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end)
 		query.exclude = [get_rid()]
