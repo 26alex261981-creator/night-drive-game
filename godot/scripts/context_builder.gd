@@ -731,7 +731,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 
 
 static func _create_fallen_log_mesh() -> ArrayMesh:
-	# Short tapered cylinder aligned to local X so instances can lie naturally on the ground.
+	# Short tapered cylinder aligned to local X, with lighter cut ends.
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const sides := 9
@@ -751,6 +751,25 @@ static func _create_fallen_log_mesh() -> ArrayMesh:
 		surface.add_vertex(p1)
 		surface.add_vertex(q0)
 		surface.add_vertex(q1)
+	# Flat end grain keeps the open cylinder ends from looking hollow.
+	var left_center := Vector3(-half_length, 0.0, 0.0)
+	var right_center := Vector3(half_length, 0.0, 0.0)
+	var end_grain := Color(0.72, 0.57, 0.36, 1.0)
+	for segment in range(sides):
+		var a0 := float(segment) * TAU / float(sides)
+		var a1 := float(segment + 1) * TAU / float(sides)
+		var left_p0 := Vector3(-half_length, cos(a0) * radius_a, sin(a0) * radius_a)
+		var left_p1 := Vector3(-half_length, cos(a1) * radius_a, sin(a1) * radius_a)
+		var right_p0 := Vector3(half_length, cos(a0) * radius_b, sin(a0) * radius_b)
+		var right_p1 := Vector3(half_length, cos(a1) * radius_b, sin(a1) * radius_b)
+		surface.set_color(end_grain)
+		surface.add_vertex(left_center)
+		surface.add_vertex(left_p1)
+		surface.add_vertex(left_p0)
+		surface.set_color(end_grain)
+		surface.add_vertex(right_center)
+		surface.add_vertex(right_p0)
+		surface.add_vertex(right_p1)
 	surface.generate_normals()
 	return surface.commit() as ArrayMesh
 
