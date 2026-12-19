@@ -291,6 +291,7 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 
 	_player = VehicleController.new()
 	_player.name = player_name
+	_player.configure_vehicle(choose_honda)
 	_player.vehicle_model_scene = player_model
 	_player.model_yaw_offset = PI if choose_honda else 0.0
 	_player.enable_camera = true
@@ -300,6 +301,7 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 
 	_rival = VehicleController.new()
 	_rival.name = rival_name
+	_rival.configure_vehicle(not choose_honda)
 	_rival.vehicle_model_scene = rival_model
 	_rival.model_yaw_offset = 0.0 if choose_honda else PI
 	_rival.enable_camera = false
