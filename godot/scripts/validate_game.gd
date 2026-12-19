@@ -226,6 +226,47 @@ func _run_checks() -> void:
 	if terrain_sampler == null or actual_road == null or actual_road.mesh == null:
 		_fail("Actual race scene is missing its DEM-aligned asphalt mesh.")
 		return
+	var asphalt_material := actual_road.material_override as StandardMaterial3D
+	if asphalt_material == null or asphalt_material.cull_mode != BaseMaterial3D.CULL_DISABLED:
+		_fail("Asphalt material must render from either side to prevent disappearing road surfaces.")
+		return
+	if not actual_road.visible or asphalt_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+		_fail("Asphalt must be visible and unlit on the mobile renderer.")
+		return
+	var road_arrays := actual_road.mesh.surface_get_arrays(0)
+	var road_normals: PackedVector3Array = road_arrays[Mesh.ARRAY_NORMAL]
+	if road_normals.is_empty():
+		_fail("Asphalt mesh has no generated surface normals.")
+		return
+	var upward_normal_count := 0
+	var positive_normal_count := 0
+	var minimum_normal_y := 1.0
+	var maximum_normal_y := -1.0
+	for normal in road_normals:
+		minimum_normal_y = minf(minimum_normal_y, normal.y)
+		maximum_normal_y = maxf(maximum_normal_y, normal.y)
+		if normal.y > 0.75:
+			upward_normal_count += 1
+		if normal.y > 0.0:
+			positive_normal_count += 1
+	var upward_ratio := float(upward_normal_count) / float(road_normals.size())
+	var positive_ratio := float(positive_normal_count) / float(road_normals.size())
+	print("ASPHALT NORMAL DIAGNOSTIC: vertices=%d upward=%.3f positive=%.3f min_y=%.3f max_y=%.3f" % [road_normals.size(), upward_ratio, positive_ratio, minimum_normal_y, maximum_normal_y])
+	if positive_ratio < 0.95:
+		_fail("Asphalt mesh normals have downward-facing majority; upward=%.3f positive=%.3f." % [upward_ratio, positive_ratio])
+		return
+	await physics_frame
+	var road_route_for_probe: PackedVector3Array = race.get("_route_points")
+	if road_route_for_probe.size() < 2:
+		_fail("Canonical route unavailable for asphalt collision probe.")
+		return
+	var road_probe := road_route_for_probe[0].lerp(road_route_for_probe[1], 0.5)
+	road_probe.y = terrain_sampler.mesh_height_for_local_position(road_probe) + 2.0
+	var road_ray := PhysicsRayQueryParameters3D.create(road_probe, road_probe - Vector3.UP * 3.0)
+	var road_hit := race.get_world_3d().direct_space_state.intersect_ray(road_ray)
+	if road_hit.is_empty() or road_hit.collider != race.get_node_or_null("CanonicalRoadCenterline_Collision"):
+		_fail("Vertical probe did not hit the asphalt collision first; hit=%s." % [str(road_hit.get("collider", null))])
+		return
 	var road_vertices: PackedVector3Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var minimum_road_clearance := INF
 	var road_sample_stride := maxi(1, int(road_vertices.size() / 160))
@@ -282,6 +323,23 @@ func _run_checks() -> void:
 	if honda_player == null or not honda_player.enable_camera or honda_player.get_node_or_null("FollowCamera") == null or not (honda_player.get_node("FollowCamera") as Camera3D).current:
 		_fail("Honda player does not own the active follow camera.")
 		return
+	if not is_equal_approx(honda_player.model_yaw_offset, PI) or not is_equal_approx(honda_player._model_root.rotation.y, PI):
+		_fail("Honda visual model must be rotated 180 degrees to face the driving direction.")
+		return
+	var follow_camera := honda_player.get_node("FollowCamera") as Camera3D
+	if follow_camera.position.distance_to(Vector3(0.0, 4.8, 8.5)) > 0.01 or follow_camera.fov > 70.0:
+		_fail("Follow camera framing was not moved closer to the car.")
+		return
+	honda_player.touch_actions["steer_left"] = 1.0
+	if honda_player._get_player_steer_input() <= 0.0:
+		_fail("Left steering input must produce a positive left steering command.")
+		return
+	honda_player.touch_actions["steer_left"] = 0.0
+	honda_player.touch_actions["steer_right"] = 1.0
+	if honda_player._get_player_steer_input() >= 0.0:
+		_fail("Right steering input must produce a negative right steering command.")
+		return
+	honda_player.touch_actions["steer_right"] = 0.0
 	var honda_rival := race.get_node_or_null("Levorg_Rival") as VehicleController
 	if honda_rival == null or not honda_rival.ai_controlled or honda_rival.enable_camera or honda_rival.get_node_or_null("VehicleModel") == null:
 		_fail("Choosing Honda did not create the AI-controlled Subaru Levorg rival.")
@@ -299,6 +357,16 @@ func _run_checks() -> void:
 	print("TOUCH INPUT DIAGNOSTIC: moved=%.2f m speed=%.1f km/h." % [player_distance, player_speed])
 	if player_distance < 1.0 or player_speed < 5.0:
 		_fail("Player did not move under simulated mobile accelerator input.")
+		return
+	var road_height_under_car := terrain_sampler.mesh_height_for_local_position(honda_player.global_position) + 0.368
+	var car_clearance := honda_player.global_position.y - road_height_under_car
+	var uprightness := honda_player.global_transform.basis.y.dot(Vector3.UP)
+	print("SUSPENSION DIAGNOSTIC: road_clearance=%.3f m uprightness=%.3f vertical_speed=%.3f m/s angular=%s" % [car_clearance, uprightness, honda_player.linear_velocity.y, str(honda_player.angular_velocity)])
+	if car_clearance < -0.15 or car_clearance > 0.45:
+		_fail("Player chassis left the road suspension envelope: %.3f m." % car_clearance)
+		return
+	if uprightness < 0.92 or absf(honda_player.angular_velocity.x) > 0.9 or absf(honda_player.angular_velocity.z) > 0.9:
+		_fail("Player vehicle tipped or rolled during straight-line acceleration.")
 		return
 	print("AI DIAGNOSTIC: pos=%s start=%s velocity=%s speed=%.2f km/h throttle=%.2f brake=%.2f steer=%.2f progress=%d" % [str(honda_rival.global_position), str(rival_start), str(honda_rival.linear_velocity), honda_rival.linear_velocity.length() * 3.6, honda_rival.ai_throttle, honda_rival.ai_brake, honda_rival.ai_steer, (race.get_node("Rival_AI") as RivalDriver).progress_index])
 	if honda_rival.global_position.distance_to(rival_start) < 1.0 or honda_rival.linear_velocity.length() * 3.6 < 5.0:

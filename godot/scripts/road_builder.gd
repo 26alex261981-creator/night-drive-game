@@ -45,7 +45,9 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 				a_right.y += surface_y
 				b_left.y += surface_y
 				b_right.y += surface_y
-			_append_quad(surface, a_left, a_right, b_left, b_right, false)
+			# The canonical route's tangent winding produces downward normals here.
+			# Reverse each asphalt quad so the visible surface and trimesh face upward.
+			_append_quad(surface, a_left, a_right, b_left, b_right, true)
 
 	surface.generate_normals()
 	instance.mesh = surface.commit()
