@@ -256,16 +256,62 @@ func _run_checks() -> void:
 		return
 	var flat_start := flat_honda.global_position
 	flat_honda.touch_actions["accelerate"] = 1.0
-	await create_timer(2.5).timeout
+	await create_timer(7.0).timeout
 	flat_honda.touch_actions["accelerate"] = 0.0
 	var flat_distance := flat_honda.global_position.distance_to(flat_start)
 	var flat_speed := flat_honda.linear_velocity.length() * 3.6
 	var flat_uprightness := flat_honda.global_basis.y.dot(Vector3.UP)
 	print("GEVP FLAT DRIVE: moved=%.2f m speed=%.1f km/h rpm=%.0f ratio=%.3f contacts=%d upright=%.3f." % [flat_distance, flat_speed, flat_honda.motor_rpm, flat_honda.gear_ratios[0], flat_honda.get_wheel_contact_count(), flat_uprightness])
-	if flat_distance < 1.0 or flat_speed < 5.0 or flat_speed > 250.0 or flat_uprightness < 0.92:
-		_fail("GEVP flat-road acceleration or stability is outside the safe test envelope.")
+	if flat_distance < 5.0 or flat_speed < 40.0 or flat_speed > 250.0 or flat_uprightness < 0.92 or flat_honda.gear_ratios[0] >= flat_honda.cvt_ratio_max:
+		_fail("GEVP Honda CVT acceleration, ratio change or stability is outside the safe test envelope.")
+		return
+	var heading_before := Vector2(-flat_honda.global_basis.z.x, -flat_honda.global_basis.z.z).normalized()
+	flat_honda.touch_actions["steer_right"] = 1.0
+	await create_timer(1.2).timeout
+	flat_honda.touch_actions["steer_right"] = 0.0
+	var heading_after := Vector2(-flat_honda.global_basis.z.x, -flat_honda.global_basis.z.z).normalized()
+	var steering_change := rad_to_deg(acos(clampf(heading_before.dot(heading_after), -1.0, 1.0)))
+	print("GEVP HONDA HANDLING: steering_change=%.1f deg speed=%.1f km/h." % [steering_change, flat_honda.linear_velocity.length() * 3.6])
+	if steering_change < 1.0:
+		_fail("GEVP Honda steering input did not change the vehicle heading.")
+		return
+	var speed_before_braking := flat_honda.linear_velocity.length() * 3.6
+	flat_honda.touch_actions["brake"] = 1.0
+	await create_timer(1.5).timeout
+	flat_honda.touch_actions["brake"] = 0.0
+	var speed_after_braking := flat_honda.linear_velocity.length() * 3.6
+	print("GEVP HONDA BRAKING: %.1f -> %.1f km/h." % [speed_before_braking, speed_after_braking])
+	if speed_after_braking >= speed_before_braking - 5.0:
+		_fail("GEVP Honda service brakes did not reduce vehicle speed.")
 		return
 	flat_honda.queue_free()
+	await process_frame
+
+	var flat_subaru := VehicleController.new()
+	flat_subaru.name = "GEVPSubaruFlatTest"
+	flat_subaru.configure_vehicle(false)
+	flat_subaru.enable_camera = false
+	flat_subaru.linear_velocity = Vector3.ZERO
+	flat_subaru.angular_velocity = Vector3.ZERO
+	flat_subaru.sleeping = false
+	flat_subaru.transform = Transform3D(Basis.IDENTITY, Vector3(150.0, flat_subaru.get_static_ride_height(), 100.0))
+	test_root.add_child(flat_subaru)
+	await create_timer(0.25).timeout
+	if flat_subaru.get_wheel_contact_count() < 3:
+		_fail("GEVP Subaru AWD vehicle did not settle on the flat ground test pad.")
+		return
+	var subaru_flat_start := flat_subaru.global_position
+	flat_subaru.touch_actions["accelerate"] = 1.0
+	await create_timer(5.0).timeout
+	flat_subaru.touch_actions["accelerate"] = 0.0
+	var subaru_flat_distance := flat_subaru.global_position.distance_to(subaru_flat_start)
+	var subaru_flat_speed := flat_subaru.linear_velocity.length() * 3.6
+	var subaru_flat_uprightness := flat_subaru.global_basis.y.dot(Vector3.UP)
+	print("GEVP SUBARU AWD DRIVE: moved=%.2f m speed=%.1f km/h ratio=%.3f contacts=%d upright=%.3f." % [subaru_flat_distance, subaru_flat_speed, flat_subaru.gear_ratios[0], flat_subaru.get_wheel_contact_count(), subaru_flat_uprightness])
+	if subaru_flat_distance < 5.0 or subaru_flat_speed < 30.0 or subaru_flat_speed > 250.0 or subaru_flat_uprightness < 0.92 or flat_subaru.gear_ratios[0] >= flat_subaru.cvt_ratio_max:
+		_fail("GEVP Subaru AWD acceleration, CVT ratio change or stability is outside the safe test envelope.")
+		return
+	flat_subaru.queue_free()
 	await process_frame
 
 	print("SMOKE 11: instantiate the actual Nakhodka race scene with bundled route and DEM")
