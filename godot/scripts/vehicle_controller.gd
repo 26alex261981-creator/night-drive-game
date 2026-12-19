@@ -297,34 +297,45 @@ func _attach_vehicle_model() -> void:
 		push_warning("Vehicle model scene root must inherit Node3D; keeping procedural fallback.")
 		instance.queue_free()
 		return
-	# Add to the tree before searching: procedural model nodes are created in its _ready().
 	_model_root = Node3D.new()
 	_model_root.name = "VehicleModel"
 	add_child(_model_root)
 	var candidate := instance as Node3D
 	_model_root.add_child(candidate)
+
 	var body := candidate.find_child("body", true, false) as Node3D
 	var required_wheels := ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]
 	var found_wheels: Array[Node3D] = []
 	for wheel_name in required_wheels:
 		var wheel := candidate.find_child(wheel_name, true, false) as Node3D
-		if wheel == null:
-			push_warning("Vehicle model is missing '%s'; keeping procedural fallback." % wheel_name)
+		if wheel != null:
+			found_wheels.append(wheel)
+
+	# Approved production GLBs are complete static vehicle assemblies. Their
+	# wheel meshes are merged into the source geometry, unlike the old procedural
+	# models which expose four animated wheel pivots. Accept the whole imported
+	# scene as the visual body; physics wheels, suspension, collision and controls
+	# remain owned by this controller and are deliberately unchanged.
+	var has_animated_wheel_rig := body != null and found_wheels.size() == 4
+	if has_animated_wheel_rig:
+		_model_body = body
+		_model_wheels = found_wheels
+	else:
+		var imported_meshes := candidate.find_children("*", "MeshInstance3D", true, false)
+		if imported_meshes.is_empty():
+			push_warning("Vehicle model contains no MeshInstance3D nodes; keeping procedural fallback.")
 			_model_root.queue_free()
 			_model_root = null
 			return
-		found_wheels.append(wheel)
-	if body == null:
-		push_warning("Vehicle model is missing 'body'; keeping procedural fallback.")
-		_model_root.queue_free()
-		_model_root = null
-		return
-	_model_body = body
-	_model_wheels = found_wheels
+		_model_body = candidate
+		_model_wheels.clear()
+		print("Attached complete imported GLB vehicle assembly; source wheels are static.")
+
 	for node_name in ["BodyMesh", "CabinMesh"]:
 		var fallback := get_node_or_null(node_name) as Node3D
 		if fallback != null:
 			fallback.visible = false
 	for wheel in _wheel_nodes:
 		wheel.visible = false
-	print("Attached custom vehicle model using body + four-wheel naming contract.")
+	if has_animated_wheel_rig:
+		print("Attached custom vehicle model using body + four-wheel naming contract.")

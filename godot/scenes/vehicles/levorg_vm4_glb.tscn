@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/vehicles/subaru_levorg_vm4_2014_E8H.glb" id="1_model"]
+
+[node name="SubaruLevorgVM4_2014_GLb" type="Node3D"]
+
+[node name="ImportedGLB" parent="." instance=ExtResource("1_model")]

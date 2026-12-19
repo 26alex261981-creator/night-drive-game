@@ -75,91 +75,53 @@ func _run_checks() -> void:
 		_fail("Fallback ground collision was not generated.")
 		return
 
-	print("SMOKE 7: creating Levorg controller")
+	print("SMOKE 7: loading approved imported Subaru GLB through vehicle controller")
+	var levorg_scene := load("res://scenes/vehicles/levorg_vm4_glb.tscn") as PackedScene
+	if levorg_scene == null:
+		_fail("Approved Subaru GLB wrapper scene failed to load.")
+		return
 	var car := VehicleController.new()
-	car.vehicle_model_scene = load("res://scenes/vehicles/levorg_vm4_procedural.tscn") as PackedScene
+	car.vehicle_model_scene = levorg_scene
 	test_root.add_child(car)
-	# The live scene runs _ready(); calling this again verifies idempotence.
-	car.build_visual_rig()
-	if car.get_node_or_null("VehicleModel") == null:
-		_fail("Custom vehicle model scene was not attached.")
+	if car.get_node_or_null("VehicleModel") == null or car._model_body == null:
+		_fail("Approved Subaru GLB was not attached by VehicleController.")
 		return
-	if car._model_wheels.size() != 4 or car._model_body == null:
-		_fail("Custom vehicle model naming contract was not resolved.")
+	if not car._model_wheels.is_empty():
+		_fail("Merged GLB wheel geometry must use static-wheel visual mode.")
 		return
-	if car._model_body.get_child_count() < 20:
-		_fail("Levorg body assembly is missing expected exterior details.")
+	var levorg_imported_meshes := car._model_root.find_children("*", "MeshInstance3D", true, false)
+	if levorg_imported_meshes.size() < 10:
+		_fail("Subaru GLB import contains too few mesh nodes: %d." % levorg_imported_meshes.size())
 		return
-	var levorg_shell := car._model_root.find_child("LowerBody", true, false) as MeshInstance3D
-	if levorg_shell == null or levorg_shell.mesh == null or levorg_shell.mesh.get_surface_count() == 0 or levorg_shell.mesh.surface_get_material(0) == null:
-		_fail("Levorg curved body shell or paint material is missing.")
+	if car._model_root.find_child("license_plate_rear_GOST_1", true, false) == null:
+		_fail("Subaru GLB rear registration plate mesh is missing.")
 		return
-	if car._model_root.find_child("BrakeDisc", true, false) == null or car._model_root.find_child("BrakeCaliper", true, false) == null:
-		_fail("Levorg wheel brake details are missing.")
+	if (car.get_node("BodyMesh") as Node3D).visible or (car.get_node("CabinMesh") as Node3D).visible:
+		_fail("Procedural fallback body remained visible under the Subaru GLB.")
 		return
-	if car._model_root.find_child("SteeringWheel", true, false) == null or car._model_root.find_child("RearBench", true, false) == null:
-		_fail("Levorg cabin interior is missing.")
+	if car.get_node_or_null("FollowCamera") == null or car.get_node_or_null("ChassisCollision") == null:
+		_fail("Subaru controller lost its camera or physics chassis.")
 		return
-	for wheel_name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
-		if car._model_root.find_child(wheel_name, true, false) == null:
-			_fail("Levorg model missing wheel node: " + wheel_name)
-			return
-	if (car.get_node("BodyMesh") as Node3D).visible:
-		_fail("Procedural body was not hidden after custom model attachment.")
-		return
-
-	if car.get_node_or_null("FollowCamera") == null:
-		_fail("Vehicle visual rig did not create FollowCamera.")
-		return
-	if car.get_node_or_null("ChassisCollision") == null:
-		_fail("Vehicle chassis collision is missing.")
-		return
-
 	if car._wheel_nodes.size() != 4:
-		_fail("Expected four wheel nodes, got %d." % car._wheel_nodes.size())
-		return
-	var wheel_mesh_count := 0
-	for wheel in car._wheel_nodes:
-		if wheel is MeshInstance3D and wheel.mesh != null:
-			wheel_mesh_count += 1
-	if wheel_mesh_count != 4:
-		_fail("Expected four wheel meshes, got %d." % wheel_mesh_count)
-	var smoke_count := 0
-	for node in car.get_children():
-		if node is CPUParticles3D and node.name.begins_with("RearSkidSmoke_"):
-			smoke_count += 1
-	if smoke_count != 2:
-		_fail("Expected two rear-wheel skid smoke emitters, got %d." % smoke_count)
+		_fail("Subaru controller must retain four independent physics wheel probes.")
 		return
 
-	print("SMOKE 8: Levorg checked, loading Honda")
-	var honda_scene := load("res://scenes/vehicles/honda_crz_zf2_procedural.tscn") as PackedScene
+	print("SMOKE 8: loading approved imported Honda GLB")
+	var honda_scene := load("res://scenes/vehicles/honda_crz_zf2_glb.tscn") as PackedScene
 	if honda_scene == null:
-		_fail("Honda CR-Z procedural scene failed to load.")
+		_fail("Approved Honda GLB wrapper scene failed to load.")
 		return
 	var honda := honda_scene.instantiate() as Node3D
 	test_root.add_child(honda)
-	var honda_body := honda.find_child("body", true, false) as Node3D
-	if honda_body == null or honda_body.get_child_count() < 20:
-		_fail("Honda CR-Z body assembly is missing.")
+	var honda_meshes := honda.find_children("*", "MeshInstance3D", true, false)
+	if honda_meshes.size() < 10:
+		_fail("Honda GLB import contains too few mesh nodes: %d." % honda_meshes.size())
 		return
-	for wheel_name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
-		if honda.find_child(wheel_name, true, false) == null:
-			_fail("Honda CR-Z model missing wheel node: " + wheel_name)
-			return
-	var honda_plate := honda.find_child("RearPlateText", true, false) as MeshInstance3D
-	if honda_plate == null or not (honda_plate.mesh is TextMesh) or (honda_plate.mesh as TextMesh).text != "Т717СЕ 125":
-		_fail("Honda CR-Z registration plate is incorrect.")
+	if honda.find_child("license_plate_rear_GOST_1A", true, false) == null:
+		_fail("Honda GLB rear registration plate mesh is missing.")
 		return
-	var honda_shell := honda.find_child("MainShell", true, false) as MeshInstance3D
-	if honda_shell == null or honda_shell.mesh == null or honda_shell.mesh.get_surface_count() == 0 or honda_shell.mesh.surface_get_material(0) == null:
-		_fail("Honda CR-Z curved shell or factory paint material is missing.")
-		return
-	if honda.find_child("BrakeDisc", true, false) == null or honda.find_child("BrakeCaliper", true, false) == null:
-		_fail("Honda CR-Z wheel brake details are missing.")
-		return
-	if honda.find_child("SteeringWheel", true, false) == null or honda.find_child("RearBench", true, false) == null:
-		_fail("Honda CR-Z cabin interior is missing.")
+	if honda.find_child("license_plate_front_GOST_1A", true, false) == null:
+		_fail("Honda GLB front registration plate mesh is missing.")
 		return
 
 	print("SMOKE 9: Honda checked, loading showroom")

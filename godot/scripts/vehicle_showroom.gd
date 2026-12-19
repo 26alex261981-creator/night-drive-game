@@ -1,9 +1,9 @@
 extends Node3D
-## Static inspection showroom for the two project-owned procedural car models.
+## Static inspection showroom for the two approved imported GLB car models.
 ## Run this scene directly in the Godot editor; it does not replace the race main scene.
 
-const LEVORG_SCENE: PackedScene = preload("res://scenes/vehicles/levorg_vm4_procedural.tscn")
-const HONDA_SCENE: PackedScene = preload("res://scenes/vehicles/honda_crz_zf2_procedural.tscn")
+const LEVORG_SCENE: PackedScene = preload("res://scenes/vehicles/levorg_vm4_glb.tscn")
+const HONDA_SCENE: PackedScene = preload("res://scenes/vehicles/honda_crz_zf2_glb.tscn")
 
 func _ready() -> void:
 	_build_stage()
