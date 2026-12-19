@@ -423,12 +423,12 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 ## These are deterministic, generated from the same offline DEM and kept clear of mapped buildings.
 static func _build_ground_cover(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, origin_lon: float, origin_lat: float) -> Dictionary:
 	if route_points.size() < 2:
-		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0}
+		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0, "ferns": 0}
 	var total := 0.0
 	for i in range(route_points.size() - 1):
 		total += Vector2(route_points[i + 1].x - route_points[i].x, route_points[i + 1].z - route_points[i].z).length()
 	if total < 100.0:
-		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0}
+		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0, "ferns": 0}
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261219
@@ -440,6 +440,13 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	grass_multi.use_colors = true
 	grass_multi.mesh = grass_mesh
 	var grass_transforms: Array[Transform3D] = []
+
+	# Ferns add a taller understorey layer in shaded forest-edge pockets.
+	var fern_multi := MultiMesh.new()
+	fern_multi.transform_format = MultiMesh.TRANSFORM_3D
+	fern_multi.use_colors = true
+	fern_multi.mesh = _create_fern_cluster_mesh()
+	var fern_transforms: Array[Transform3D] = []
 
 	var shrub_source := SphereMesh.new()
 	shrub_source.radius = 1.0
@@ -511,7 +518,15 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 							var scale_value := rng.randf_range(0.72, 1.28)
 							var grass_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_value, scale_value, scale_value))
 							grass_transforms.append(Transform3D(grass_basis, grass_position))
-					# Low shrubs fill the gap between roadside grass and the taller forest.
+				# Ferns prefer the deeper, shaded edge behind roadside grass.
+				if rng.randf() < 0.24 * undergrowth_density:
+					var fern_position: Vector3 = point + side * float(sign_value) * rng.randf_range(15.0, 25.0)
+					if terrain.slope_for_local_position(fern_position) < 0.46 and not _is_near_building_footprint(fern_position, building_clearance, 5.0):
+						fern_position.y = terrain.height_for_local_position(fern_position) + 0.025
+						var fern_scale := rng.randf_range(0.68, 1.18)
+						var fern_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(fern_scale, fern_scale, fern_scale))
+						fern_transforms.append(Transform3D(fern_basis, fern_position))
+				# Low shrubs fill the gap between roadside grass and the taller forest.
 				if rng.randf() < 0.22 * undergrowth_density:
 					var shrub_position: Vector3 = point + side * float(sign_value) * rng.randf_range(12.0, 24.0)
 					if terrain.slope_for_local_position(shrub_position) < 0.58 and not _is_near_building_footprint(shrub_position, building_clearance, 5.0):
@@ -588,6 +603,22 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	grass.material_override = grass_material
 	parent.add_child(grass)
 
+	fern_multi.instance_count = fern_transforms.size()
+	for i in range(fern_transforms.size()):
+		fern_multi.set_instance_transform(i, fern_transforms[i])
+		var fern_tint := 0.82 + fposmod(float(i) * 0.6180339, 0.30)
+		fern_multi.set_instance_color(i, Color(0.58 * fern_tint, 0.88 * fern_tint, 0.48 * fern_tint, 1.0))
+	var ferns := MultiMeshInstance3D.new()
+	ferns.name = "RoadsideFernClusters"
+	ferns.multimesh = fern_multi
+	var fern_material := StandardMaterial3D.new()
+	fern_material.albedo_color = Color(0.18, 0.34, 0.12)
+	fern_material.vertex_color_use_as_albedo = true
+	fern_material.roughness = 1.0
+	fern_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ferns.material_override = fern_material
+	parent.add_child(ferns)
+
 	shrub_multi.instance_count = shrub_transforms.size()
 	for i in range(shrub_transforms.size()):
 		shrub_multi.set_instance_transform(i, shrub_transforms[i])
@@ -660,7 +691,35 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	parent.add_child(rocks)
 	if rock_collision_root.get_child_count() > 0:
 		parent.add_child(rock_collision_root)
-	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size(), "leaf_litter": leaf_litter_transforms.size(), "moss": moss_transforms.size()}
+	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size(), "leaf_litter": leaf_litter_transforms.size(), "moss": moss_transforms.size(), "ferns": fern_transforms.size()}
+
+
+static func _create_fern_cluster_mesh() -> ArrayMesh:
+	# Five paired, tapered fronds around a short central stem; one shared low-poly mesh.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stem_bottom := Vector3.ZERO
+	var stem_top := Vector3(0.0, 0.92, 0.0)
+	var stem_side := Vector3(0.018, 0.0, 0.0)
+	surface.add_vertex(stem_bottom - stem_side)
+	surface.add_vertex(stem_bottom + stem_side)
+	surface.add_vertex(stem_top)
+	for frond_index in range(5):
+		var height := 0.18 + float(frond_index) * 0.145
+		var reach := 0.26 + float(frond_index) * 0.055
+		for sign_value in [-1.0, 1.0]:
+			var base := Vector3(0.0, height, 0.0)
+			var tip := Vector3(sign_value * reach, height + 0.12, 0.0)
+			var outer := Vector3(sign_value * reach * 0.72, height + 0.045, 0.035)
+			var inner := Vector3(sign_value * reach * 0.42, height + 0.09, -0.035)
+			surface.add_vertex(base)
+			surface.add_vertex(tip)
+			surface.add_vertex(outer)
+			surface.add_vertex(base)
+			surface.add_vertex(inner)
+			surface.add_vertex(tip)
+	surface.generate_normals()
+	return surface.commit() as ArrayMesh
 
 
 static func _create_moss_patch_mesh() -> ArrayMesh:
