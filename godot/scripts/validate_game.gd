@@ -565,7 +565,13 @@ func _run_checks() -> void:
 		if turn_angle > 0.001:
 			minimum_curve_radius = minf(minimum_curve_radius, 20.0 / turn_angle)
 		profile_samples += 1
-	print("NAKHODKA ROUTE PROFILE: length=%.0fm samples=%d max_sustained_grade=%.1f%% at %.0fm from (%.1f, %.1f, %.1f) to (%.1f, %.1f, %.1f); max_5m_rise=%.2fm min_curve_radius=%.1fm." % [route_length, profile_samples, maximum_route_grade * 100.0, maximum_grade_distance, maximum_grade_before.x, maximum_grade_before.y, maximum_grade_before.z, maximum_grade_after.x, maximum_grade_after.y, maximum_grade_after.z, maximum_five_meter_rise, minimum_curve_radius])
+	var route_origin := race.call("_load_route_origin") as Vector2
+	var ground_scale := cos(deg_to_rad(route_origin.y))
+	var before_lon := route_origin.x + rad_to_deg(maximum_grade_before.x / (6378137.0 * ground_scale))
+	var before_lat := route_origin.y - rad_to_deg(maximum_grade_before.z / (6378137.0 * ground_scale))
+	var after_lon := route_origin.x + rad_to_deg(maximum_grade_after.x / (6378137.0 * ground_scale))
+	var after_lat := route_origin.y - rad_to_deg(maximum_grade_after.z / (6378137.0 * ground_scale))
+	print("NAKHODKA ROUTE PROFILE: length=%.0fm samples=%d max_sustained_grade=%.1f%% at %.0fm from (%.1f, %.1f, %.1f) [%.6f, %.6f] to (%.1f, %.1f, %.1f) [%.6f, %.6f]; max_5m_rise=%.2fm min_curve_radius=%.1fm." % [route_length, profile_samples, maximum_route_grade * 100.0, maximum_grade_distance, maximum_grade_before.x, maximum_grade_before.y, maximum_grade_before.z, before_lon, before_lat, maximum_grade_after.x, maximum_grade_after.y, maximum_grade_after.z, after_lon, after_lat, maximum_five_meter_rise, minimum_curve_radius])
 	var terrain_diagnostic := race.get("_terrain_builder") as TerrainBuilder
 	if terrain_diagnostic != null:
 		var raw_before := terrain_diagnostic.height_for_local_position(maximum_grade_before)
