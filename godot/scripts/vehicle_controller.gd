@@ -114,10 +114,11 @@ func _physics_process(delta: float) -> void:
 			_model_wheels[i].visible = true
 		var hit_position: Vector3 = hit.position
 		var distance := ray_start.distance_to(hit_position)
-		var compression := clampf(suspension_rest_length - distance, 0.0, 0.32)
+		var compression := clampf(suspension_rest_length - distance, 0.0, 0.30)
 		var point_velocity := linear_velocity + angular_velocity.cross(hit_position - global_position)
 		var spring_velocity := point_velocity.dot(global_transform.basis.y)
-		var spring := clampf(compression * suspension_stiffness - spring_velocity * suspension_damping, 0.0, 8500.0)
+		# Limit each contact patch so a sharp DEM triangle edge cannot launch the chassis.
+		var spring := clampf(compression * suspension_stiffness - spring_velocity * suspension_damping, 0.0, 6500.0)
 		apply_force(global_transform.basis.y * spring, hit_position - global_position)
 
 		var wheel_basis := global_transform.basis
