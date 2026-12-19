@@ -494,7 +494,16 @@ func _run_checks() -> void:
 
 	await create_timer(0.25).timeout
 	var initial_wheel_contacts := honda_player.get_wheel_contact_count()
-	print("GEVP INITIAL CONTACT: %d/4 wheels at start grid; position=%s." % [initial_wheel_contacts, str(honda_player.global_position)])
+	var initial_wheel_diagnostics: Array[String] = []
+	for wheel in honda_player.wheel_array:
+		var query := PhysicsRayQueryParameters3D.create(wheel.global_position + Vector3.UP * 0.05, wheel.global_position + Vector3.DOWN * 2.0)
+		query.collision_mask = 1
+		query.exclude = [honda_player.get_rid()]
+		var hit := race.get_world_3d().direct_space_state.intersect_ray(query)
+		var hit_name := str(hit.collider.name) if not hit.is_empty() else "none"
+		var hit_distance := wheel.global_position.distance_to(hit.position) if not hit.is_empty() else -1.0
+		initial_wheel_diagnostics.append("%s pos=%s ray=%s direct=%s d=%.2f up=%.2f" % [wheel.name, str(wheel.global_position), str(wheel.is_colliding()), hit_name, hit_distance, wheel.global_basis.y.dot(Vector3.UP)])
+	print("GEVP INITIAL CONTACT: %d/4 wheels at start grid; position=%s; wheels=[%s]." % [initial_wheel_contacts, str(honda_player.global_position), "; ".join(initial_wheel_diagnostics)])
 	if initial_wheel_contacts < 3:
 		_fail("GEVP vehicle must settle onto at least three road wheels before throttle is applied.")
 		return
