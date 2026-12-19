@@ -65,7 +65,12 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node) -> Di
 	var terrain_body := StaticBody3D.new()
 	terrain_body.name = "DEM_Terrain_Collision"
 	var collision := CollisionShape3D.new()
-	collision.shape = mesh_instance.mesh.create_trimesh_shape()
+	var terrain_shape := mesh_instance.mesh.create_trimesh_shape() as ConcavePolygonShape3D
+	if terrain_shape != null:
+		terrain_shape.backface_collision = true
+	collision.shape = terrain_shape
+	terrain_body.collision_layer = 1
+	terrain_body.collision_mask = 3
 	terrain_body.add_child(collision)
 	parent.add_child(terrain_body)
 
