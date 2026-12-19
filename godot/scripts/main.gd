@@ -529,11 +529,11 @@ func _is_start_slot_clear(center: Vector3, forward: Vector3, lane_offset: float)
 	var car_position := center + side * lane_offset
 	var query := PhysicsShapeQueryParameters3D.new()
 	var clearance_shape := BoxShape3D.new()
-	clearance_shape.size = Vector3(1.95, 1.0, 4.85)
+	clearance_shape.size = Vector3(1.95, 1.10, 4.85)
 	query.shape = clearance_shape
 	query.transform = Transform3D(
 		Basis.looking_at(forward, Vector3.UP),
-		car_position + Vector3.UP * (0.40 + 0.42)
+		car_position + Vector3.UP * (0.40 + 0.47)
 	)
 	query.collision_mask = 1
 	query.margin = 0.02
