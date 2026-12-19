@@ -115,7 +115,10 @@ func _build_chassis() -> void:
 	var collision := CollisionShape3D.new()
 	collision.name = "ChassisCollision"
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.82, 0.50, 4.45)
+	if vehicle_profile == VehicleProfile.HONDA_CRZ:
+		shape.size = Vector3(1.74, 0.50, 4.08)
+	else:
+		shape.size = Vector3(1.78, 0.50, 4.69)
 	collision.shape = shape
 	collision.position = Vector3(0.0, -0.12, 0.0)
 	add_child(collision)
@@ -135,10 +138,12 @@ func _make_wheel(node_name: String, position_local: Vector3) -> Wheel:
 func _build_wheels() -> void:
 	# Vehicle origin is at wheel-hub height; the imported body is lowered
 	# separately so suspension geometry is independent from the visual mesh.
-	front_left_wheel = _make_wheel("FrontLeftWheel", Vector3(-0.79, 0.0, -1.38))
-	front_right_wheel = _make_wheel("FrontRightWheel", Vector3(0.79, 0.0, -1.38))
-	rear_left_wheel = _make_wheel("RearLeftWheel", Vector3(-0.79, 0.0, 1.38))
-	rear_right_wheel = _make_wheel("RearRightWheel", Vector3(0.79, 0.0, 1.38))
+	var half_track := 0.7725 if vehicle_profile == VehicleProfile.SUBARU_LEVORG else 0.7575
+	var half_wheelbase := 1.325 if vehicle_profile == VehicleProfile.SUBARU_LEVORG else 1.2175
+	front_left_wheel = _make_wheel("FrontLeftWheel", Vector3(-half_track, 0.0, -half_wheelbase))
+	front_right_wheel = _make_wheel("FrontRightWheel", Vector3(half_track, 0.0, -half_wheelbase))
+	rear_left_wheel = _make_wheel("RearLeftWheel", Vector3(-half_track, 0.0, half_wheelbase))
+	rear_right_wheel = _make_wheel("RearRightWheel", Vector3(half_track, 0.0, half_wheelbase))
 	front_steering_ratio = 1.0
 	rear_steering_ratio = 0.0
 	front_tire_width = 215.0 if vehicle_profile == VehicleProfile.SUBARU_LEVORG else 195.0
