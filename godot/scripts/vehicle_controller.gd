@@ -201,10 +201,10 @@ func _build_camera() -> void:
 	# Local +Z is behind the car (vehicle forward is -Z). Keep the camera facing -Z,
 	# toward the bonnet and the road ahead; the previous 180-degree yaw looked away.
 	# Roughly half the previous follow distance: make both approved cars much larger on screen.
-	_camera.position = Vector3(0.0, 2.4, 4.25)
-	_camera.rotation_degrees = Vector3(-25.0, 0.0, 0.0)
+	_camera.position = Vector3(0.0, 1.9, 3.25)
+	_camera.rotation_degrees = Vector3(-23.0, 0.0, 0.0)
 	_camera.current = true
-	_camera.fov = 68.0
+	_camera.fov = 64.0
 	add_child(_camera)
 
 
