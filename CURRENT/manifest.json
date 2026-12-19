@@ -8,14 +8,13 @@
   "project_path": "godot/",
   "main_scene": "godot/scenes/main.tscn",
   "engine": "Godot 4.8",
-  "status": "ANDROID_BUILD_PENDING",
+  "status": "ANDROID_BUILD_IN_PROGRESS",
   "last_verified_validation": {
     "workflow": "Godot project validation",
-    "run_number": 285,
-    "run_id": "50457739621",
-    "commit_sha": "74a9b8fe8eda48e1f04bc02125701e39a3d6a364",
-    "result": "success",
-    "note": "Validation was run on the PR head; the merged base commit contains the same project tree."
+    "run_number": 293,
+    "run_id": "50458258236",
+    "commit_sha": "a15957e7bfb9e2d3483745ed7529581a30a5f3dd",
+    "result": "success"
   },
   "last_verified_build": null,
   "physical_device_test": "NOT_CONFIRMED",
