@@ -566,6 +566,23 @@ func _run_checks() -> void:
 	if minimum_road_clearance < 0.30:
 		_fail("Asphalt mesh intersects the DEM terrain; minimum clearance %.3f m." % minimum_road_clearance)
 		return
+	# The mapped roadside vegetation must use generated detail textures, not
+	# the old single-colour primitive-only materials.
+	var tree_trunks := race.get_node_or_null("RoadsideTreeTrunks") as MeshInstance3D
+	var tree_canopy := race.get_node_or_null("RoadsideForestCanopies_0") as MeshInstance3D
+	var conifer_canopy := race.get_node_or_null("RoadsideConifers_0") as MeshInstance3D
+	var shrub_clusters := race.get_node_or_null("RoadsideShrubClusters") as MultiMeshInstance3D
+	if tree_trunks == null or tree_canopy == null or conifer_canopy == null or shrub_clusters == null:
+		_fail("Detailed roadside tree, conifer and shrub meshes were not generated.")
+		return
+	var bark_material := tree_trunks.material_override as StandardMaterial3D
+	var leaf_material := tree_canopy.material_override as StandardMaterial3D
+	var pine_material := conifer_canopy.material_override as StandardMaterial3D
+	var shrub_material := shrub_clusters.material_override as StandardMaterial3D
+	if bark_material == null or bark_material.albedo_texture == null or leaf_material == null or leaf_material.albedo_texture == null or pine_material == null or pine_material.albedo_texture == null or shrub_material == null or shrub_material.albedo_texture == null:
+		_fail("Procedural bark, leaf, conifer and shrub detail textures failed to initialize.")
+		return
+	print("FOLIAGE TEXTURES: bark, deciduous leaves, conifers and shrubs have generated detail maps.")
 	if race.get_node_or_null("VehicleSelection") == null:
 		_fail("Actual race scene did not show the vehicle selection screen.")
 		return
