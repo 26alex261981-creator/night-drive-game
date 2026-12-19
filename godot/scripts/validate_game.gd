@@ -942,6 +942,11 @@ func _run_checks() -> void:
 	print("GAME SMOKE TEST OK: road/terrain checks, offline world, both production vehicle profiles and GEVP physics initialized.")
 	# Explicitly release every fixture and instantiated race node before SceneTree shutdown.
 	test_root.free()
+	# Stop every vehicle generator before the scene tree is torn down. Some test
+	# vehicles are retained by race-scene references until the root is released.
+	for vehicle_node in root.find_children("*", "VehicleController", true, false):
+		vehicle_node.call("_release_engine_audio")
+	test_root.free()
 	# Let AudioServer finish releasing stopped generator playbacks before ObjectDB cleanup.
 	await create_timer(0.2).timeout
 	quit(0)
