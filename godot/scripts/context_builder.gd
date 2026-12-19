@@ -420,8 +420,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	rng.seed = 20261219
 	var building_clearance := _load_building_clearance_polygons(origin_lon, origin_lat)
 
-	var grass_mesh := PrismMesh.new()
-	grass_mesh.size = Vector3(0.34, 0.58, 0.34)
+	var grass_mesh := _create_grass_tuft_mesh()
 	var grass_multi := MultiMesh.new()
 	grass_multi.transform_format = MultiMesh.TRANSFORM_3D
 	grass_multi.use_colors = true
@@ -580,6 +579,25 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size()}
 
 
+
+
+static func _create_grass_tuft_mesh() -> ArrayMesh:
+	# Three crossed, tapered blades read as grass rather than tiny rectangular blocks.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for blade_index in range(3):
+		var angle := float(blade_index) * PI / 3.0
+		var axis := Vector3(cos(angle), 0.0, sin(angle))
+		var across := Vector3(-axis.z, 0.0, axis.x)
+		var base := Vector3.ZERO
+		var left := base - across * 0.075
+		var right := base + across * 0.075
+		var tip := axis * 0.035 + Vector3.UP * (0.38 + float(blade_index % 2) * 0.10)
+		surface.add_vertex(left)
+		surface.add_vertex(right)
+		surface.add_vertex(tip)
+	var mesh := surface.commit() as ArrayMesh
+	return mesh
 
 
 static func _create_irregular_rock_mesh(source: Mesh) -> ArrayMesh:
