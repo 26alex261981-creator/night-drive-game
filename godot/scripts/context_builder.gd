@@ -565,10 +565,12 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 				if rng.randf() < 0.11 * undergrowth_density:
 					var log_position: Vector3 = point + side * float(sign_value) * rng.randf_range(16.0, 30.0)
 					if terrain.slope_for_local_position(log_position) < 0.32 and not _is_near_building_footprint(log_position, building_clearance, 6.0):
-						log_position.y = terrain.height_for_local_position(log_position) + 0.12
 						var log_length := rng.randf_range(1.8, 3.8)
-						var log_radius := rng.randf_range(0.075, 0.14)
-						var log_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(log_length, log_radius, log_radius))
+						# The shared mesh is already about 10 cm in radius; use a relative
+						# multiplier so the final logs remain roughly 8–16 cm thick.
+						var log_radius_scale := rng.randf_range(0.75, 1.4)
+						log_position.y = terrain.height_for_local_position(log_position) + 0.16
+						var log_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(log_length, log_radius_scale, log_radius_scale))
 						deadwood_transforms.append(Transform3D(log_basis, log_position))
 				# Low-poly stone outcrops sit farther from the road and follow the DEM.
 				if fposmod(distance, 31.0) < 8.0 and rng.randf() < 0.48:
