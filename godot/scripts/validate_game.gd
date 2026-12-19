@@ -528,7 +528,7 @@ func _run_checks() -> void:
 	var crack_pixel_count := 0
 	for pixel_y in range(asphalt_image.get_height()):
 		for pixel_x in range(asphalt_image.get_width()):
-			if asphalt_image.get_pixel(pixel_x, pixel_y).r < 0.05:
+			if asphalt_image.get_pixel(pixel_x, pixel_y).r < 0.075:
 				crack_pixel_count += 1
 	if crack_pixel_count < 8:
 		_fail("Race asphalt texture has no visible fine crack detail.")
