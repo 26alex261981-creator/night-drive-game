@@ -11,44 +11,67 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	if points.size() < 2:
 		return instance
 
+	# Build one continuous cross-section sequence instead of independent quads
+	# per source segment. The old per-segment tangent caused small lateral jumps
+	# at every route vertex; those cracks could also split the road collision mesh.
+	var total_length := _total_length(points)
+	if total_length < 0.05:
+		return instance
+	var sample_count := maxi(1, int(ceil(total_length / 1.0)))
+	var sample_step := total_length / float(sample_count)
+	var centers := PackedVector3Array()
+	centers.resize(sample_count + 1)
+
+	# Resample in a single forward pass (linear time even for the full 5.5 km route).
+	var source_segment := 0
+	var source_start_distance := 0.0
+	var source_segment_length := Vector2(
+		points[1].x - points[0].x,
+		points[1].z - points[0].z
+	).length()
+	for sample_index in range(sample_count + 1):
+		var distance := minf(float(sample_index) * sample_step, total_length)
+		while source_segment < points.size() - 2 and distance > source_start_distance + source_segment_length:
+			source_start_distance += source_segment_length
+			source_segment += 1
+			source_segment_length = Vector2(
+				points[source_segment + 1].x - points[source_segment].x,
+				points[source_segment + 1].z - points[source_segment].z
+			).length()
+		var t := clampf((distance - source_start_distance) / maxf(source_segment_length, 0.0001), 0.0, 1.0)
+		centers[sample_index] = points[source_segment].lerp(points[source_segment + 1], t)
+
+	var left_edge := PackedVector3Array()
+	var right_edge := PackedVector3Array()
+	left_edge.resize(sample_count + 1)
+	right_edge.resize(sample_count + 1)
+	var half_width := road_width * 0.5
+	for i in range(sample_count + 1):
+		# Central differences over neighbouring resampled points smooth the
+		# cross-section direction through bends and keep adjacent quads connected.
+		var before := centers[maxi(i - 1, 0)]
+		var after := centers[mini(i + 1, sample_count)]
+		var tangent := after - before
+		tangent.y = 0.0
+		if tangent.length_squared() < 0.0001:
+			tangent = Vector3.FORWARD
+		tangent = tangent.normalized()
+		var side := Vector3(-tangent.z, 0.0, tangent.x)
+		var left := centers[i] - side * half_width
+		var right := centers[i] + side * half_width
+		if terrain != null:
+			left.y = terrain.mesh_height_for_local_position(left) + terrain_clearance + surface_y
+			right.y = terrain.mesh_height_for_local_position(right) + terrain_clearance + surface_y
+		else:
+			left.y += surface_y
+			right.y += surface_y
+		left_edge[i] = left
+		right_edge[i] = right
+
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var half_width := road_width * 0.5
-
-	# Subdivide long route segments so the asphalt follows the same DEM surface
-	# used by the terrain collider instead of bridging over bends and elevation changes.
-	for i in range(points.size() - 1):
-		var horizontal_length := Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z).length()
-		var subdivisions := maxi(1, int(ceil(horizontal_length / 4.0)))
-		for step in range(subdivisions):
-			var t0 := float(step) / float(subdivisions)
-			var t1 := float(step + 1) / float(subdivisions)
-			var a := points[i].lerp(points[i + 1], t0)
-			var b := points[i].lerp(points[i + 1], t1)
-			var tangent := b - a
-			tangent.y = 0.0
-			if tangent.length_squared() < 0.0001:
-				continue
-			tangent = tangent.normalized()
-			var side := Vector3(-tangent.z, 0.0, tangent.x)
-			var a_left := a - side * half_width
-			var a_right := a + side * half_width
-			var b_left := b - side * half_width
-			var b_right := b + side * half_width
-			if terrain != null:
-				a_left.y = terrain.mesh_height_for_local_position(a_left) + terrain_clearance + surface_y
-				a_right.y = terrain.mesh_height_for_local_position(a_right) + terrain_clearance + surface_y
-				b_left.y = terrain.mesh_height_for_local_position(b_left) + terrain_clearance + surface_y
-				b_right.y = terrain.mesh_height_for_local_position(b_right) + terrain_clearance + surface_y
-			else:
-				a_left.y += surface_y
-				a_right.y += surface_y
-				b_left.y += surface_y
-				b_right.y += surface_y
-			# The canonical route's tangent winding produces downward normals here.
-			# Reverse each asphalt quad so the visible surface and trimesh face upward.
-			_append_quad(surface, a_left, a_right, b_left, b_right, true)
-
+	for i in range(sample_count):
+		_append_quad(surface, left_edge[i], right_edge[i], left_edge[i + 1], right_edge[i + 1], true)
 	surface.generate_normals()
 	instance.mesh = surface.commit()
 	instance.material_override = material
