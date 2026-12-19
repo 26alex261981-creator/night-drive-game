@@ -400,8 +400,13 @@ func _run_checks() -> void:
 	if subaru_player.wheel_array.size() != 4 or subaru_player.front_left_wheel.spring_rate <= 0.0:
 		_fail("Subaru GEVP must initialize four raycast wheels and calculated suspension.")
 		return
-	if subaru_player.torque_curve == null or subaru_player.gear_ratios.is_empty():
-		_fail("Subaru GEVP engine and automatic transmission profile were not configured.")
+	if subaru_player.torque_curve == null or subaru_player.gear_ratios.size() != 1 or subaru_player.automatic_transmission:
+		_fail("Subaru GEVP engine and continuous CVT profile were not configured.")
+		return
+	var subaru_launch_ratio := subaru_player._calculate_cvt_ratio(0.0, 1.0)
+	var subaru_cruise_ratio := subaru_player._calculate_cvt_ratio(35.0, 0.5)
+	if not is_equal_approx(subaru_launch_ratio, subaru_player.cvt_ratio_max) or subaru_cruise_ratio >= subaru_launch_ratio or subaru_cruise_ratio < subaru_player.cvt_ratio_min:
+		_fail("Subaru CVT ratio must vary continuously inside its catalog range.")
 		return
 	if not subaru_player.enable_camera or subaru_player.get_node_or_null("FollowCamera") == null or not (subaru_player.get_node("FollowCamera") as Camera3D).current:
 		_fail("Subaru player does not own the active follow camera.")
@@ -417,6 +422,14 @@ func _run_checks() -> void:
 		return
 	if rival.wheel_array.size() != 4 or rival.front_left_wheel.spring_rate <= 0.0 or rival.torque_curve == null:
 		_fail("Honda GEVP must initialize four raycast wheels, suspension and engine torque.")
+		return
+	if rival.gear_ratios.size() != 1 or rival.automatic_transmission:
+		_fail("Honda GEVP must use the continuous CVT controller, not stepped automatic gears.")
+		return
+	var honda_launch_ratio := rival._calculate_cvt_ratio(0.0, 1.0)
+	var honda_cruise_ratio := rival._calculate_cvt_ratio(30.0, 0.5)
+	if not is_equal_approx(honda_launch_ratio, rival.cvt_ratio_max) or honda_cruise_ratio >= honda_launch_ratio or honda_cruise_ratio < rival.cvt_ratio_min:
+		_fail("Honda CVT ratio must vary continuously inside its catalog range.")
 		return
 	if not rival.ai_controlled or rival.enable_camera or rival.get_node_or_null("VehicleModel") == null:
 		_fail("Honda rival must use GEVP without a second active camera.")
