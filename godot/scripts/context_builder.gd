@@ -481,16 +481,20 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 						var scale_x := rng.randf_range(0.85, 1.8)
 						var scale_y := rng.randf_range(0.42, 0.92)
 						var scale_z := rng.randf_range(0.8, 1.65)
-						var rock_rotation := rng.randf_range(0.0, TAU)
-						var rock_basis := Basis(Vector3.UP, rock_rotation).scaled(Vector3(scale_x, scale_y, scale_z))
+						var rock_rotation := Vector3(
+							rng.randf_range(-0.16, 0.16),
+							rng.randf_range(0.0, TAU),
+							rng.randf_range(-0.16, 0.16)
+						)
+						var rock_basis := Basis.from_euler(rock_rotation).scaled(Vector3(scale_x, scale_y, scale_z))
 						var rock_center := Vector3(rock_position.x, ground_y + scale_y * 0.52, rock_position.z)
 						rock_transforms.append(Transform3D(rock_basis, rock_center))
-						# Build a matching convex ellipsoid from the exact low-poly visual vertices.
-						# This avoids the oversized spherical hitbox previously surrounding each rock.
+						# Build the collider from the exact transformed low-poly visual vertices.
+						# The same rotation and scale keep the hitbox aligned with each varied rock.
 						var collision_shape := ConvexPolygonShape3D.new()
 						var collision_points := PackedVector3Array()
 						for vertex in rock_vertices:
-							collision_points.append(Basis(Vector3.UP, rock_rotation) * Vector3(vertex.x * scale_x, vertex.y * scale_y, vertex.z * scale_z))
+							collision_points.append(rock_basis * vertex)
 						collision_shape.points = collision_points
 						var collision := CollisionShape3D.new()
 						collision.shape = collision_shape
