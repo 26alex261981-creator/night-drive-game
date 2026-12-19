@@ -24,6 +24,7 @@ var _model_root: Node3D
 var _model_body: Node3D
 var _model_wheels: Array[Node3D] = []
 var _wheel_nodes: Array[Node3D] = []
+var _suspension_seeded_wheels: Array[bool] = [false, false, false, false]
 var _tail_lamp_materials: Array[StandardMaterial3D] = []
 var _tail_lamp_shader_materials: Array[ShaderMaterial] = []
 var running_lights_on := true
@@ -155,13 +156,20 @@ func _ready() -> void:
 	super._ready()
 	_seed_initial_suspension_state()
 
-func _seed_initial_suspension_state() -> void:
+func _seed_initial_suspension_state() -> bool:
 	# GEVP's default Wheel.previous_compression is zero. If the car spawns already
 	# sitting on the road, the first physics tick interprets static sag as an
-	# instantaneous high-speed bump and can launch the chassis. Seed the damper
-	# history from the actual raycast contact before the first physics step.
+	# instantaneous high-speed bump and can launch the chassis. Seed each damper
+	# from its actual raycast contact, retrying on the first physics ticks if the
+	# physics space has not registered the road collider during _ready().
+	var all_seeded := true
 	for wheel_index in range(_wheel_nodes.size()):
-		var wheel := _wheel_nodes[wheel_index]
+		if _suspension_seeded_wheels[wheel_index]:
+			continue
+		var wheel := _wheel_nodes[wheel_index] as Wheel
+		if wheel == null:
+			all_seeded = false
+			continue
 		var resting_ratio := front_resting_ratio if wheel_index < 2 else rear_resting_ratio
 		var initial_compression := wheel.spring_length * resting_ratio * 1000.0
 		wheel.force_raycast_update()
@@ -170,9 +178,13 @@ func _seed_initial_suspension_state() -> void:
 			var initial_spring_length := clampf(hub_to_ground - wheel.tire_radius, 0.0, wheel.spring_length)
 			initial_compression = (wheel.spring_length - initial_spring_length) * 1000.0
 			wheel.spring_current_length = initial_spring_length
+			_suspension_seeded_wheels[wheel_index] = true
+		else:
+			all_seeded = false
 		wheel.previous_compression = initial_compression
 		wheel.previous_global_position = wheel.global_position
 		wheel.local_velocity = Vector3.ZERO
+	return all_seeded
 
 func _build_chassis() -> void:
 	var collision := CollisionShape3D.new()
@@ -363,6 +375,8 @@ func _build_camera() -> void:
 	add_child(_camera)
 
 func _physics_process(delta: float) -> void:
+	if not _suspension_seeded_wheels.all(func(seeded: bool) -> bool: return seeded):
+		_seed_initial_suspension_state()
 	var steer := 0.0
 	var throttle := 0.0
 	var brake := 0.0
