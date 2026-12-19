@@ -439,11 +439,14 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	shrub_multi.mesh = shrub_mesh
 	var shrub_transforms: Array[Transform3D] = []
 
-	var rock_mesh := SphereMesh.new()
-	rock_mesh.radius = 1.0
-	rock_mesh.height = 1.35
-	rock_mesh.radial_segments = 6
-	rock_mesh.rings = 3
+	var rock_source := SphereMesh.new()
+	rock_source.radius = 1.0
+	rock_source.height = 1.35
+	rock_source.radial_segments = 7
+	rock_source.rings = 4
+	# Break the repeated perfect-sphere silhouette into angular, fractured boulders.
+	# One shared mesh keeps this entirely inside the existing MultiMesh draw call.
+	var rock_mesh := _create_irregular_rock_mesh(rock_source)
 	var rock_multi := MultiMesh.new()
 	rock_multi.transform_format = MultiMesh.TRANSFORM_3D
 	rock_multi.use_colors = true
@@ -576,6 +579,32 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 		parent.add_child(rock_collision_root)
 	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size()}
 
+
+
+
+static func _create_irregular_rock_mesh(source: Mesh) -> ArrayMesh:
+	var arrays := source.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var noise := FastNoiseLite.new()
+	noise.seed = 78123
+	noise.frequency = 2.8
+	var displaced := PackedVector3Array()
+	displaced.resize(vertices.size())
+	for i in range(vertices.size()):
+		var direction := vertices[i].normalized()
+		var variation := noise.get_noise_3d(direction.x * 4.0, direction.y * 4.0, direction.z * 4.0)
+		var radial := 0.88 + variation * 0.14
+		displaced[i] = Vector3(direction.x * radial, direction.y * radial * (0.90 + variation * 0.08), direction.z * radial)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(0, indices.size(), 3):
+		surface.add_vertex(displaced[indices[i]])
+		surface.add_vertex(displaced[indices[i + 1]])
+		surface.add_vertex(displaced[indices[i + 2]])
+	surface.generate_normals()
+	var mesh := surface.commit() as ArrayMesh
+	return mesh
 
 
 ## Small deterministic, tileable-style detail maps add natural colour variation without
