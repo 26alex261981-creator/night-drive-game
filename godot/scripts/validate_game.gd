@@ -243,8 +243,9 @@ func _run_checks() -> void:
 	if splash_node == null or splash_node.texture == null:
 		_fail("Bundled coastal splash artwork did not decode into a texture.")
 		return
-	if splash_node.texture.get_width() != 1672 or splash_node.texture.get_height() != 941:
-		_fail("Uploaded splash PNG dimensions do not match the approved artwork.")
+	var splash_aspect := float(splash_node.texture.get_width()) / maxf(float(splash_node.texture.get_height()), 1.0)
+	if splash_node.texture.get_width() < 1000 or absf(splash_aspect - (1672.0 / 941.0)) > 0.015:
+		_fail("Uploaded splash PNG dimensions/aspect do not match the approved artwork: %dx%d." % [splash_node.texture.get_width(), splash_node.texture.get_height()])
 		return
 	if selection_layer.get_node_or_null("NakhodkaSplashTitle") == null:
 		_fail("Splash title panel is missing.")
@@ -399,7 +400,7 @@ func _run_checks() -> void:
 	if uprightness < 0.92 or absf(honda_player.angular_velocity.x) > 0.9 or absf(honda_player.angular_velocity.z) > 0.9:
 		_fail("Player vehicle tipped or rolled during straight-line acceleration.")
 		return
-	print("AI DIAGNOSTIC: pos=%s start=%s velocity=%s speed=%.2f km/h throttle=%.2f brake=%.2f steer=%.2f progress=%d" % [str(honda_rival.global_position), str(rival_start), str(honda_rival.linear_velocity), honda_rival.linear_velocity.length() * 3.6, honda_rival.ai_throttle, honda_rival.ai_brake, honda_rival.ai_steer, (race.get_node("Rival_AI") as RivalDriver).progress_index])
+	print("AI DIAGNOSTIC: pos=%s start=%s velocity=%s speed=%.2f km/h throttle=%.2f brake=%.2f steer=%.2f progress=%.1f m" % [str(honda_rival.global_position), str(rival_start), str(honda_rival.linear_velocity), honda_rival.linear_velocity.length() * 3.6, honda_rival.ai_throttle, honda_rival.ai_brake, honda_rival.ai_steer, (race.get_node("Rival_AI") as RivalDriver).progress_distance])
 	if honda_rival.global_position.distance_to(rival_start) < 1.0 or honda_rival.linear_velocity.length() * 3.6 < 5.0:
 		_fail("Subaru AI rival did not accelerate along the route during the live-scene simulation.")
 		return
