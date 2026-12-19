@@ -16,7 +16,6 @@ const HONDA_TIRE_RADIUS := 0.300
 const DRIVETRAIN_EFFICIENCY := 0.86
 
 @export var brake_force := 15000.0
-@export var brake_force := 15000.0
 @export var max_steer_angle := 0.48
 @export var high_speed_steer_angle := 0.19
 @export var steering_speed_reference_kmh := 130.0
