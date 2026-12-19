@@ -317,6 +317,16 @@ func _apply_lighting_state(brake_pressed: bool, reverse_selected: bool) -> void:
 func _setup_vehicle_lighting(candidate: Node3D) -> void:
 	_tail_lamp_materials.clear()
 	_tail_lamp_shader_materials.clear()
+	if candidate.name.to_lower().contains("honda") or candidate.find_child("ImportedGLB", true, false) != null:
+		print("LAMP DIAGNOSTIC BEGIN: ", candidate.name)
+		for diagnostic_node in candidate.find_children("*", "MeshInstance3D", true, false):
+			var diagnostic_mesh := diagnostic_node as MeshInstance3D
+			if diagnostic_mesh == null or diagnostic_mesh.mesh == null:
+				continue
+			for diagnostic_surface in range(diagnostic_mesh.mesh.get_surface_count()):
+				var diagnostic_material := diagnostic_mesh.get_active_material(diagnostic_surface)
+				print("LAMP NODE: path=", candidate.get_path_to(diagnostic_mesh), " node=", diagnostic_mesh.name, " mesh=", diagnostic_mesh.mesh.resource_name, " surface=", diagnostic_surface, " material=", diagnostic_material.resource_name if diagnostic_material != null else "<null>", " type=", diagnostic_material.get_class() if diagnostic_material != null else "<null>")
+		print("LAMP DIAGNOSTIC END")
 	var red_meshes: Array[MeshInstance3D] = []
 	var textured_lamp_meshes: Array[MeshInstance3D] = []
 	# Honda CR-Z: original red lens mesh plus the factory textured lamp insert.
