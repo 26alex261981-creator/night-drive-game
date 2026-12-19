@@ -1,7 +1,7 @@
 # Nakhodka Road Race
 
-> Активная интеграционная ветка: `release/clean-start-screen-and-gameplay`  
-> Базовая ветка: `work/dec18-baseline`  
+> Активная интеграционная ветка: `work/dec18-baseline`  
+> Ветка-источник интеграции: `release/clean-start-screen-and-gameplay` (PR #5 уже слит).  
 > Godot project: `godot/`  
 > Статус и актуальные проверки: [PROJECT_STATUS.md](PROJECT_STATUS.md) и [CURRENT/manifest.json](CURRENT/manifest.json).
 
