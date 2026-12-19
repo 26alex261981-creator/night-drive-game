@@ -380,6 +380,7 @@ func _run_checks() -> void:
 		return
 
 	# Exercise both production vehicles using the installed Godot Easy Vehicle Physics controller.
+	await physics_frame
 	var subaru_button := race.get_node("VehicleSelection").find_child("SelectSubaruButton", true, false) as Button
 	if subaru_button == null:
 		_fail("Vehicle selection screen is missing its Subaru button.")
