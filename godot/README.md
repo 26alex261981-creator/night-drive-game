@@ -1,36 +1,37 @@
 # Nakhodka Road Race — основной проект Godot
 
-> Рабочая ветка: `work/dec18-baseline`. Перед правками проверь HEAD и сверься с корневым `PROJECT_STATUS.md`. Не создавай параллельные копии проекта или трассы.
-
-Это единственный активный игровой проект репозитория.
-
-## Базовая конфигурация
-- Godot 4.8 stable.
-- Mobile renderer.
-- Основная сцена: `res://scenes/main.tscn`.
+- Godot 4.8 stable, Mobile renderer.
+- Main scene: `res://scenes/main.tscn`.
 - Android package: `com.nakhodka.roadrace`.
-- Целевое первое устройство для реального профилирования: Poco F3 / Adreno 650.
+- Интеграционная ветка на текущем этапе: `release/clean-start-screen-and-gameplay`.
 
-## Каноническая трасса
-- Единственный файл трассы: `tracks/nakhodka/route.geojson`.
-- Исходная геометрия для воспроизводимой подготовки: `../data/route-centerline.geojson`.
+## Активные автомобили
+- `assets/vehicles/subaru_levorg_vm4_2014_E8H.glb` — Subaru Levorg VM4 2014, E8H, Р490ОК 125.
+- `assets/vehicles/honda_crz_zf2_2013_B584P.glb` — Honda CR-Z ZF2 2013, B584P, Т717СЕ 125.
+- Wrapper scenes: `scenes/vehicles/*_glb.tscn`.
+- Старые процедурные блок-ауты не используются; они сохранены в `archive/legacy-procedural/`.
+
+## Стартовый экран
+- Artwork: `assets/ui/nakhodka_loading_splash.jpg.b64`.
+- Декодируется из base64 JPEG в рантайме, чтобы поставляться внутри APK и работать офлайн.
+- Выбор автомобиля встроен в стартовый экран.
+
+## Трасса и офлайн-ресурсы
+- Каноническая трасса: `tracks/nakhodka/route.geojson`.
 - Контрольные точки: `tracks/nakhodka/anchors.txt` (41 точка).
-- Не создавать синтетические вершины и не заменять реальные координаты выдуманной геометрией.
-- После любого упрощения или изменения пересчитывать средний шаг и максимальный разрыв; лимиты — 50 м и 150 м.
+- DEM: `data/dem/`.
+- Локальные дороги и здания: `data/nakhodka-roads.geojson`, `data/nakhodka-buildings.geojson`.
+- Runtime не должен обращаться к сети.
 
-## Офлайн-ресурсы
-- Рельеф: `data/dem/` — 15 локальных Terrarium DEM tiles.
-- Дороги: `data/nakhodka-roads.geojson`.
-- Здания: `data/nakhodka-buildings.geojson`.
-- Все эти ресурсы поставляются внутри проекта. Во время игры сетевые запросы запрещены.
-- Скрипты в корневом `tools/` могут загружать или перестраивать данные на этапе разработки; это не runtime-код.
+## Игровые системы
+- `scripts/main.gd` — трасса, выбор машины, HUD, контрольные точки, соперник и сенсорное управление.
+- `scripts/vehicle_controller.gd` — физика, управление, камера, звук и стоп-сигналы.
+- `scripts/road_builder.gd`, `terrain_builder.gd`, `context_builder.gd` — дорога, рельеф и окружение.
+- Задний ход автомобиля реализован отрицательным drive input; белые фонари заднего хода намеренно не загораются.
+- Красные стоп-сигналы активируются тормозом.
 
-## Игровая реализация
-- `scripts/main.gd` — гоночная сцена, окружение, HUD и соперник.
-- `scripts/road_builder.gd`, `terrain_builder.gd`, `context_builder.gd` — дорога, DEM и окружение.
-- `scripts/levorg_vm4_model.gd`, `honda_crz_zf2_model.gd` — процедурные модели машин.
-- `scripts/vehicle_controller.gd`, `rival_driver.gd` — управление и ИИ.
-- `icon.svg` — иконка приложения.
+## Колёса и ограничения
+Импортированные GLB содержат объединённые меши колёс. Физические raycast-контакты, подвеска и руление работают независимо, но визуальное вращение/анимация каждого колеса ещё не реализованы.
 
-## Проверки и Android
-GitHub Actions выполняет импорт Godot, проверку офлайн-ресурсов и трассы, smoke-тест игровых систем, экспорт Android APK, проверку подписи v2/v3, ABI, разрешений, ZIP-целостности и SHA-256.
+## Проверки
+GitHub Actions выполняет Godot import/headless validation, smoke tests и Android export. Успешный CI не заменяет установку и проверку APK на физическом Android-устройстве.
