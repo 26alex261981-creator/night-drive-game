@@ -309,20 +309,28 @@ func _physics_process(delta: float) -> void:
 	_update_lighting_for_drive_state(brake_input, throttle_input, linear_velocity.dot(-global_basis.z) * 3.6)
 	super._physics_process(delta)
 
-func _update_lighting_for_drive_state(braking_input: float, _throttle: float, _signed_speed_kmh: float) -> void:
+func _update_lighting_for_drive_state(braking_input: float, throttle: float, _signed_speed_kmh: float) -> void:
+	# Negative drive input remains the playable reverse gear. It must never
+	# illuminate the white reverse-lamp sections of the imported rear lights.
 	reverse_gear_engaged = false
 	_apply_lighting_state(braking_input > 0.05, false)
 
 func set_running_lights_enabled(enabled: bool) -> void:
 	running_lights_on = enabled
-	_apply_lighting_state(brake_lights_active, false)
+	_apply_lighting_state(brake_lights_active, reverse_lights_active)
 
-func _apply_lighting_state(brake_pressed: bool, _reverse_selected: bool) -> void:
+func _apply_lighting_state(brake_pressed: bool, reverse_selected: bool) -> void:
 	brake_lights_active = brake_pressed
 	reverse_lights_active = false
+	var red_emission := 12.0 if brake_pressed else (0.32 if running_lights_on else 0.0)
 	for material in _tail_lamp_materials:
 		if is_instance_valid(material):
-			material.emission_energy_multiplier = 12.0 if brake_pressed else (0.32 if running_lights_on else 0.0)
+			material.emission_energy_multiplier = red_emission
+	for material in _tail_lamp_shader_materials:
+		if is_instance_valid(material):
+			material.set_shader_parameter("running_level", 0.32 if running_lights_on else 0.0)
+			material.set_shader_parameter("brake_level", 12.0 if brake_pressed else 0.0)
+			material.set_shader_parameter("reverse_level", 0.0)
 
 func get_speed_kmh() -> float:
 	return linear_velocity.length() * 3.6
