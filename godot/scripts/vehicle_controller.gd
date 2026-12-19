@@ -48,7 +48,7 @@ func configure_vehicle(use_honda: bool) -> void:
 		cvt_ratio_min = 0.421
 		cvt_ratio_max = 2.526
 		cvt_target_rpm_cruise = 2600.0
-		cvt_target_rpm_full_throttle = 6000.0
+		cvt_target_rpm_full_throttle = 6600.0
 		motor_drag = 0.0015
 		gear_ratios = [cvt_ratio_max]
 		front_torque_split = 1.0
@@ -74,7 +74,7 @@ func configure_vehicle(use_honda: bool) -> void:
 		cvt_ratio_min = 0.570
 		cvt_ratio_max = 3.581
 		cvt_target_rpm_cruise = 2200.0
-		cvt_target_rpm_full_throttle = 4800.0
+		cvt_target_rpm_full_throttle = 5600.0
 		motor_drag = 0.0010
 		gear_ratios = [cvt_ratio_max]
 		front_torque_split = 0.5
@@ -139,16 +139,22 @@ func process_transmission() -> void:
 func _build_torque_curve() -> void:
 	var curve := Curve.new()
 	if vehicle_profile == VehicleProfile.HONDA_CRZ:
-		curve.add_point(Vector2(0.0, 0.74))
-		curve.add_point(Vector2(0.15, 0.90))
+		# JDM ZF2 CVT combined output: peak 172 Nm at low/mid RPM and
+		# 99 kW (135 PS) at 6600 RPM. The high-RPM curve is constrained to
+		# the catalog power rating rather than extrapolating peak torque.
+		curve.add_point(Vector2(0.0, 0.72))
+		curve.add_point(Vector2(0.15, 0.98))
 		curve.add_point(Vector2(0.40, 1.0))
-		curve.add_point(Vector2(0.72, 0.95))
-		curve.add_point(Vector2(1.0, 0.89))
+		curve.add_point(Vector2(0.73, 0.84))
+		curve.add_point(Vector2(1.0, 0.832))
 	else:
+		# VM4 FB16: 250 Nm plateau from 1800-4800 RPM, then taper to
+		# approximately 125 kW at 5600 RPM (about 213 Nm).
 		curve.add_point(Vector2(0.0, 0.55))
 		curve.add_point(Vector2(0.30, 1.0))
 		curve.add_point(Vector2(0.80, 1.0))
-		curve.add_point(Vector2(1.0, 0.80))
+		curve.add_point(Vector2(0.933, 0.852))
+		curve.add_point(Vector2(1.0, 0.78))
 	torque_curve = curve
 
 func _ready() -> void:
