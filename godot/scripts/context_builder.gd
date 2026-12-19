@@ -563,8 +563,12 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 		rock_centers.append(rock_transform.origin)
 	rocks.set_meta("rock_centers", rock_centers)
 	var rock_material := StandardMaterial3D.new()
-	rock_material.albedo_color = Color(0.39, 0.38, 0.34)
+	rock_material.albedo_color = Color.WHITE
+	rock_material.albedo_texture = TerrainBuilder.create_stone_texture()
 	rock_material.vertex_color_use_as_albedo = true
+	rock_material.uv1_triplanar = true
+	rock_material.uv1_scale = Vector3(0.34, 0.34, 0.34)
+	rock_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	rock_material.roughness = 1.0
 	rocks.material_override = rock_material
 	parent.add_child(rocks)
