@@ -1,7 +1,8 @@
 extends Node3D
 
 const ROUTE_PATH := "res://tracks/nakhodka/route.geojson"
-const SPLASH_IMAGE_PATH := "res://assets/ui/nakhodka_loading_splash.jpg.b64"
+const SPLASH_IMAGE_PATH := "res://assets/ui/main_menu_background.png"
+const LEGACY_SPLASH_IMAGE_PATH := "res://assets/ui/nakhodka_loading_splash.jpg.b64"
 const ROAD_WIDTH := 5.0
 const LEVORG_MODEL: PackedScene = preload("res://scenes/vehicles/levorg_vm4_glb.tscn")
 const HONDA_MODEL: PackedScene = preload("res://scenes/vehicles/honda_crz_zf2_glb.tscn")
@@ -121,17 +122,24 @@ func _show_world_data_error(message: String) -> void:
 	layer.add_child(label)
 
 func _load_splash_texture() -> Texture2D:
-	if not FileAccess.file_exists(SPLASH_IMAGE_PATH):
+	# Prefer the newly uploaded PNG. Keep the original encoded splash as a safe fallback.
+	if ResourceLoader.exists(SPLASH_IMAGE_PATH):
+		var texture := load(SPLASH_IMAGE_PATH) as Texture2D
+		if texture != null:
+			return texture
+		push_warning("New splash PNG could not be loaded; trying the legacy artwork.")
+
+	if not FileAccess.file_exists(LEGACY_SPLASH_IMAGE_PATH):
 		push_warning("Splash artwork is missing; using the built-in menu background.")
 		return null
-	var encoded := FileAccess.get_file_as_string(SPLASH_IMAGE_PATH).strip_edges()
+	var encoded := FileAccess.get_file_as_string(LEGACY_SPLASH_IMAGE_PATH).strip_edges()
 	if encoded.is_empty():
-		push_warning("Splash artwork file is empty.")
+		push_warning("Legacy splash artwork file is empty.")
 		return null
 	var image := Image.new()
 	var decode_error := image.load_jpg_from_buffer(Marshalls.base64_to_raw(encoded))
 	if decode_error != OK:
-		push_warning("Splash artwork could not be decoded: %s" % error_string(decode_error))
+		push_warning("Legacy splash artwork could not be decoded: %s" % error_string(decode_error))
 		return null
 	return ImageTexture.create_from_image(image)
 
@@ -185,60 +193,67 @@ func _show_vehicle_selection() -> void:
 	game_subtitle.add_theme_font_size_override("font_size", 12)
 	header_layout.add_child(game_subtitle)
 
-	var panel := PanelContainer.new()
-	panel.name = "VehicleSelectionPanel"
-	panel.anchor_left = 0.12
-	panel.anchor_top = 0.73
-	panel.anchor_right = 0.88
-	panel.anchor_bottom = 0.99
-	panel.offset_left = 0.0
-	panel.offset_top = 0.0
-	panel.offset_right = 0.0
-	panel.offset_bottom = 0.0
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.012, 0.025, 0.045, 0.78)
-	panel_style.corner_radius_top_left = 14
-	panel_style.corner_radius_top_right = 14
-	panel_style.corner_radius_bottom_left = 14
-	panel_style.corner_radius_bottom_right = 14
-	panel.add_theme_stylebox_override("panel", panel_style)
-	_selection_layer.add_child(panel)
-
-	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 5)
-	panel.add_child(layout)
-	var title := Label.new()
-	title.text = "ВЫБЕРИ СВОЙ АВТОМОБИЛЬ"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 18)
-	layout.add_child(title)
-	var hint := Label.new()
-	hint.text = "Вторая машина автоматически станет соперником"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 11)
-	layout.add_child(hint)
-
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 12)
-	layout.add_child(buttons)
+	# Each selection control sits in the lower area directly beneath its car.
+	# Separate left/right hit areas keep the artwork and both vehicles unobstructed.
 	var levorg_button := Button.new()
 	levorg_button.name = "SelectSubaruButton"
-	levorg_button.text = "SUBARU LEVORG VM4 2014"
-	levorg_button.custom_minimum_size = Vector2(0, 46)
+	levorg_button.text = "SUBARU LEVORG VM4 2014\nВЫБРАТЬ АВТОМОБИЛЬ"
+	levorg_button.anchor_left = 0.055
+	levorg_button.anchor_top = 0.855
+	levorg_button.anchor_right = 0.475
+	levorg_button.anchor_bottom = 0.975
+	levorg_button.offset_left = 0.0
+	levorg_button.offset_top = 0.0
+	levorg_button.offset_right = 0.0
+	levorg_button.offset_bottom = 0.0
+	levorg_button.custom_minimum_size = Vector2(0, 58)
 	levorg_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	levorg_button.add_theme_font_size_override("font_size", 15)
+	_style_vehicle_select_button(levorg_button)
 	levorg_button.pressed.connect(_start_race.bind(false))
-	buttons.add_child(levorg_button)
+	_selection_layer.add_child(levorg_button)
+
 	var honda_button := Button.new()
 	honda_button.name = "SelectHondaButton"
-	honda_button.text = "HONDA CR-Z 2013"
-	honda_button.custom_minimum_size = Vector2(0, 46)
+	honda_button.text = "HONDA CR-Z 2013\nВЫБРАТЬ АВТОМОБИЛЬ"
+	honda_button.anchor_left = 0.525
+	honda_button.anchor_top = 0.855
+	honda_button.anchor_right = 0.945
+	honda_button.anchor_bottom = 0.975
+	honda_button.offset_left = 0.0
+	honda_button.offset_top = 0.0
+	honda_button.offset_right = 0.0
+	honda_button.offset_bottom = 0.0
+	honda_button.custom_minimum_size = Vector2(0, 58)
 	honda_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	honda_button.add_theme_font_size_override("font_size", 15)
+	_style_vehicle_select_button(honda_button)
 	honda_button.pressed.connect(_start_race.bind(true))
-	buttons.add_child(honda_button)
+	_selection_layer.add_child(honda_button)
 	levorg_button.grab_focus()
+
+func _style_vehicle_select_button(button: Button) -> void:
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.012, 0.035, 0.060, 0.88)
+	normal.border_color = Color(0.42, 0.72, 0.92, 0.95)
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(12)
+	normal.content_margin_left = 8.0
+	normal.content_margin_right = 8.0
+	normal.content_margin_top = 5.0
+	normal.content_margin_bottom = 5.0
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.035, 0.12, 0.18, 0.96)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.08, 0.20, 0.28, 0.98)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("focus", hover)
+	button.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
+	button.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0))
+	button.add_theme_color_override("font_pressed_color", Color(1.0, 1.0, 1.0))
+
 
 func _start_race(choose_honda: bool) -> void:
 	if _race_setup_complete:
