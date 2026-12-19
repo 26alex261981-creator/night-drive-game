@@ -183,6 +183,18 @@ func raw_file_height_for_local_position(local_position: Vector3) -> float:
 	var py := _origin_pixel.y - local_position.z * _pixel_scale / _ground_scale
 	return _raw_file_height_at_global_pixel(px, py) - _base_height
 
+func pixel_neighborhood_for_local_position(local_position: Vector3, radius: int = 3) -> String:
+	var px := _origin_pixel.x + local_position.x * _pixel_scale / _ground_scale
+	var py := _origin_pixel.y - local_position.z * _pixel_scale / _ground_scale
+	var lines: Array[String] = []
+	lines.append("DEM_PIXEL_GRID center=(%.3f,%.3f) nearest=(%d,%d)" % [px, py, roundi(px), roundi(py)])
+	for oy in range(-radius, radius + 1):
+		var values: Array[String] = []
+		for ox in range(-radius, radius + 1):
+			values.append("%.2f" % _height_at_integer_pixel(roundi(px) + ox, roundi(py) + oy))
+		lines.append("  row %+d: %s" % [oy, " ".join(values)])
+	return "\n".join(lines)
+
 func _raw_file_height_at_global_pixel(global_px: float, global_py: float) -> float:
 	var x0 := floori(global_px)
 	var y0 := floori(global_py)
