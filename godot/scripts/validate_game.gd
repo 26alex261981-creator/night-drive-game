@@ -578,7 +578,16 @@ func _run_checks() -> void:
 		var raw_after := terrain_diagnostic.height_for_local_position(maximum_grade_after)
 		var mesh_before := terrain_diagnostic.mesh_height_for_local_position(maximum_grade_before)
 		var mesh_after := terrain_diagnostic.mesh_height_for_local_position(maximum_grade_after)
-		print("NAKHODKA GRADE SOURCE: raw_DEM=%.2f%% (%.2fm -> %.2fm), collision_mesh=%.2f%% (%.2fm -> %.2fm), road_centerline=%.2f%%; local_slope_before=%.2f after=%.2f." % [absf(raw_after - raw_before) / maxf(Vector2(maximum_grade_after.x - maximum_grade_before.x, maximum_grade_after.z - maximum_grade_before.z).length(), 0.1) * 100.0, raw_before, raw_after, absf(mesh_after - mesh_before) / maxf(Vector2(maximum_grade_after.x - maximum_grade_before.x, maximum_grade_after.z - maximum_grade_before.z).length(), 0.1) * 100.0, mesh_before, mesh_after, maximum_route_grade * 100.0, terrain_diagnostic.slope_for_local_position(maximum_grade_before), terrain_diagnostic.slope_for_local_position(maximum_grade_after)])
+		print("NAKHODKA GRADE SOURCE: raw_DEM=%.2f%% (%.2fm -> %.2fm), collision_mesh=%.2f%% (%.2fm -> %.2fm), road_centerline=%.2f%%; local_slope_before=%.2f after=%.2f." % [absf(raw_after - raw_before) / maxf(Vector2(maximum_grade_after.x - maximum_grade_before.x, maximum_grade_after.z - maximum_grade_before.z).length(), 0.1) * 100.0, raw_before + terrain_result.base_height, raw_after + terrain_result.base_height, absf(mesh_after - mesh_before) / maxf(Vector2(maximum_grade_after.x - maximum_grade_before.x, maximum_grade_after.z - maximum_grade_before.z).length(), 0.1) * 100.0, mesh_before + terrain_result.base_height, mesh_after + terrain_result.base_height, maximum_route_grade * 100.0, terrain_diagnostic.slope_for_local_position(maximum_grade_before), terrain_diagnostic.slope_for_local_position(maximum_grade_after)])
+		for sample_index in range(5):
+			var t := float(sample_index) / 4.0
+			var sample_position: Vector3 = maximum_grade_before.lerp(maximum_grade_after, t)
+			var sample_height := terrain_diagnostic.height_for_local_position(sample_position) + float(terrain_result.base_height)
+			var mercator_x := 6378137.0 * deg_to_rad(route_origin.x) + sample_position.x / ground_scale
+			var mercator_y := 6378137.0 * log(tan(PI * 0.25 + deg_to_rad(route_origin.y) * 0.5)) - sample_position.z / ground_scale
+			var sample_lon := rad_to_deg(mercator_x / 6378137.0)
+			var sample_lat := rad_to_deg(2.0 * atan(exp(mercator_y / 6378137.0)) - PI * 0.5)
+			print("MAPZEN_ROUTE_SAMPLE %d gps=%.7f,%.7f elevation=%.2fm" % [sample_index + 1, sample_lat, sample_lon, sample_height])
 	if maximum_route_grade > 0.35 or maximum_five_meter_rise > 1.75 or (minimum_curve_radius < 5.0 and minimum_curve_radius != INF):
 		_fail("Mapped Nakhodka route contains an abrupt elevation transition or an implausibly tight curve.")
 		return
