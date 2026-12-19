@@ -769,6 +769,8 @@ static func _create_fallen_log_mesh() -> ArrayMesh:
 	# Short tapered cylinder aligned to local X, with lighter cut ends.
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Declare the vertex-color channel before the first vertex; end grain is tinted below.
+	surface.set_color(Color.WHITE)
 	const sides := 9
 	const half_length := 0.5
 	const radius_a := 0.115
@@ -861,6 +863,8 @@ static func _create_stump_mesh() -> ArrayMesh:
 	# A short tapered trunk remnant with a lighter cut top.
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Declare the vertex-color channel before the first vertex; the cut top is tinted below.
+	surface.set_color(Color.WHITE)
 	const sides := 9
 	const radius_bottom := 0.13
 	const radius_top := 0.095
