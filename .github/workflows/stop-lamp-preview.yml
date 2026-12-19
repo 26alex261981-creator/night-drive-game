@@ -37,7 +37,7 @@ jobs:
                   n, typ = struct.unpack_from("<I4s", data, off); off += 8
                   chunks.append((typ, data[off:off+n])); off += n
               js = json.loads(next(c for t,c in chunks if t == b"JSON").decode("utf-8"))
-              bn = next((c for t,c in chunks if t == b"BIN\\x00"), b"")
+              bn = next((c for t,c in chunks if t == b"BIN\x00"), b"")
               return js, bytearray(bn)
 
           def get_image_bytes(js, binary, image_index):
@@ -74,7 +74,7 @@ jobs:
               with open(path, "wb") as f:
                   f.write(struct.pack("<4sII", b"glTF", 2, total))
                   f.write(struct.pack("<I4s", len(j), b"JSON")); f.write(j)
-                  f.write(struct.pack("<I4s", len(binary), b"BIN\\x00")); f.write(binary)
+                  f.write(struct.pack("<I4s", len(binary), b"BIN\x00")); f.write(binary)
 
           def make_brake_variant(src, dst):
               js, binary = read_glb(src)
@@ -94,7 +94,6 @@ jobs:
                       tex = js["textures"][base_tex["index"]]
                       image_index = tex["source"]
                       raw = get_image_bytes(js, binary, image_index)
-                      print("IMAGE DEBUG", js["images"][image_index], "RAW", raw[:24], "SIZE", len(raw))
                       im = Image.open(io.BytesIO(raw)).convert("RGB")
                       px = im.load()
                       out = Image.new("RGB", im.size, (0,0,0))
