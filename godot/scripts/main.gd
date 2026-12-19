@@ -540,6 +540,28 @@ func _is_start_slot_clear(center: Vector3, forward: Vector3, lane_offset: float)
 	var overlaps := get_world_3d().direct_space_state.intersect_shape(query, 16)
 	return overlaps.is_empty()
 
+func _is_start_grid_supported(center: Vector3, forward: Vector3) -> bool:
+	var side := Vector3(-forward.z, 0.0, forward.x)
+	for lane_index in range(2):
+		var lane_offset: float = -1.25 if lane_index == 0 else 1.25
+		for axle_index in range(2):
+			var axle_offset: float = -1.325 if axle_index == 0 else 1.325
+			for track_index in range(2):
+				var track_offset: float = -0.7725 if track_index == 0 else 0.7725
+				var wheel_position: Vector3 = center + forward * axle_offset + side * (lane_offset + track_offset)
+				var ray_query := PhysicsRayQueryParameters3D.create(
+					wheel_position + Vector3.UP * 3.0,
+					wheel_position + Vector3.DOWN * 3.0
+				)
+				ray_query.collision_mask = 1
+				var hit := get_world_3d().direct_space_state.intersect_ray(ray_query)
+				if hit.is_empty():
+					return false
+				var collider := hit.get("collider") as Node
+				if collider == null or not collider.is_in_group("Road"):
+					return false
+	return true
+
 func _find_start_grid_distance(points: PackedVector3Array) -> float:
 	var route_length := _route_length(points)
 	var best_distance := -1.0
@@ -550,6 +572,9 @@ func _find_start_grid_distance(points: PackedVector3Array) -> float:
 	while distance <= search_end:
 		var center := _sample_route(points, distance)
 		var forward := _route_tangent(points, distance)
+		if not _is_start_grid_supported(center, forward):
+			distance += 5.0
+			continue
 		if not _is_start_slot_clear(center, forward, -1.25) or not _is_start_slot_clear(center, forward, 1.25):
 			distance += 5.0
 			continue
