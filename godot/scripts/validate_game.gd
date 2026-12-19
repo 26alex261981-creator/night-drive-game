@@ -506,7 +506,9 @@ func _run_checks() -> void:
 		ray_query.exclude = [honda_player.get_rid()]
 		var direct_hit := race.get_world_3d().direct_space_state.intersect_ray(ray_query)
 		var direct_name := str(direct_hit.collider.name) if not direct_hit.is_empty() else "none"
-		wheel_diagnostics.append("%s:pos=%s target=%s mask=%d hit=%s collider=%s direct=%s spring=%.3f" % [wheel.name, str(wheel.global_position), str(wheel.target_position), wheel.collision_mask, str(wheel.is_colliding()), collider_name, direct_name, wheel.spring_current_length])
+		var direct_distance := wheel.global_position.distance_to(direct_hit.position) if not direct_hit.is_empty() else -1.0
+		var wheel_up_dot := wheel.global_basis.y.dot(Vector3.UP)
+		wheel_diagnostics.append("%s:pos=%s target=%s mask=%d enabled=%s up=%.2f hit=%s collider=%s direct=%s direct_d=%.2f spring=%.3f" % [wheel.name, str(wheel.global_position), str(wheel.target_position), wheel.collision_mask, str(wheel.enabled), wheel_up_dot, str(wheel.is_colliding()), collider_name, direct_name, direct_distance, wheel.spring_current_length])
 	print("GEVP TOUCH INPUT: moved=%.2f m speed=%.1f km/h rpm=%.0f gear=%d throttle=%.2f clutch=%.2f torque=%.1f drive_wheels=%d contacts=%d wheels=[%s]." % [player_distance, player_speed, honda_player.motor_rpm, honda_player.current_gear, honda_player.throttle_amount, honda_player.clutch_amount, honda_player.clutch_torque, honda_player.drive_wheels.size(), honda_player.get_wheel_contact_count(), "; ".join(wheel_diagnostics)])
 	if player_distance < 1.0 or player_speed < 5.0:
 		_fail("GEVP vehicle did not move under simulated mobile accelerator input.")
