@@ -170,12 +170,12 @@ func _seed_initial_suspension_state() -> bool:
 		if wheel == null:
 			all_seeded = false
 			continue
-		var resting_ratio := front_resting_ratio if wheel_index < 2 else rear_resting_ratio
-		var initial_compression := wheel.spring_length * resting_ratio * 1000.0
+		var resting_ratio: float = front_resting_ratio if wheel_index < 2 else rear_resting_ratio
+		var initial_compression: float = wheel.spring_length * resting_ratio * 1000.0
 		wheel.force_raycast_update()
 		if wheel.is_colliding():
-			var hub_to_ground := wheel.get_collision_point().distance_to(wheel.global_position)
-			var initial_spring_length := clampf(hub_to_ground - wheel.tire_radius, 0.0, wheel.spring_length)
+			var hub_to_ground: float = wheel.get_collision_point().distance_to(wheel.global_position)
+			var initial_spring_length: float = clampf(hub_to_ground - wheel.tire_radius, 0.0, wheel.spring_length)
 			initial_compression = (wheel.spring_length - initial_spring_length) * 1000.0
 			wheel.spring_current_length = initial_spring_length
 			_suspension_seeded_wheels[wheel_index] = true
