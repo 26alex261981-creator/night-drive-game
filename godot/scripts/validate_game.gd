@@ -246,7 +246,11 @@ func _run_checks() -> void:
 		_fail("Asphalt mesh normals are not predominantly facing upward.")
 		return
 	await physics_frame
-	var road_probe := live_route[0].lerp(live_route[1], 0.5)
+	var road_route_for_probe: PackedVector3Array = race.get("_route_points")
+	if road_route_for_probe.size() < 2:
+		_fail("Canonical route unavailable for asphalt collision probe.")
+		return
+	var road_probe := road_route_for_probe[0].lerp(road_route_for_probe[1], 0.5)
 	road_probe.y = terrain_sampler.mesh_height_for_local_position(road_probe) + 2.0
 	var road_ray := PhysicsRayQueryParameters3D.create(road_probe, road_probe - Vector3.UP * 3.0)
 	var road_hit := race.get_world_3d().direct_space_state.intersect_ray(road_ray)
