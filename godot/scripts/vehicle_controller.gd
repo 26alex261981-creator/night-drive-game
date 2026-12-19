@@ -73,7 +73,8 @@ func _physics_process(delta: float) -> void:
 	var throttle := ai_throttle if ai_controlled else maxf(Input.get_action_strength("accelerate"), float(touch_actions.get("accelerate", 0.0))) - maxf(Input.get_action_strength("reverse"), float(touch_actions.get("reverse", 0.0)))
 	var braking_input := ai_brake if ai_controlled else maxf(Input.get_action_strength("brake"), float(touch_actions.get("brake", 0.0)))
 	var handbrake := ai_handbrake if ai_controlled else (Input.is_action_pressed("handbrake") or float(touch_actions.get("handbrake", 0.0)) > 0.5)
-	_apply_lighting_state(braking_input > 0.05, throttle < -0.05)
+	var signed_speed_kmh := linear_velocity.dot(-global_transform.basis.z) * 3.6
+	_update_lighting_for_drive_state(braking_input, throttle, signed_speed_kmh)
 	var is_skidding := false
 	var drive := throttle
 	if speed_kmh >= max_speed_kmh and drive > 0.0:
@@ -296,6 +297,14 @@ func _update_audio(speed_kmh: float, throttle: float, is_skidding: bool) -> void
 			_skid_audio.stop()
 
 
+
+
+func _update_lighting_for_drive_state(braking_input: float, throttle: float, signed_speed_kmh: float) -> void:
+	# Reverse lamps illuminate once the car is actually moving backwards.
+	# While reverse is selected at a standstill, keep the red brake lamps on.
+	var reverse_selected := signed_speed_kmh < -0.5
+	var reverse_selected_at_standstill := throttle < -0.05 and absf(signed_speed_kmh) <= 0.5
+	_apply_lighting_state(braking_input > 0.05 or reverse_selected_at_standstill, reverse_selected)
 
 func set_running_lights_enabled(enabled: bool) -> void:
 	running_lights_on = enabled
