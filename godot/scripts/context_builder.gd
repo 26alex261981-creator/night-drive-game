@@ -596,8 +596,8 @@ static func _create_detail_texture(seed_value: int, dark_color: Color, light_col
 			var sample_y := float(y)
 			if bark_pattern:
 				# Stretch the noise vertically to create subtle bark grain.
-				sample_x *= 0.22
-				sample_y *= 1.65
+				sample_x *= 1.65
+				sample_y *= 0.22
 			var broad := broad_noise.get_noise_2d(sample_x, sample_y)
 			var fine := fine_noise.get_noise_2d(float(x) * 1.4, float(y) * 1.4)
 			var amount := clampf(0.5 + broad * 0.30 + fine * 0.13, 0.0, 1.0)
