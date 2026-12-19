@@ -403,6 +403,10 @@ func _run_checks() -> void:
 	if rival._get_driven_wheel_share(0) != 0.25 or rival._get_driven_wheel_share(2) != 0.25:
 		_fail("Subaru Levorg must distribute propulsion across all four wheels.")
 		return
+	var subaru_hub_distance := rival._get_tire_radius() + 0.07
+	if not is_equal_approx(rival._get_suspension_travel_distance(subaru_hub_distance), 0.07):
+		_fail("Subaru raycast suspension must account for its tire radius.")
+		return
 	var subaru_axle_contacts: Array[bool] = [true, true, false, false]
 	if not rival._can_apply_drive_forces(subaru_axle_contacts):
 		_fail("Subaru AWD must retain propulsion when two wheels on one axle are grounded.")
@@ -443,6 +447,14 @@ func _run_checks() -> void:
 		return
 	if honda_player._calculate_cvt_drive_force(1.0, 20.0) <= 0.0 or honda_player._calculate_cvt_drive_force(1.0, 80.0) <= 0.0:
 		_fail("Honda hybrid CVT must generate positive drive force across its operating range.")
+		return
+	var honda_hub_distance := honda_player._get_tire_radius() + 0.07
+	var honda_suspension_travel := honda_player._get_suspension_travel_distance(honda_hub_distance)
+	if not is_equal_approx(honda_suspension_travel, 0.07) or not honda_player._is_wheel_in_contact(honda_suspension_travel):
+		_fail("Honda raycast suspension must subtract tire radius before evaluating suspension travel.")
+		return
+	if honda_player._calculate_suspension_force(honda_suspension_travel, 0.0, 0) <= 0.0:
+		_fail("Honda suspension must generate spring force at a valid compressed travel distance.")
 		return
 	if honda_player == null or not honda_player.enable_camera or honda_player.get_node_or_null("FollowCamera") == null or not (honda_player.get_node("FollowCamera") as Camera3D).current:
 		_fail("Honda player does not own the active follow camera.")
