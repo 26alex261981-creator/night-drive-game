@@ -1,6 +1,7 @@
 extends Node3D
 
 const ROUTE_PATH := "res://tracks/nakhodka/route.geojson"
+const SPLASH_IMAGE_PATH := "res://assets/ui/nakhodka_loading_splash.png"
 const ROAD_WIDTH := 5.0
 const LEVORG_MODEL: PackedScene = preload("res://scenes/vehicles/levorg_vm4_glb.tscn")
 const HONDA_MODEL: PackedScene = preload("res://scenes/vehicles/honda_crz_zf2_glb.tscn")
@@ -124,47 +125,75 @@ func _show_vehicle_selection() -> void:
 	_selection_layer.name = "VehicleSelection"
 	_selection_layer.layer = 10
 	add_child(_selection_layer)
+
+	# The splash art fills the screen; the car-selection controls remain usable
+	# as a compact translucent overlay near the bottom.
+	if ResourceLoader.exists(SPLASH_IMAGE_PATH):
+		var splash := TextureRect.new()
+		splash.name = "NakhodkaSplashBackground"
+		splash.texture = load(SPLASH_IMAGE_PATH) as Texture2D
+		splash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		splash.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		splash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_selection_layer.add_child(splash)
+
 	var shade := ColorRect.new()
-	shade.color = Color(0.015, 0.025, 0.045, 0.82)
+	shade.color = Color(0.008, 0.018, 0.035, 0.28)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_selection_layer.add_child(shade)
+
 	var panel := PanelContainer.new()
-	panel.anchor_left = 0.5
-	panel.anchor_top = 0.5
-	panel.anchor_right = 0.5
-	panel.anchor_bottom = 0.5
-	panel.offset_left = -270.0
-	panel.offset_top = -190.0
-	panel.offset_right = 270.0
-	panel.offset_bottom = 190.0
+	panel.name = "VehicleSelectionPanel"
+	panel.anchor_left = 0.12
+	panel.anchor_top = 0.70
+	panel.anchor_right = 0.88
+	panel.anchor_bottom = 0.98
+	panel.offset_left = 0.0
+	panel.offset_top = 0.0
+	panel.offset_right = 0.0
+	panel.offset_bottom = 0.0
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.012, 0.025, 0.045, 0.78)
+	panel_style.corner_radius_top_left = 14
+	panel_style.corner_radius_top_right = 14
+	panel_style.corner_radius_bottom_left = 14
+	panel_style.corner_radius_bottom_right = 14
+	panel.add_theme_stylebox_override("panel", panel_style)
 	_selection_layer.add_child(panel)
+
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 18)
+	layout.add_theme_constant_override("separation", 8)
 	panel.add_child(layout)
 	var title := Label.new()
 	title.text = "ВЫБЕРИ СВОЙ АВТОМОБИЛЬ"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 25)
+	title.add_theme_font_size_override("font_size", 22)
 	layout.add_child(title)
 	var hint := Label.new()
 	hint.text = "Вторая машина автоматически станет соперником"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	layout.add_child(hint)
+
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 12)
+	layout.add_child(buttons)
 	var levorg_button := Button.new()
 	levorg_button.name = "SelectSubaruButton"
 	levorg_button.text = "SUBARU LEVORG VM4 2014"
-	levorg_button.custom_minimum_size = Vector2(0, 76)
-	levorg_button.add_theme_font_size_override("font_size", 21)
+	levorg_button.custom_minimum_size = Vector2(0, 58)
+	levorg_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	levorg_button.add_theme_font_size_override("font_size", 18)
 	levorg_button.pressed.connect(_start_race.bind(false))
-	layout.add_child(levorg_button)
+	buttons.add_child(levorg_button)
 	var honda_button := Button.new()
 	honda_button.name = "SelectHondaButton"
 	honda_button.text = "HONDA CR-Z 2013"
-	honda_button.custom_minimum_size = Vector2(0, 76)
-	honda_button.add_theme_font_size_override("font_size", 21)
+	honda_button.custom_minimum_size = Vector2(0, 58)
+	honda_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	honda_button.add_theme_font_size_override("font_size", 18)
 	honda_button.pressed.connect(_start_race.bind(true))
-	layout.add_child(honda_button)
+	buttons.add_child(honda_button)
 	levorg_button.grab_focus()
 
 func _start_race(choose_honda: bool) -> void:
