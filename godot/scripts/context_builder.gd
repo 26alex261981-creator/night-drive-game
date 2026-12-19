@@ -395,6 +395,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	grass_mesh.size = Vector3(0.34, 0.58, 0.34)
 	var grass_multi := MultiMesh.new()
 	grass_multi.transform_format = MultiMesh.TRANSFORM_3D
+	grass_multi.use_colors = true
 	grass_multi.mesh = grass_mesh
 	var grass_transforms: Array[Transform3D] = []
 
@@ -405,6 +406,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	shrub_mesh.rings = 4
 	var shrub_multi := MultiMesh.new()
 	shrub_multi.transform_format = MultiMesh.TRANSFORM_3D
+	shrub_multi.use_colors = true
 	shrub_multi.mesh = shrub_mesh
 	var shrub_transforms: Array[Transform3D] = []
 
@@ -415,6 +417,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	rock_mesh.rings = 3
 	var rock_multi := MultiMesh.new()
 	rock_multi.transform_format = MultiMesh.TRANSFORM_3D
+	rock_multi.use_colors = true
 	rock_multi.mesh = rock_mesh
 	var rock_vertices: PackedVector3Array = rock_mesh.get_mesh_arrays()[Mesh.ARRAY_VERTEX]
 	var rock_transforms: Array[Transform3D] = []
@@ -480,11 +483,14 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	grass_multi.instance_count = grass_transforms.size()
 	for i in range(grass_transforms.size()):
 		grass_multi.set_instance_transform(i, grass_transforms[i])
+		var grass_tint := rng.randf_range(0.82, 1.12)
+		grass_multi.set_instance_color(i, Color(0.88 * grass_tint, grass_tint, 0.76 * grass_tint, 1.0))
 	var grass := MultiMeshInstance3D.new()
 	grass.name = "RoadsideGrassTufts"
 	grass.multimesh = grass_multi
 	var grass_material := StandardMaterial3D.new()
 	grass_material.albedo_color = Color(0.22, 0.34, 0.14)
+	grass_material.vertex_color_use_as_albedo = true
 	grass_material.roughness = 1.0
 	grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	grass.material_override = grass_material
@@ -493,11 +499,14 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	shrub_multi.instance_count = shrub_transforms.size()
 	for i in range(shrub_transforms.size()):
 		shrub_multi.set_instance_transform(i, shrub_transforms[i])
+		var shrub_tint := rng.randf_range(0.78, 1.16)
+		shrub_multi.set_instance_color(i, Color(0.82 * shrub_tint, shrub_tint, 0.72 * shrub_tint, 1.0))
 	var shrubs := MultiMeshInstance3D.new()
 	shrubs.name = "RoadsideShrubClusters"
 	shrubs.multimesh = shrub_multi
 	var shrub_material := StandardMaterial3D.new()
 	shrub_material.albedo_color = Color(0.14, 0.27, 0.105)
+	shrub_material.vertex_color_use_as_albedo = true
 	shrub_material.roughness = 1.0
 	shrubs.material_override = shrub_material
 	parent.add_child(shrubs)
@@ -505,6 +514,8 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	rock_multi.instance_count = rock_transforms.size()
 	for i in range(rock_transforms.size()):
 		rock_multi.set_instance_transform(i, rock_transforms[i])
+		var rock_tint := rng.randf_range(0.78, 1.18)
+		rock_multi.set_instance_color(i, Color(rock_tint, 0.94 * rock_tint, 0.82 * rock_tint, 1.0))
 	var rocks := MultiMeshInstance3D.new()
 	rocks.name = "RoadsideRockOutcrops"
 	rocks.multimesh = rock_multi
@@ -514,6 +525,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	rocks.set_meta("rock_centers", rock_centers)
 	var rock_material := StandardMaterial3D.new()
 	rock_material.albedo_color = Color(0.39, 0.38, 0.34)
+	rock_material.vertex_color_use_as_albedo = true
 	rock_material.roughness = 1.0
 	rocks.material_override = rock_material
 	parent.add_child(rocks)
