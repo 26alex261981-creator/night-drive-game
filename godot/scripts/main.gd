@@ -301,9 +301,13 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 	_player.vehicle_model_scene = player_model
 	_player.model_yaw_offset = PI if choose_honda else 0.0
 	_player.enable_camera = true
+	# Set the rigid body's initial transform before entering the physics world.
+	# Adding it at world origin first can register a transient collision with the DEM.
+	_player.transform = Transform3D(
+		Basis.looking_at(forward, Vector3.UP),
+		start - side * 1.25 + Vector3.UP * _player.get_static_ride_height()
+	)
 	add_child(_player)
-	_player.global_position = start - side * 1.25 + Vector3.UP * _player.get_static_ride_height()
-	_player.global_basis = Basis.looking_at(forward, Vector3.UP)
 
 	_rival = VehicleController.new()
 	_rival.name = rival_name
@@ -312,9 +316,11 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 	_rival.model_yaw_offset = 0.0 if choose_honda else PI
 	_rival.enable_camera = false
 	_rival.ai_controlled = true
+	_rival.transform = Transform3D(
+		Basis.looking_at(forward, Vector3.UP),
+		start + side * 1.25 + Vector3.UP * _rival.get_static_ride_height()
+	)
 	add_child(_rival)
-	_rival.global_position = start + side * 1.25 + Vector3.UP * _rival.get_static_ride_height()
-	_rival.global_basis = Basis.looking_at(forward, Vector3.UP)
 
 	var rival_driver := RivalDriver.new()
 	rival_driver.name = "Rival_AI"
