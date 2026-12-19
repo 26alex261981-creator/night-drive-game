@@ -167,6 +167,15 @@ static func _append_upward_triangle(surface: SurfaceTool, a: Vector3, b: Vector3
 	surface.add_vertex(c)
 
 
+static func _tileable_noise(noise: FastNoiseLite, x: float, y: float, tile_size: float) -> float:
+	# Cross-fade translated noise samples so opposite tile edges meet continuously.
+	var blend_x := x / tile_size
+	var blend_y := y / tile_size
+	var top := lerpf(noise.get_noise_2d(x, y), noise.get_noise_2d(x - tile_size, y), blend_x)
+	var bottom := lerpf(noise.get_noise_2d(x, y - tile_size), noise.get_noise_2d(x - tile_size, y - tile_size), blend_x)
+	return lerpf(top, bottom, blend_y)
+
+
 static func create_asphalt_material() -> StandardMaterial3D:
 	# A compact seamless procedural asphalt tile: fine mineral aggregate,
 	# subtle binder variation and restrained worn speckles. No external assets.
@@ -186,12 +195,13 @@ static func create_asphalt_material() -> StandardMaterial3D:
 	grain.fractal_octaves = 1
 	for y in range(texture_size):
 		for x in range(texture_size):
-			var broad_value := broad.get_noise_2d(float(x), float(y))
-			var aggregate_value := aggregate.get_noise_2d(float(x), float(y))
-			var grain_value := grain.get_noise_2d(float(x), float(y))
+			var broad_value := _tileable_noise(broad, float(x), float(y), texture_size)
+			var aggregate_value := _tileable_noise(aggregate, float(x), float(y), texture_size)
+			var grain_value := _tileable_noise(grain, float(x), float(y), texture_size)
 			var speckle := 1.0 if grain_value > 0.67 else (-0.65 if grain_value < -0.72 else 0.0)
 			var luminance := clampf(0.115 + broad_value * 0.012 + aggregate_value * 0.022 + grain_value * 0.012 + speckle * 0.018, 0.065, 0.19)
 			image.set_pixel(x, y, Color(luminance * 0.97, luminance, luminance * 1.025, 1.0))
+	image.generate_mipmaps()
 	var asphalt_texture := ImageTexture.create_from_image(image)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color.WHITE
