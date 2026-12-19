@@ -259,7 +259,9 @@ func _attach_vehicle_model() -> void:
 		return
 	_model_root = Node3D.new()
 	_model_root.name = "VehicleModel"
-	_model_root.position.y = -0.35
+	# The imported GLBs were visually sitting too low against the road.
+	# Lift only the rendered body; keep the GEVP chassis and wheel suspension unchanged.
+	_model_root.position.y = -0.05
 	_model_root.rotation.y = model_yaw_offset
 	add_child(_model_root)
 	var instance := vehicle_model_scene.instantiate()
