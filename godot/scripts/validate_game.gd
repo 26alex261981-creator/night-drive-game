@@ -728,11 +728,18 @@ func _run_bump_recovery_test(parent: Node3D, use_honda: bool, test_x: float) -> 
 	var bump := StaticBody3D.new()
 	bump.name = "GEVP_Bump_Test_Obstacle"
 	var bump_shape := CollisionShape3D.new()
-	var bump_box := BoxShape3D.new()
-	bump_box.size = Vector3(8.0, 0.20, 1.5)
-	bump_shape.shape = bump_box
+	var bump_hull := ConvexPolygonShape3D.new()
+	bump_hull.points = PackedVector3Array([
+		Vector3(-4.0, 0.00, 2.0), Vector3(4.0, 0.00, 2.0),
+		Vector3(-4.0, 0.10, 0.75), Vector3(4.0, 0.10, 0.75),
+		Vector3(-4.0, 0.10, -0.75), Vector3(4.0, 0.10, -0.75),
+		Vector3(-4.0, 0.00, -2.0), Vector3(4.0, 0.00, -2.0),
+		Vector3(-4.0, -0.06, 2.0), Vector3(4.0, -0.06, 2.0),
+		Vector3(-4.0, -0.06, -2.0), Vector3(4.0, -0.06, -2.0)
+	])
+	bump_shape.shape = bump_hull
 	bump.add_child(bump_shape)
-	bump.position = Vector3(test_x, 0.10, 100.0)
+	bump.position = Vector3(test_x, 0.0, 100.0)
 	parent.add_child(bump)
 
 	var vehicle := VehicleController.new()
