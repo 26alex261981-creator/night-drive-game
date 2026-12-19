@@ -377,15 +377,15 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 
 	var pine_palette := [Color(0.08, 0.20, 0.13), Color(0.12, 0.26, 0.16)]
 	for tint_index in range(pine_palette.size()):
-		var group_transforms: Array[Transform3D] = []
+		var pine_group_transforms: Array[Transform3D] = []
 		for tree_index in range(pine_transforms.size()):
 			if tree_index % pine_palette.size() == tint_index:
-				group_transforms.append(pine_transforms[tree_index])
-		if group_transforms.is_empty():
+				pine_group_transforms.append(pine_transforms[tree_index])
+		if pine_group_transforms.is_empty():
 			continue
 		var pine_group := MeshInstance3D.new()
 		pine_group.name = "RoadsideConifers_%d" % tint_index
-		pine_group.mesh = _combine_transformed_mesh(pine_mesh, group_transforms)
+		pine_group.mesh = _combine_transformed_mesh(pine_mesh, pine_group_transforms)
 		var pine_material := StandardMaterial3D.new()
 		pine_material.albedo_color = pine_palette[tint_index]
 		pine_material.roughness = 1.0
