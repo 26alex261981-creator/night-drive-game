@@ -1,124 +1,59 @@
-# ПРОТОКОЛ СОХРАНЕНИЯ И ПРОВЕРКИ НАРАБОТОК
+# Workflow — Nakhodka Road Race
 
-Область действия: игра Nakhodka Road Race и 3D-модели Subaru Levorg 2014 / Honda CR-Z 2013.
+## Branch policy
+- Current integration branch: `release/clean-start-screen-and-gameplay`.
+- Baseline working branch: `work/dec18-baseline`.
+- The changes in this integration branch must be validated before they are considered release-ready.
+- Do not modify `main` without a separate explicit request.
+- Preserve `backup/vehicles-original-no-lighting`; never rewrite it.
 
-## 1. Две рабочие ветки — два владельца исходников
+## Active project
+- Godot 4.8 project: `godot/`.
+- Main scene: `res://scenes/main.tscn`.
+- Android package: `com.nakhodka.roadrace`.
+- Runtime is offline; all required assets must be packaged in the project.
 
-- Игра: `work/dec18-baseline`. Единственная рабочая ветка Godot-проекта.
-- Модели: `work/vehicle-models`. Отдельная ветка исходников и экспортов автомобилей.
-- Общий указатель актуальных версий: каталог `CURRENT/` в игровой ветке. Он содержит только реестр, контрольные суммы и ссылки на подтверждённые ревизии. Он не подменяет исходники и не копирует тяжёлые файлы.
+## Active vehicle assets
+- Subaru Levorg VM4 2014: `godot/assets/vehicles/subaru_levorg_vm4_2014_E8H.glb`, E8H, plate Р490ОК 125.
+- Honda CR-Z ZF2 2013: `godot/assets/vehicles/honda_crz_zf2_2013_B584P.glb`, B584P, plate Т717СЕ 125.
+- Active wrappers are the `*_glb.tscn` scenes.
+- Procedural blockouts are archived in `godot/archive/legacy-procedural/` and must not be reconnected to the live race scene.
 
-Не работать в `main` и не выбирать ветку по дате или названию APK. Перед началом всегда получить SHA текущих обеих веток.
+## Route contract
+- Use `godot/tracks/nakhodka/route.geojson` and 41 original anchors.
+- Current report: 178 vertices, ~5472.93 m, mean step ~30.92 m, max step ~146.78 m, max anchor offset ~9.807 m.
+- No interpolation or RDP simplification was used.
+- Do not replace the real road with placeholder geometry.
 
-## 2. Состояния каждого результата
+## Splash screen
+- Local artwork: `godot/assets/ui/nakhodka_loading_splash.jpg.b64`.
+- The runtime decodes the base64 JPEG locally; no network access is required.
+- Test file existence, JPEG decode, texture creation, title display and vehicle-selection buttons.
 
-Каждый файл/набор имеет ровно один статус:
-- `WORKING` — в процессе, не использовать в игре.
-- `CANDIDATE` — подготовлен, ожидает полного набора проверок.
-- `VERIFIED` — прошёл проверки, утверждён как актуальный.
-- `SUPERSEDED` — заменён более новой VERIFIED-версией; не использовать.
-- `QUARANTINED` — сомнительный, повреждённый или конфликтующий файл; не использовать.
+## Driving and rear lamps — explicit behavior
+- Reverse driving remains enabled. Negative drive input and the Android touch button «НАЗАД» must continue to move the vehicle backwards.
+- White reverse-lamp illumination is intentionally disabled. Reverse input must not illuminate white sections of either imported rear lamp.
+- Red brake lamps remain active and brighten when the brake input is pressed.
+- Test these as separate conditions for Subaru and Honda, for player and AI where applicable:
+  1. forward driving;
+  2. reverse drive input moves the car backwards;
+  3. reverse lamp shader level remains zero;
+  4. braking brightens red brake sections;
+  5. releasing the brake returns red lamps to idle.
 
-Самый новый файл по времени НЕ становится актуальным автоматически. Актуален только файл, явно указанный в `CURRENT/manifest.json` со статусом `VERIFIED`, SHA-256 и Git commit SHA.
+## Vehicle geometry and known limitation
+The imported GLBs contain merged wheel geometry. Four physics wheel probes, suspension and steering remain active, but independent visual wheel spin/steering is not currently available. Do not claim visual wheel animation is complete.
 
-## 3. Протокол изменения
+## Validation and release
+1. Confirm exact branch HEAD.
+2. Run Godot 4.8 import/headless validation and smoke tests.
+3. Run Android APK export and integrity checks on the same commit SHA.
+4. Inspect the exact generated APK and report its run number and SHA.
+5. Test installation, launch, menu, both cars, road, camera, reverse drive and brake lamps on a physical Android device. CI is not a substitute for this test.
+6. Update `CURRENT/manifest.json` only after the checks finish; never pre-mark a pending build as verified.
 
-1. Сверить репозиторий, ветку и HEAD SHA. Прочитать `CURRENT/README.md`, `CURRENT/manifest.json` и `PROJECT_STATUS.md`.
-2. Проверить чистоту/состояние рабочей копии и отсутствие незакоммиченных изменений. Не перезаписывать неизвестные файлы.
-3. Создавать изменения только в соответствующей ветке. Не редактировать одну и ту же сущность параллельно в двух ветках.
-4. Сохранить исходник-кандидат под постоянным понятным именем. Не плодить `final2`, `latest_new`, `(5)` и датированные копии.
-5. Запустить проверки, перечисленные ниже. Любая ошибка блокирует продвижение в VERIFIED.
-6. Зафиксировать коммит, SHA-256 файлов и отчёт проверок.
-7. Только после успешной проверки обновить `CURRENT/manifest.json` и соответствующий README. Указатель обновлять последним отдельным коммитом.
-8. Повторно прочитать файлы из GitHub и проверить, что manifest ссылается на существующие файлы/коммиты и контрольные суммы.
-9. В ответе сообщить: ветку, commit SHA, имена файлов, SHA-256, проверки и их фактический результат.
-
-## 4. Проверки игровых изменений
-
-Обязательные:
-- Godot 4.8 import/headless validation.
-- Smoke tests главной сцены и выбора Subaru/Honda.
-- Проверка загрузки трассы, DEM, коллизий и локальных офлайн-ресурсов.
-- Для Android: успешный export, ZIP/APK integrity, offline-data check и checksum.
-- APK считается сборкой конкретного исходника только при совпадении SHA коммита workflow с SHA указанного в manifest.
-- Физическая проверка на телефоне записывается отдельно: устройство, версия Android, разрешение/ориентация, управление, камера, HUD, запуск/повторный запуск. CI не заменяет тест на телефоне.
-
-## 5. Проверки 3D-моделей
-
-Для каждой машины отдельно:
-- исходный файл и экспорт должны открываться и импортироваться без ошибок;
-- формат GLB/GLTF, сцены/меши/материалы/текстуры проверены;
-- размеры и ориентация проверены относительно реальных габаритов автомобиля;
-- колёса, кузов, оптика, стёкла, материалы и номера визуально осмотрены;
-- трансформации применены, масштаб единообразный, pivot/forward axis согласованы с Godot;
-- цвет сверяется с утверждённым кодом и визуальным образцом;
-- в сцене Godot проверены посадка на колёса, коллизия, камера и отображение с обеих сторон;
-- файл повторно экспортирован, повторно импортирован и проверен; записан SHA-256.
-
-Для текущих целей: Subaru Levorg VM4 2014; Honda CR-Z 2013. Нельзя заменять готовую геометрию процедурной заглушкой без явного согласования.
-
-## 6. Включение моделей в игру
-
-- Модель сначала получает VERIFIED в ветке `work/vehicle-models`.
-- В manifest фиксируются точные пути, commit SHA, SHA-256 и параметры масштаба/оси.
-- Только затем утверждённые GLB переносятся в игровой проект отдельным коммитом в `work/dec18-baseline`.
-- После переноса повторяются Godot import, сцена/визуальная проверка и Android build.
-- До успешного игрового теста модель считается VERIFIED как 3D-ассет, но не VERIFIED как интеграция в игру.
-
-## 7. Защита от потери и мусора
-
-- Не удалять старые коммиты и ветки автоматически.
-- Не хранить резервные копии рядом с актуальными файлами.
-- В `CURRENT/` держать только manifest, инструкции и ссылки на один текущий VERIFIED набор.
-- Старые кандидаты переводить в SUPERSEDED/QUARANTINED и оставлять в Git history или отдельном архивном каталоге только если нужен сам файл.
-- Никаких молчаливых откатов. Перед откатом сравнить SHA и указать, какие изменения будут потеряны.
-- Если актуальный файл недоступен или SHA не совпадает — остановить интеграцию и восстановить файл; не подставлять приблизительную версию.
-
-## 8. Минимальный чек-лист перед завершением каждой сессии
-
-- [ ] Проверена правильная ветка и HEAD.
-- [ ] Все важные изменения закоммичены.
-- [ ] Все кандидаты прошли обязательные проверки.
-- [ ] Manifest указывает на один однозначный VERIFIED вариант.
-- [ ] SHA-256 записаны и повторно сверены.
-- [ ] GitHub-файлы перечитаны после записи.
-- [ ] Статус игры/моделей и незавершённые задачи обновлены.
-- [ ] Пользователю сообщено, что проверено и что осталось непроверенным.
-
-## 9. Обязательная задача после добавления оригинальных моделей: задняя светотехника
-
-Эта задача отложена до интеграции VERIFIED GLB Subaru Levorg VM4 2014 и Honda CR-Z 2013. Не считать её выполненной на процедурных заглушках.
-
-При первой интеграции каждой оригинальной модели обязательно:
-
-1. Осмотреть заднюю часть именно импортированного GLB и сопоставить её с фотографиями соответствующего автомобиля/года. Не назначать координаты световых секций по памяти или по другой модификации.
-2. Для левого и правого задних фонарей определить отдельные геометрические участки/меши или материал-маски:
-   - габарит/задний красный свет;
-   - стоп-сигнал (красная секция; если конструктивно совмещён с габаритом — один элемент с двумя уровнями яркости);
-   - белая секция фонаря заднего хода.
-3. Если у конкретной модели предусмотрен центральный дополнительный стоп-сигнал, определить его положение по GLB и фотографиям и подключить к тому же сигналу торможения.
-4. Реализовать переключаемые emissive/световые состояния, не меняя базовый цвет и внешний вид выключенной оптики:
-   - габариты включены: красный задний свет на соответствующих секциях;
-   - тормоз нажат: стоп-секции становятся заметно ярче;
-   - включён задний ход R: белые секции заднего хода загораются;
-   - тормоз и задний ход могут быть активны одновременно, каждый сигнал работает независимо.
-5. Подключить состояния ко всем автомобилям — как к машине игрока, так и к AI-сопернику. Источник сигнала должен быть фактическим состоянием тормоза/передачи заднего хода контроллера, а не визуальной оценкой замедления или отрицательной скорости.
-6. Проверить отдельно Subaru и Honda: выключенные фонари, габариты, торможение, задний ход, одновременное торможение и задний ход; осмотр сзади и под углами, днём и в тёмном окружении. Убедиться, что свет не просвечивает через кузов и не освещает неверные поверхности.
-7. Добавить автоматические smoke/regression checks для смены состояний и повторить Godot import, игровые тесты и Android APK build.
-
-Критерий завершения: реальные световые секции обеих VERIFIED моделей правильно определены по их собственной геометрии и фотографиям; стоп-сигналы и белые фонари заднего хода функциональны у игрока и AI; изменения прошли Godot/Android проверки. До этого задача остаётся открытой.
-## 10. Утверждённое направление цвета Honda CR-Z 2013 — B584P
-
-Зафиксирован текущий целевой цвет для оригинальной модели Honda CR-Z 2013: заводской синий B584P Deep Sapphire Blue 2 Metallic / Deep Sapphire Blue Pearl II, с очень небольшим дополнительным фиолетовым перламутровым отливом, заметным преимущественно на прямом солнце. В тени кузов должен оставаться глубоким синим. Не превращать основной цвет в фиолетовый, бирюзовый или чёрный.
-
-**Целевой PBR-профиль для следующей настройки материала (рабочая числовая аппроксимация, не заводская рецептура Honda):**
-- BaseColor sRGB: **#06234D** (RGB 6, 35, 77). Это утверждённая рабочая поправка к экранному ориентиру #001E40: немного подняты яркость и красная составляющая, при сохранении синей группы.
-- Metallic: **0.85**.
-- Roughness: **0.28**.
-- Clearcoat: **1.00**.
-- Clearcoat Roughness: **0.08**.
-- Pearl/Flake Intensity: **0.14**.
-- Flake Size: **0.18 mm** (для шейдера/системы flakes; не является универсальным полем StandardMaterial3D).
-- Дополнительный оттенок перламутровых частиц: **#30245C**, низкая интенсивность; проявлять только в отражённом солнечном блике, не окрашивать им весь BaseColor.
-
-**Правило применения:** этот профиль является утверждённой целью окраски Honda CR-Z в проекте. Применить к оригинальному VERIFIED GLB при его интеграции; не менять геометрию и не считать цвет физически применённым к модели до импорта и визуальной проверки в Godot. Проверить в нейтральном HDRI/дневном свете и в тени: синий должен доминировать, фиолетовый — лишь лёгкий солнечный отлив. Если материал выглядит пурпурным, сначала уменьшить Pearl до 0.10 и ослабить оттенок flakes; BaseColor не переводить в фиолетовую гамму.
+## Archive and cleanup policy
+- Keep only active production GLBs in the live vehicle scenes.
+- Old procedural prototypes are retained under `godot/archive/legacy-procedural/` for recovery/reference.
+- Keep route source data, DEM, local map data, validation scripts and build tools; these are active development inputs, not junk.
+- Do not delete history, backup branches, source map anchors, offline resources or validation tools as part of cleanup.
