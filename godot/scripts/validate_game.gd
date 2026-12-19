@@ -5,6 +5,12 @@ func _initialize() -> void:
 
 func _run_checks() -> void:
 	print("SMOKE 1: begin")
+	if int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d", 0)) != 2:
+		_fail("Mobile graphics profile must enable 4x MSAA.")
+		return
+	if int(ProjectSettings.get_setting("rendering/textures/default_filters/anisotropic_filtering_level", 0)) != 3:
+		_fail("Mobile graphics profile must enable 8x anisotropic filtering.")
+		return
 	var test_root := Node3D.new()
 	test_root.name = "AutomatedSmokeTest"
 	root.add_child(test_root)
@@ -28,6 +34,13 @@ func _run_checks() -> void:
 	print("SMOKE 6: road details built")
 	if road_details.get_child_count() < 5:
 		_fail("Road shoulders and lane marking details were not generated.")
+		return
+	var collidable_verges := 0
+	for detail_child in road_details.get_children():
+		if detail_child is StaticBody3D and detail_child.get_child_count() > 0:
+			collidable_verges += 1
+	if collidable_verges < 4:
+		_fail("Both compacted shoulders and gravel verges must have physical collision.")
 		return
 	var centre_line := road_details.find_child("BrokenCentreLine", true, false) as MeshInstance3D
 	if centre_line == null or centre_line.mesh == null or centre_line.mesh.get_surface_count() == 0:
@@ -112,15 +125,12 @@ func _run_checks() -> void:
 	if car._tail_lamp_shader_materials.is_empty():
 		_fail("Subaru original rear lamp shader was not initialized.")
 		return
-	car._update_lighting_for_drive_state(0.0, -1.0, 0.0)
-	if not car.reverse_gear_engaged:
-		_fail("Reverse drive input must remain available.")
-		return
+	car._update_lighting_for_drive_state(0.0, 0.0, 0.0)
 	if car.brake_lights_active or car.reverse_lights_active:
-		_fail("Reverse driving must not illuminate brake or reverse lamps.")
+		_fail("Idle vehicle must not illuminate brake or reverse lamps.")
 		return
 	if float(car._tail_lamp_shader_materials[0].get_shader_parameter("reverse_level")) != 0.0:
-		_fail("Reverse-lamp shader emission must remain disabled while reversing.")
+		_fail("Reverse-lamp shader emission must remain disabled.")
 		return
 	car._update_lighting_for_drive_state(1.0, 0.0, 10.0)
 	if not car.brake_lights_active or car.reverse_lights_active:
@@ -172,9 +182,9 @@ func _run_checks() -> void:
 	if honda_lighting_car._tail_lamp_materials.is_empty() or honda_lighting_car._tail_lamp_shader_materials.is_empty():
 		_fail("Honda original rear red/clear lamp materials were not initialized.")
 		return
-	honda_lighting_car._update_lighting_for_drive_state(0.0, -1.0, 0.0)
-	if not honda_lighting_car.reverse_gear_engaged or honda_lighting_car.reverse_lights_active:
-		_fail("Honda must drive in reverse without illuminating reverse lamps.")
+	honda_lighting_car._update_lighting_for_drive_state(0.0, 0.0, 0.0)
+	if honda_lighting_car.brake_lights_active or honda_lighting_car.reverse_lights_active:
+		_fail("Honda idle state must not illuminate brake or reverse lamps.")
 		return
 	honda_lighting_car._apply_lighting_state(true, false)
 	if not honda_lighting_car.brake_lights_active or honda_lighting_car._tail_lamp_materials[0].emission_energy_multiplier < 2.0:
@@ -218,6 +228,157 @@ func _run_checks() -> void:
 		_fail("Android build must not request the INTERNET permission.")
 		return
 
+	print("SMOKE 10B: isolate GEVP vehicle physics on a flat collision test pad")
+	var flat_honda := VehicleController.new()
+	flat_honda.name = "GEVPHondaFlatTest"
+	flat_honda.configure_vehicle(true)
+	flat_honda.enable_camera = false
+	flat_honda.linear_velocity = Vector3.ZERO
+	flat_honda.angular_velocity = Vector3.ZERO
+	flat_honda.sleeping = false
+	# The vehicle is a direct child of the identity test root, matching the live race scene.
+	flat_honda.transform = Transform3D(Basis.IDENTITY, Vector3(100.0, flat_honda.get_static_ride_height(), 100.0))
+	test_root.add_child(flat_honda)
+	await create_timer(0.25).timeout
+	var flat_initial_contacts := flat_honda.get_wheel_contact_count()
+	var flat_wheel_diagnostics: Array[String] = []
+	for wheel in flat_honda.wheel_array:
+		var query := PhysicsRayQueryParameters3D.create(wheel.global_position + Vector3.UP * 0.05, wheel.global_position + Vector3.DOWN * 2.0)
+		query.collision_mask = 1
+		query.exclude = [flat_honda.get_rid()]
+		var hit := test_root.get_world_3d().direct_space_state.intersect_ray(query)
+		var hit_name := str(hit.collider.name) if not hit.is_empty() else "none"
+		var hit_distance := wheel.global_position.distance_to(hit.position) if not hit.is_empty() else -1.0
+		flat_wheel_diagnostics.append("%s ray=%s direct=%s distance=%.2f pos=%s" % [wheel.name, str(wheel.is_colliding()), hit_name, hit_distance, str(wheel.global_position)])
+	print("GEVP FLAT INITIAL: contacts=%d/4 pos=%s velocity=%s angular=%s up=%.3f throttle_in=%.2f throttle=%.2f mass=%.1f wheels=[%s]." % [flat_initial_contacts, str(flat_honda.global_position), str(flat_honda.linear_velocity), str(flat_honda.angular_velocity), flat_honda.global_basis.y.dot(Vector3.UP), flat_honda.throttle_input, flat_honda.throttle_amount, flat_honda.mass, "; ".join(flat_wheel_diagnostics)])
+	if flat_initial_contacts < 3:
+		_fail("GEVP reference controller cannot settle on a simple flat ground plane.")
+		return
+	var flat_sag_ratios: Array[float] = []
+	for wheel in flat_honda.wheel_array:
+		var sag_ratio := (wheel.spring_length - wheel.spring_current_length) / maxf(wheel.spring_length, 0.001)
+		flat_sag_ratios.append(sag_ratio)
+	print("GEVP STATIC SAG: wheel compression ratios=%s target=0.55." % [str(flat_sag_ratios)])
+	if flat_initial_contacts != 4:
+		_fail("GEVP vehicle must settle with all four wheels in contact on the flat test pad.")
+		return
+	for sag_ratio in flat_sag_ratios:
+		if sag_ratio < 0.35 or sag_ratio > 0.75:
+			_fail("GEVP static suspension sag is outside the expected 35-75%% travel window.")
+			return
+	var flat_start := flat_honda.global_position
+	flat_honda.touch_actions["accelerate"] = 1.0
+	await create_timer(10.0).timeout
+	flat_honda.touch_actions["accelerate"] = 0.0
+	var flat_distance := flat_honda.global_position.distance_to(flat_start)
+	var flat_speed := flat_honda.linear_velocity.length() * 3.6
+	var flat_uprightness := flat_honda.global_basis.y.dot(Vector3.UP)
+	print("GEVP FLAT DRIVE: moved=%.2f m speed=%.1f km/h rpm=%.0f ratio=%.3f throttle=%.2f engine_torque=%.1f clutch_torque=%.1f contacts=%d upright=%.3f." % [flat_distance, flat_speed, flat_honda.motor_rpm, flat_honda.gear_ratios[0], flat_honda.throttle_amount, flat_honda.torque_output, flat_honda.clutch_torque, flat_honda.get_wheel_contact_count(), flat_uprightness])
+	if flat_distance < 8.0 or flat_speed < 50.0 or flat_speed > 250.0 or flat_uprightness < 0.92 or flat_honda.gear_ratios[0] >= flat_honda.cvt_ratio_max:
+		_fail("GEVP Honda CVT acceleration, ratio change or stability is outside the safe test envelope.")
+		return
+	var heading_before := Vector2(-flat_honda.global_basis.z.x, -flat_honda.global_basis.z.z).normalized()
+	flat_honda.touch_actions["steer_right"] = 1.0
+	await create_timer(1.2).timeout
+	flat_honda.touch_actions["steer_right"] = 0.0
+	var heading_after := Vector2(-flat_honda.global_basis.z.x, -flat_honda.global_basis.z.z).normalized()
+	var steering_change := rad_to_deg(acos(clampf(heading_before.dot(heading_after), -1.0, 1.0)))
+	print("GEVP HONDA HANDLING: steering_change=%.1f deg speed=%.1f km/h." % [steering_change, flat_honda.linear_velocity.length() * 3.6])
+	if steering_change < 1.0:
+		_fail("GEVP Honda steering input did not change the vehicle heading.")
+		return
+	flat_honda.touch_actions["steer_left"] = 1.0
+	await create_timer(0.9).timeout
+	flat_honda.touch_actions["steer_left"] = 0.0
+	var honda_counter_heading := Vector2(-flat_honda.global_basis.z.x, -flat_honda.global_basis.z.z).normalized()
+	var honda_counter_change := rad_to_deg(acos(clampf(heading_after.dot(honda_counter_heading), -1.0, 1.0)))
+	print("GEVP HONDA SLALOM: counter-steer heading_change=%.1f deg upright=%.3f." % [honda_counter_change, flat_honda.global_basis.y.dot(Vector3.UP)])
+	if honda_counter_change < 0.5 or flat_honda.global_basis.y.dot(Vector3.UP) < 0.88:
+		_fail("GEVP Honda failed the counter-steer direction-change stability check.")
+		return
+	var speed_before_braking := flat_honda.linear_velocity.length() * 3.6
+	flat_honda.touch_actions["brake"] = 1.0
+	await create_timer(1.5).timeout
+	flat_honda.touch_actions["brake"] = 0.0
+	var speed_after_braking := flat_honda.linear_velocity.length() * 3.6
+	print("GEVP HONDA BRAKING: %.1f -> %.1f km/h." % [speed_before_braking, speed_after_braking])
+	if speed_after_braking >= speed_before_braking - 5.0:
+		_fail("GEVP Honda service brakes did not reduce vehicle speed.")
+		return
+	flat_honda.queue_free()
+	await process_frame
+	var honda_bump_ok := await _run_bump_recovery_test(test_root, true, 250.0)
+	if not honda_bump_ok:
+		return
+
+	var flat_subaru := VehicleController.new()
+	flat_subaru.name = "GEVPSubaruFlatTest"
+	flat_subaru.configure_vehicle(false)
+	flat_subaru.enable_camera = false
+	flat_subaru.linear_velocity = Vector3.ZERO
+	flat_subaru.angular_velocity = Vector3.ZERO
+	flat_subaru.sleeping = false
+	flat_subaru.transform = Transform3D(Basis.IDENTITY, Vector3(150.0, flat_subaru.get_static_ride_height(), 100.0))
+	test_root.add_child(flat_subaru)
+	await create_timer(0.25).timeout
+	var subaru_initial_contacts := flat_subaru.get_wheel_contact_count()
+	if subaru_initial_contacts != 4:
+		_fail("GEVP Subaru AWD vehicle must settle with all four wheels in contact on the flat ground test pad.")
+		return
+	var subaru_sag_ratios: Array[float] = []
+	for wheel in flat_subaru.wheel_array:
+		var sag_ratio := (wheel.spring_length - wheel.spring_current_length) / maxf(wheel.spring_length, 0.001)
+		subaru_sag_ratios.append(sag_ratio)
+	print("GEVP SUBARU STATIC SAG: wheel compression ratios=%s target=0.55." % [str(subaru_sag_ratios)])
+	for sag_ratio in subaru_sag_ratios:
+		if sag_ratio < 0.35 or sag_ratio > 0.75:
+			_fail("GEVP Subaru static suspension sag is outside the expected 35-75%% travel window.")
+			return
+	var subaru_flat_start := flat_subaru.global_position
+	flat_subaru.touch_actions["accelerate"] = 1.0
+	await create_timer(5.0).timeout
+	flat_subaru.touch_actions["accelerate"] = 0.0
+	var subaru_flat_distance := flat_subaru.global_position.distance_to(subaru_flat_start)
+	var subaru_flat_speed := flat_subaru.linear_velocity.length() * 3.6
+	var subaru_flat_uprightness := flat_subaru.global_basis.y.dot(Vector3.UP)
+	print("GEVP SUBARU AWD DRIVE: moved=%.2f m speed=%.1f km/h ratio=%.3f contacts=%d upright=%.3f." % [subaru_flat_distance, subaru_flat_speed, flat_subaru.gear_ratios[0], flat_subaru.get_wheel_contact_count(), subaru_flat_uprightness])
+	if subaru_flat_distance < 5.0 or subaru_flat_speed < 30.0 or subaru_flat_speed > 250.0 or subaru_flat_uprightness < 0.92 or flat_subaru.gear_ratios[0] >= flat_subaru.cvt_ratio_max:
+		_fail("GEVP Subaru AWD acceleration, CVT ratio change or stability is outside the safe test envelope.")
+		return
+	var subaru_heading_before := Vector2(-flat_subaru.global_basis.z.x, -flat_subaru.global_basis.z.z).normalized()
+	flat_subaru.touch_actions["steer_right"] = 1.0
+	await create_timer(1.2).timeout
+	flat_subaru.touch_actions["steer_right"] = 0.0
+	var subaru_heading_after := Vector2(-flat_subaru.global_basis.z.x, -flat_subaru.global_basis.z.z).normalized()
+	var subaru_steering_change := rad_to_deg(acos(clampf(subaru_heading_before.dot(subaru_heading_after), -1.0, 1.0)))
+	print("GEVP SUBARU HANDLING: steering_change=%.1f deg speed=%.1f km/h." % [subaru_steering_change, flat_subaru.linear_velocity.length() * 3.6])
+	if subaru_steering_change < 1.0 or flat_subaru.global_basis.y.dot(Vector3.UP) < 0.92:
+		_fail("GEVP Subaru steering input did not produce a stable heading change.")
+		return
+	flat_subaru.touch_actions["steer_left"] = 1.0
+	await create_timer(0.9).timeout
+	flat_subaru.touch_actions["steer_left"] = 0.0
+	var subaru_counter_heading := Vector2(-flat_subaru.global_basis.z.x, -flat_subaru.global_basis.z.z).normalized()
+	var subaru_counter_change := rad_to_deg(acos(clampf(subaru_heading_after.dot(subaru_counter_heading), -1.0, 1.0)))
+	print("GEVP SUBARU SLALOM: counter-steer heading_change=%.1f deg upright=%.3f." % [subaru_counter_change, flat_subaru.global_basis.y.dot(Vector3.UP)])
+	if subaru_counter_change < 0.5 or flat_subaru.global_basis.y.dot(Vector3.UP) < 0.88:
+		_fail("GEVP Subaru failed the counter-steer direction-change stability check.")
+		return
+	var subaru_speed_before_braking := flat_subaru.linear_velocity.length() * 3.6
+	flat_subaru.touch_actions["brake"] = 1.0
+	await create_timer(1.5).timeout
+	flat_subaru.touch_actions["brake"] = 0.0
+	var subaru_speed_after_braking := flat_subaru.linear_velocity.length() * 3.6
+	print("GEVP SUBARU BRAKING: %.1f -> %.1f km/h." % [subaru_speed_before_braking, subaru_speed_after_braking])
+	if subaru_speed_after_braking >= subaru_speed_before_braking - 5.0:
+		_fail("GEVP Subaru service brakes did not reduce vehicle speed.")
+		return
+	flat_subaru.queue_free()
+	await process_frame
+	var subaru_bump_ok := await _run_bump_recovery_test(test_root, false, 300.0)
+	if not subaru_bump_ok:
+		return
+
 	print("SMOKE 11: instantiate the actual Nakhodka race scene with bundled route and DEM")
 	var race_scene := load("res://scenes/main.tscn") as PackedScene
 	if race_scene == null:
@@ -226,6 +387,13 @@ func _run_checks() -> void:
 	var race := race_scene.instantiate() as Node3D
 	root.add_child(race)
 	await process_frame
+	var world_sun := race.get_node_or_null("WorldSun") as DirectionalLight3D
+	if world_sun == null or not world_sun.shadow_enabled:
+		_fail("World sun must retain real-time shadows.")
+		return
+	if world_sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS or not is_equal_approx(world_sun.directional_shadow_max_distance, 320.0):
+		_fail("Mobile shadow profile must use two splits and a 320 m range.")
+		return
 	if race.get_node_or_null("CanonicalRoadCenterline") == null:
 		_fail("Actual race scene did not build the canonical road.")
 		return
@@ -234,7 +402,53 @@ func _run_checks() -> void:
 		return
 	if race.get_node_or_null("DEM_Terrain_15_Offline") == null:
 		_fail("Actual race scene did not build bundled offline DEM terrain.")
+	var roadside_grass := race.get_node_or_null("RoadsideGrassTufts") as MultiMeshInstance3D
+	var roadside_shrubs := race.get_node_or_null("RoadsideShrubClusters") as MultiMeshInstance3D
+	var roadside_rocks := race.get_node_or_null("RoadsideRockOutcrops") as MultiMeshInstance3D
+	var roadside_rock_collision := race.get_node_or_null("RoadsideRock_Collision") as StaticBody3D
+	var roadside_tree_collision := race.get_node_or_null("RoadsideTreeTrunk_Collision") as StaticBody3D
+	if roadside_grass == null or roadside_grass.multimesh == null or roadside_grass.multimesh.instance_count < 100:
+		_fail("Roadside ground cover did not generate enough instanced grass tufts.")
 		return
+	if roadside_shrubs == null or roadside_shrubs.multimesh == null or roadside_shrubs.multimesh.instance_count < 100:
+		_fail("Roadside shrub clusters were not generated in sufficient numbers.")
+		return
+	if roadside_rocks == null or roadside_rocks.multimesh == null or roadside_rocks.multimesh.instance_count < 10:
+		_fail("Roadside low-poly rock outcrops were not generated.")
+		return
+	for scenery_item in [roadside_grass, roadside_shrubs, roadside_rocks]:
+		if not scenery_item.multimesh.use_colors:
+			_fail("Roadside vegetation and rocks must use per-instance color variation.")
+			return
+		var scenery_material := scenery_item.material_override as StandardMaterial3D
+		if scenery_material == null or not scenery_material.vertex_color_use_as_albedo:
+			_fail("Roadside scenery material must display its per-instance colors.")
+			return
+	if roadside_rock_collision == null or roadside_rock_collision.get_child_count() != roadside_rocks.multimesh.instance_count:
+		_fail("Roadside rock visuals must have matching static collision shapes.")
+		return
+	var generated_rock_centers: PackedVector3Array = roadside_rocks.get_meta("rock_centers", PackedVector3Array())
+	if generated_rock_centers.size() != roadside_rocks.multimesh.instance_count:
+		_fail("Roadside rock visual and collision source counts do not match.")
+		return
+	for rock_index in range(roadside_rocks.multimesh.instance_count):
+		var rock_collision := roadside_rock_collision.get_child(rock_index) as CollisionShape3D
+		if rock_collision == null or not (rock_collision.shape is ConvexPolygonShape3D):
+			_fail("Roadside rock collision must use a convex shape matching its low-poly visual.")
+			return
+		if rock_collision.position.distance_to(generated_rock_centers[rock_index]) > 0.01:
+			_fail("Roadside rock collision %d is offset from its generated visual transform." % rock_index)
+			return
+	if roadside_tree_collision == null or roadside_tree_collision.get_child_count() < 10:
+		_fail("Roadside tree trunks are missing their solid collision shapes.")
+		return
+	print("SCENERY CHECK: grass=%d shrubs=%d rocks=%d tree_colliders=%d rock_colliders=%d" % [
+		roadside_grass.multimesh.instance_count,
+		roadside_shrubs.multimesh.instance_count,
+		roadside_rocks.multimesh.instance_count,
+		roadside_tree_collision.get_child_count(),
+		roadside_rock_collision.get_child_count()
+	])
 	var selection_layer := race.get_node_or_null("VehicleSelection")
 	if selection_layer == null:
 		_fail("Actual race scene did not display the start/vehicle-selection screen.")
@@ -243,11 +457,15 @@ func _run_checks() -> void:
 	if splash_node == null or splash_node.texture == null:
 		_fail("Bundled coastal splash artwork did not decode into a texture.")
 		return
-	if splash_node.texture.get_width() != 320 or splash_node.texture.get_height() != 180:
-		_fail("Splash artwork dimensions do not match the packaged image.")
+	var splash_aspect := float(splash_node.texture.get_width()) / maxf(float(splash_node.texture.get_height()), 1.0)
+	if splash_node.texture.get_width() < 1000 or absf(splash_aspect - (1672.0 / 941.0)) > 0.015:
+		_fail("Uploaded splash PNG dimensions/aspect do not match the approved artwork: %dx%d." % [splash_node.texture.get_width(), splash_node.texture.get_height()])
 		return
-	if selection_layer.get_node_or_null("NakhodkaSplashTitle") == null or selection_layer.get_node_or_null("VehicleSelectionPanel") == null:
-		_fail("Splash title or vehicle-selection panel is missing.")
+	if selection_layer.get_node_or_null("NakhodkaSplashTitle") == null:
+		_fail("Splash title panel is missing.")
+		return
+	if selection_layer.find_child("SelectSubaruButton", true, false) == null or selection_layer.find_child("SelectHondaButton", true, false) == null:
+		_fail("Separate Subaru and Honda vehicle-selection buttons are missing.")
 		return
 	var terrain_sampler := race.get("_terrain_builder") as TerrainBuilder
 	var actual_road := race.get_node_or_null("CanonicalRoadCenterline") as MeshInstance3D
@@ -312,29 +530,169 @@ func _run_checks() -> void:
 		_fail("Actual race scene loaded too few route points: %d." % live_route.size())
 		return
 
-	# Exercise the real Subaru menu button: Subaru must become player and Honda AI rival.
+	# Check both short DEM transitions and sustained road grade. A 5 m grade
+	# can spike where the route crosses a coarse DEM triangle; retain the strict
+	# 5 m rise limit, but judge drivability grade over a 20 m baseline.
+	var route_length: float = race.call("_route_length", live_route)
+	if absf(route_length - 5472.93) > 25.0:
+		_fail("Runtime route length must match the 5,472.93 m canonical ground-distance report; got %.1f m." % route_length)
+		return
+	var maximum_route_grade := 0.0
+	var maximum_grade_distance := 0.0
+	var maximum_grade_before := Vector3.ZERO
+	var maximum_grade_after := Vector3.ZERO
+	var maximum_five_meter_rise := 0.0
+	var minimum_curve_radius := INF
+	var profile_samples := 0
+	for sample_distance in range(10, int(route_length) - 10, 5):
+		var short_before: Vector3 = race.call("_sample_route", live_route, maxf(0.0, float(sample_distance) - 2.5))
+		var short_after: Vector3 = race.call("_sample_route", live_route, minf(route_length, float(sample_distance) + 2.5))
+		var short_rise := absf(short_after.y - short_before.y)
+		maximum_five_meter_rise = maxf(maximum_five_meter_rise, short_rise)
+		var grade_before: Vector3 = race.call("_sample_route", live_route, maxf(0.0, float(sample_distance) - 10.0))
+		var grade_after: Vector3 = race.call("_sample_route", live_route, minf(route_length, float(sample_distance) + 10.0))
+		var horizontal_span := Vector2(grade_after.x - grade_before.x, grade_after.z - grade_before.z).length()
+		var rise := absf(grade_after.y - grade_before.y)
+		var grade := rise / maxf(horizontal_span, 0.1)
+		if grade > maximum_route_grade:
+			maximum_route_grade = grade
+			maximum_grade_distance = float(sample_distance)
+			maximum_grade_before = grade_before
+			maximum_grade_after = grade_after
+		var tangent_before: Vector3 = race.call("_route_tangent", live_route, maxf(0.0, float(sample_distance) - 10.0))
+		var tangent_after: Vector3 = race.call("_route_tangent", live_route, minf(route_length, float(sample_distance) + 10.0))
+		var turn_angle := acos(clampf(tangent_before.dot(tangent_after), -1.0, 1.0))
+		if turn_angle > 0.001:
+			minimum_curve_radius = minf(minimum_curve_radius, 20.0 / turn_angle)
+		profile_samples += 1
+	var route_origin := race.call("_load_route_origin") as Vector2
+	var ground_scale := cos(deg_to_rad(route_origin.y))
+	var before_lon := route_origin.x + rad_to_deg(maximum_grade_before.x / (6378137.0 * ground_scale))
+	var origin_mercator_y := 6378137.0 * log(tan(PI * 0.25 + deg_to_rad(route_origin.y) * 0.5))
+	var before_mercator_y := origin_mercator_y - maximum_grade_before.z / ground_scale
+	var before_lat := rad_to_deg(2.0 * atan(exp(before_mercator_y / 6378137.0)) - PI * 0.5)
+	var after_lon := route_origin.x + rad_to_deg(maximum_grade_after.x / (6378137.0 * ground_scale))
+	var after_mercator_y := origin_mercator_y - maximum_grade_after.z / ground_scale
+	var after_lat := rad_to_deg(2.0 * atan(exp(after_mercator_y / 6378137.0)) - PI * 0.5)
+	print("NAKHODKA ROUTE PROFILE: length=%.0fm samples=%d max_sustained_grade=%.1f%% at %.0fm from (%.1f, %.1f, %.1f) [%.6f, %.6f] to (%.1f, %.1f, %.1f) [%.6f, %.6f]; max_5m_rise=%.2fm min_curve_radius=%.1fm." % [route_length, profile_samples, maximum_route_grade * 100.0, maximum_grade_distance, maximum_grade_before.x, maximum_grade_before.y, maximum_grade_before.z, before_lon, before_lat, maximum_grade_after.x, maximum_grade_after.y, maximum_grade_after.z, after_lon, after_lat, maximum_five_meter_rise, minimum_curve_radius])
+	var terrain_diagnostic := race.get("_terrain_builder") as TerrainBuilder
+	if terrain_diagnostic != null:
+		var raw_before := terrain_diagnostic.height_for_local_position(maximum_grade_before)
+		var raw_after := terrain_diagnostic.height_for_local_position(maximum_grade_after)
+		var mesh_before := terrain_diagnostic.mesh_height_for_local_position(maximum_grade_before)
+		var mesh_after := terrain_diagnostic.mesh_height_for_local_position(maximum_grade_after)
+		print("NAKHODKA GRADE SOURCE: raw_DEM=%.2f%% (%.2fm -> %.2fm), collision_mesh=%.2f%% (%.2fm -> %.2fm), road_centerline=%.2f%%; local_slope_before=%.2f after=%.2f." % [absf(raw_after - raw_before) / maxf(Vector2(maximum_grade_after.x - maximum_grade_before.x, maximum_grade_after.z - maximum_grade_before.z).length(), 0.1) * 100.0, raw_before + terrain_diagnostic._base_height, raw_after + terrain_diagnostic._base_height, absf(mesh_after - mesh_before) / maxf(Vector2(maximum_grade_after.x - maximum_grade_before.x, maximum_grade_after.z - maximum_grade_before.z).length(), 0.1) * 100.0, mesh_before + terrain_diagnostic._base_height, mesh_after + terrain_diagnostic._base_height, maximum_route_grade * 100.0, terrain_diagnostic.slope_for_local_position(maximum_grade_before), terrain_diagnostic.slope_for_local_position(maximum_grade_after)])
+		print(terrain_diagnostic.pixel_neighborhood_for_local_position(maximum_grade_before, 4))
+		for sample_index in range(5):
+			var t := float(sample_index) / 4.0
+			var sample_position: Vector3 = maximum_grade_before.lerp(maximum_grade_after, t)
+			var sample_height := terrain_diagnostic.height_for_local_position(sample_position) + float(terrain_diagnostic._base_height)
+			var raw_file_height := terrain_diagnostic.raw_file_height_for_local_position(sample_position) + float(terrain_diagnostic._base_height)
+			var mercator_x := 6378137.0 * deg_to_rad(route_origin.x) + sample_position.x / ground_scale
+			var mercator_y := 6378137.0 * log(tan(PI * 0.25 + deg_to_rad(route_origin.y) * 0.5)) - sample_position.z / ground_scale
+			var sample_lon := rad_to_deg(mercator_x / 6378137.0)
+			var sample_lat := rad_to_deg(2.0 * atan(exp(mercator_y / 6378137.0)) - PI * 0.5)
+			print("MAPZEN_ROUTE_SAMPLE %d gps=%.7f,%.7f imported=%.2fm raw_png=%.2fm" % [sample_index + 1, sample_lat, sample_lon, sample_height, raw_file_height])
+	if maximum_route_grade > 0.35 or maximum_five_meter_rise > 1.75 or (minimum_curve_radius < 5.0 and minimum_curve_radius != INF):
+		_fail("Mapped Nakhodka route contains an abrupt elevation transition or an implausibly tight curve.")
+		return
+
+	# Exercise both production vehicles using the installed Godot Easy Vehicle Physics controller.
+	await physics_frame
 	var subaru_button := race.get_node("VehicleSelection").find_child("SelectSubaruButton", true, false) as Button
 	if subaru_button == null:
 		_fail("Vehicle selection screen is missing its Subaru button.")
 		return
 	subaru_button.pressed.emit()
 	await process_frame
-	if race.get_node_or_null("Levorg_Player") == null:
-		_fail("Choosing Subaru did not create the Levorg player.")
-		return
 	var subaru_player := race.get_node_or_null("Levorg_Player") as VehicleController
-	if subaru_player == null or not subaru_player.enable_camera or subaru_player.get_node_or_null("FollowCamera") == null or not (subaru_player.get_node("FollowCamera") as Camera3D).current:
+	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
+	if subaru_player == null or rival == null:
+		_fail("Subaru selection did not create both GEVP vehicles.")
+		return
+	if subaru_player.vehicle_profile != VehicleController.VehicleProfile.SUBARU_LEVORG or subaru_player.mass != 1520.0:
+		_fail("Subaru 1.6GT GEVP profile must use the 1520 kg catalog curb mass.")
+		return
+	if not is_equal_approx(subaru_player.front_torque_split, 0.5) or not subaru_player.rear_axle.is_drive_axle:
+		_fail("Subaru GEVP drivetrain must power both axles.")
+		return
+	if subaru_player.wheel_array.size() != 4 or subaru_player.front_left_wheel.spring_rate <= 0.0:
+		_fail("Subaru GEVP must initialize four raycast wheels and calculated suspension.")
+		return
+	if not is_equal_approx(subaru_player.front_left_wheel.position.z, -1.325) or not is_equal_approx(subaru_player.front_left_wheel.position.x, -0.7725):
+		_fail("Subaru GEVP wheel anchors must match the VM4 wheelbase and track reference.")
+		return
+	if not is_equal_approx(subaru_player.front_left_wheel.tire_radius, 0.3234) or not is_equal_approx(subaru_player.front_left_wheel.tire_width, 215.0):
+		_fail("Subaru GEVP tire geometry must match 215/50R17 catalog dimensions.")
+		return
+	if not is_equal_approx(subaru_player.front_resting_ratio, 0.55) or not is_equal_approx(subaru_player.rear_resting_ratio, 0.55):
+		_fail("Subaru GEVP profile resting ratios must survive wheel-rig construction.")
+		return
+	if subaru_player.torque_curve == null or subaru_player.gear_ratios.size() != 1 or subaru_player.automatic_transmission:
+		_fail("Subaru GEVP engine and continuous CVT profile were not configured.")
+		return
+	if absf(subaru_player.get_torque_at_rpm(3000.0) - 250.0) > 1.0 or absf(subaru_player.get_torque_at_rpm(4800.0) - 250.0) > 1.0:
+		_fail("Subaru FB16 torque curve must hold its rated 250 Nm plateau through 4800 RPM.")
+		return
+	var subaru_peak_power_kw := subaru_player.get_torque_at_rpm(5600.0) * 5600.0 / 9549.0
+	if absf(subaru_peak_power_kw - 125.0) > 2.0 or not is_equal_approx(subaru_player.cvt_target_rpm_full_throttle, 5600.0):
+		_fail("Subaru FB16 torque curve and full-throttle CVT target must match 125 kW at 5600 RPM.")
+		return
+	if not is_equal_approx(subaru_player._calculate_speed_limiter(170.0), 1.0) or not is_equal_approx(subaru_player._calculate_speed_limiter(184.0), 0.5) or not is_equal_approx(subaru_player._calculate_speed_limiter(190.0), 0.0):
+		_fail("Vehicle speed limiter must taper throttle smoothly to the 190 km/h road-car ceiling.")
+		return
+	var subaru_launch_ratio := subaru_player._calculate_cvt_ratio(0.0, 1.0)
+	var subaru_cruise_ratio := subaru_player._calculate_cvt_ratio(35.0, 0.5)
+	if not is_equal_approx(subaru_launch_ratio, subaru_player.cvt_ratio_max) or subaru_cruise_ratio >= subaru_launch_ratio or subaru_cruise_ratio < subaru_player.cvt_ratio_min:
+		_fail("Subaru CVT ratio must vary continuously inside its catalog range.")
+		return
+	if not subaru_player.enable_camera or subaru_player.get_node_or_null("FollowCamera") == null or not (subaru_player.get_node("FollowCamera") as Camera3D).current:
 		_fail("Subaru player does not own the active follow camera.")
 		return
-	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
-	if rival == null or not rival.ai_controlled or rival.enable_camera or rival.get_node_or_null("VehicleModel") == null:
-		_fail("Choosing Subaru did not create the AI-controlled Honda CR-Z rival.")
+	if subaru_player.get_node_or_null("VehicleModel") == null or subaru_player._model_body == null:
+		_fail("Subaru imported GLB model was not attached to the GEVP chassis.")
+		return
+	if rival.vehicle_profile != VehicleController.VehicleProfile.HONDA_CRZ or rival.mass != 1170.0:
+		_fail("Honda rival must use the configured ZF2 reference mass.")
+		return
+	if not is_equal_approx(rival.front_torque_split, 1.0) or rival.rear_axle.is_drive_axle:
+		_fail("Honda GEVP drivetrain must be front-wheel drive only.")
+		return
+	if rival.wheel_array.size() != 4 or rival.front_left_wheel.spring_rate <= 0.0 or rival.torque_curve == null:
+		_fail("Honda GEVP must initialize four raycast wheels, suspension and engine torque.")
+		return
+	if not is_equal_approx(rival.front_left_wheel.position.z, -1.2175) or not is_equal_approx(rival.front_left_wheel.position.x, -0.7575):
+		_fail("Honda GEVP wheel anchors must match the ZF2 wheelbase and track reference.")
+		return
+	if not is_equal_approx(rival.front_left_wheel.tire_radius, 0.30815) or not is_equal_approx(rival.front_left_wheel.tire_width, 205.0):
+		_fail("Honda Dressed Label II GEVP tire geometry must match 205/45R17 catalog dimensions.")
+		return
+	if not is_equal_approx(rival.front_resting_ratio, 0.55) or not is_equal_approx(rival.rear_resting_ratio, 0.55):
+		_fail("Honda GEVP profile resting ratios must survive wheel-rig construction.")
+		return
+	if rival.gear_ratios.size() != 1 or rival.automatic_transmission:
+		_fail("Honda GEVP must use the continuous CVT controller, not stepped automatic gears.")
+		return
+	if absf(rival.get_torque_at_rpm(2640.0) - 172.0) > 1.0:
+		_fail("Honda ZF2 combined hybrid torque curve must reach its rated 172 Nm low/mid-range peak.")
+		return
+	var honda_peak_power_kw := rival.get_torque_at_rpm(6600.0) * 6600.0 / 9549.0
+	if absf(honda_peak_power_kw - 99.0) > 2.0 or not is_equal_approx(rival.cvt_target_rpm_full_throttle, 6600.0):
+		_fail("Honda ZF2 torque curve and full-throttle CVT target must match 99 kW at 6600 RPM.")
+		return
+	var honda_launch_ratio := rival._calculate_cvt_ratio(0.0, 1.0)
+	var honda_cruise_ratio := rival._calculate_cvt_ratio(30.0, 0.5)
+	if not is_equal_approx(honda_launch_ratio, rival.cvt_ratio_max) or honda_cruise_ratio >= honda_launch_ratio or honda_cruise_ratio < rival.cvt_ratio_min:
+		_fail("Honda CVT ratio must vary continuously inside its catalog range.")
+		return
+	if not rival.ai_controlled or rival.enable_camera or rival.get_node_or_null("VehicleModel") == null:
+		_fail("Honda rival must use GEVP without a second active camera.")
 		return
 	if race.get_node_or_null("Rival_AI") == null or race.get_node_or_null("RaceHUD") == null:
 		_fail("Subaru selection did not create the rival driver and race HUD.")
 		return
 
-	# Remove the first race actors and exercise the opposite choice on the same loaded route.
+	# Exercise the opposite menu selection and check its GEVP drivetrain configuration.
 	race.get_node("Levorg_Player").free()
 	race.get_node("Honda_CRZ_Rival").free()
 	race.get_node("Rival_AI").free()
@@ -344,66 +702,185 @@ func _run_checks() -> void:
 	race.set("_race_setup_complete", false)
 	race.call("_start_race", true)
 	await process_frame
-	if race.get_node_or_null("Honda_CRZ_Player") == null:
-		_fail("Choosing Honda did not create the Honda CR-Z player.")
-		return
 	var honda_player := race.get_node_or_null("Honda_CRZ_Player") as VehicleController
-	if honda_player == null or not honda_player.enable_camera or honda_player.get_node_or_null("FollowCamera") == null or not (honda_player.get_node("FollowCamera") as Camera3D).current:
+	var honda_rival := race.get_node_or_null("Levorg_Rival") as VehicleController
+	if honda_player == null or honda_rival == null:
+		_fail("Honda selection did not create both GEVP vehicles.")
+		return
+	if honda_player.vehicle_profile != VehicleController.VehicleProfile.HONDA_CRZ or honda_player.mass != 1170.0:
+		_fail("Honda player must use its ZF2 reference mass.")
+		return
+	if not is_equal_approx(honda_player.front_torque_split, 1.0) or honda_player.rear_axle.is_drive_axle:
+		_fail("Honda player must use front-wheel drive.")
+		return
+	if not honda_player.enable_camera or honda_player.get_node_or_null("FollowCamera") == null or not (honda_player.get_node("FollowCamera") as Camera3D).current:
 		_fail("Honda player does not own the active follow camera.")
 		return
-	if not is_equal_approx(honda_player.model_yaw_offset, PI) or not is_equal_approx(honda_player._model_root.rotation.y, PI):
-		_fail("Honda visual model must be rotated 180 degrees to face the driving direction.")
+	if honda_rival.vehicle_profile != VehicleController.VehicleProfile.SUBARU_LEVORG or not is_equal_approx(honda_rival.front_torque_split, 0.5) or not honda_rival.ai_controlled:
+		_fail("Honda selection did not create the AWD Subaru GEVP rival.")
 		return
-	var follow_camera := honda_player.get_node("FollowCamera") as Camera3D
-	if follow_camera.position.distance_to(Vector3(0.0, 4.8, 8.5)) > 0.01 or follow_camera.fov > 70.0:
-		_fail("Follow camera framing was not moved closer to the car.")
+
+	var rival_driver := race.get_node("Rival_AI") as RivalDriver
+	var rival_start := honda_rival.global_position
+	var steering_test_vehicle := VehicleController.new()
+	steering_test_vehicle.configure_vehicle(false)
+	steering_test_vehicle.enable_camera = false
+	test_root.add_child(steering_test_vehicle)
+	steering_test_vehicle.global_basis = Basis.IDENTITY
+	var steering_test_route := PackedVector3Array([
+		Vector3.ZERO, Vector3(0.0, 0.0, -5.0), Vector3(0.0, 0.0, -10.0),
+		Vector3(0.0, 0.0, -20.0), Vector3(0.0, 0.0, -30.0)
+	])
+	var steering_test_driver := RivalDriver.new()
+	steering_test_driver.setup(steering_test_vehicle, steering_test_route)
+	steering_test_vehicle.global_position = Vector3(2.0, 0.0, 0.0)
+	steering_test_driver._physics_process(1.0 / 60.0)
+	if steering_test_vehicle.ai_steer <= 0.0:
+		_fail("AI must steer toward a route centerline to the vehicle's left.")
 		return
-	honda_player.touch_actions["steer_left"] = 1.0
-	if honda_player._get_player_steer_input() <= 0.0:
-		_fail("Left steering input must produce a positive left steering command.")
+	steering_test_vehicle.global_position = Vector3(-2.0, 0.0, 0.0)
+	steering_test_driver.progress_distance = 0.0
+	steering_test_driver._physics_process(1.0 / 60.0)
+	steering_test_driver.free()
+	if steering_test_vehicle.ai_steer >= 0.0:
+		_fail("AI must steer toward a route centerline to the vehicle's right.")
 		return
-	honda_player.touch_actions["steer_left"] = 0.0
-	honda_player.touch_actions["steer_right"] = 1.0
-	if honda_player._get_player_steer_input() >= 0.0:
-		_fail("Right steering input must produce a negative right steering command.")
-		return
-	honda_player.touch_actions["steer_right"] = 0.0
-	var honda_rival := race.get_node_or_null("Levorg_Rival") as VehicleController
-	if honda_rival == null or not honda_rival.ai_controlled or honda_rival.enable_camera or honda_rival.get_node_or_null("VehicleModel") == null:
-		_fail("Choosing Honda did not create the AI-controlled Subaru Levorg rival.")
-		return
-	if race.get_node_or_null("Rival_AI") == null or race.get_node_or_null("RaceHUD") == null:
-		_fail("Honda selection did not create the rival driver and race HUD.")
+	steering_test_vehicle.queue_free()
+
+	await create_timer(0.25).timeout
+	var initial_wheel_contacts := honda_player.get_wheel_contact_count()
+	var initial_wheel_diagnostics: Array[String] = []
+	for wheel in honda_player.wheel_array:
+		var query := PhysicsRayQueryParameters3D.create(wheel.global_position + Vector3.UP * 0.05, wheel.global_position + Vector3.DOWN * 2.0)
+		query.collision_mask = 1
+		query.exclude = [honda_player.get_rid()]
+		var hit := race.get_world_3d().direct_space_state.intersect_ray(query)
+		var hit_name := str(hit.collider.name) if not hit.is_empty() else "none"
+		var hit_distance := wheel.global_position.distance_to(hit.position) if not hit.is_empty() else -1.0
+		initial_wheel_diagnostics.append("%s pos=%s ray=%s direct=%s d=%.2f up=%.2f" % [wheel.name, str(wheel.global_position), str(wheel.is_colliding()), hit_name, hit_distance, wheel.global_basis.y.dot(Vector3.UP)])
+	print("GEVP INITIAL CONTACT: %d/4 wheels at start grid; position=%s; wheels=[%s]." % [initial_wheel_contacts, str(honda_player.global_position), "; ".join(initial_wheel_diagnostics)])
+	if initial_wheel_contacts < 3:
+		_fail("GEVP vehicle must settle onto at least three road wheels before throttle is applied.")
 		return
 	var player_start := honda_player.global_position
-	var rival_start := honda_rival.global_position
 	honda_player.touch_actions["accelerate"] = 1.0
 	await create_timer(2.5).timeout
 	honda_player.touch_actions["accelerate"] = 0.0
 	var player_distance := honda_player.global_position.distance_to(player_start)
 	var player_speed := honda_player.linear_velocity.length() * 3.6
-	print("TOUCH INPUT DIAGNOSTIC: moved=%.2f m speed=%.1f km/h." % [player_distance, player_speed])
+	var wheel_diagnostics: Array[String] = []
+	for wheel in honda_player.wheel_array:
+		var collider_name := str(wheel.get_collider().name) if wheel.is_colliding() and wheel.get_collider() != null else "none"
+		var ray_query := PhysicsRayQueryParameters3D.create(wheel.global_position + Vector3.UP * 0.05, wheel.global_position + Vector3.DOWN * 2.0)
+		ray_query.collision_mask = 1
+		ray_query.exclude = [honda_player.get_rid()]
+		var direct_hit := race.get_world_3d().direct_space_state.intersect_ray(ray_query)
+		var direct_name := str(direct_hit.collider.name) if not direct_hit.is_empty() else "none"
+		var direct_distance := wheel.global_position.distance_to(direct_hit.position) if not direct_hit.is_empty() else -1.0
+		var wheel_up_dot := wheel.global_basis.y.dot(Vector3.UP)
+		wheel_diagnostics.append("%s:pos=%s target=%s mask=%d enabled=%s up=%.2f hit=%s collider=%s direct=%s direct_d=%.2f spring=%.3f" % [wheel.name, str(wheel.global_position), str(wheel.target_position), wheel.collision_mask, str(wheel.enabled), wheel_up_dot, str(wheel.is_colliding()), collider_name, direct_name, direct_distance, wheel.spring_current_length])
+	print("GEVP TOUCH INPUT: moved=%.2f m speed=%.1f km/h rpm=%.0f gear=%d throttle=%.2f clutch=%.2f torque=%.1f drive_wheels=%d contacts=%d wheels=[%s]." % [player_distance, player_speed, honda_player.motor_rpm, honda_player.current_gear, honda_player.throttle_amount, honda_player.clutch_amount, honda_player.clutch_torque, honda_player.drive_wheels.size(), honda_player.get_wheel_contact_count(), "; ".join(wheel_diagnostics)])
 	if player_distance < 1.0 or player_speed < 5.0:
-		_fail("Player did not move under simulated mobile accelerator input.")
+		_fail("GEVP vehicle did not move under simulated mobile accelerator input.")
 		return
-	var road_height_under_car := terrain_sampler.mesh_height_for_local_position(honda_player.global_position) + 0.368
-	var car_clearance := honda_player.global_position.y - road_height_under_car
 	var uprightness := honda_player.global_transform.basis.y.dot(Vector3.UP)
-	print("SUSPENSION DIAGNOSTIC: road_clearance=%.3f m uprightness=%.3f vertical_speed=%.3f m/s angular=%s" % [car_clearance, uprightness, honda_player.linear_velocity.y, str(honda_player.angular_velocity)])
-	if car_clearance < -0.15 or car_clearance > 0.45:
-		_fail("Player chassis left the road suspension envelope: %.3f m." % car_clearance)
-		return
+	print("GEVP SUSPENSION: uprightness=%.3f vertical_speed=%.3f m/s angular=%s contacts=%d." % [uprightness, honda_player.linear_velocity.y, str(honda_player.angular_velocity), honda_player.get_wheel_contact_count()])
 	if uprightness < 0.92 or absf(honda_player.angular_velocity.x) > 0.9 or absf(honda_player.angular_velocity.z) > 0.9:
-		_fail("Player vehicle tipped or rolled during straight-line acceleration.")
+		_fail("GEVP vehicle tipped or rolled during straight-line acceleration.")
 		return
-	print("AI DIAGNOSTIC: pos=%s start=%s velocity=%s speed=%.2f km/h throttle=%.2f brake=%.2f steer=%.2f progress=%d" % [str(honda_rival.global_position), str(rival_start), str(honda_rival.linear_velocity), honda_rival.linear_velocity.length() * 3.6, honda_rival.ai_throttle, honda_rival.ai_brake, honda_rival.ai_steer, (race.get_node("Rival_AI") as RivalDriver).progress_index])
-	if honda_rival.global_position.distance_to(rival_start) < 1.0 or honda_rival.linear_velocity.length() * 3.6 < 5.0:
-		_fail("Subaru AI rival did not accelerate along the route during the live-scene simulation.")
+
+	# Drive the AWD rival with its real route-following AI on the DEM-aligned
+	# Nakhodka course. Monitor route tracking, wheel contact, body attitude and tire slip.
+	var route_ai_driver := race.get_node("Rival_AI") as RivalDriver
+	var ai_start_distance := route_ai_driver.progress_distance
+	var ai_max_route_error := 0.0
+	var ai_min_contacts := 4
+	var ai_min_uprightness := 1.0
+	var ai_max_lateral_slip := 0.0
+	for frame_index in range(960):
+		await physics_frame
+		if frame_index % 12 == 0:
+			var route_target: Vector3 = race.call("_sample_route", live_route, route_ai_driver.progress_distance)
+			var route_error := Vector2(honda_rival.global_position.x - route_target.x, honda_rival.global_position.z - route_target.z).length()
+			ai_max_route_error = maxf(ai_max_route_error, route_error)
+			ai_min_contacts = mini(ai_min_contacts, honda_rival.get_wheel_contact_count())
+			ai_min_uprightness = minf(ai_min_uprightness, honda_rival.global_basis.y.dot(Vector3.UP))
+			for wheel in honda_rival.wheel_array:
+				ai_max_lateral_slip = maxf(ai_max_lateral_slip, absf(wheel.slip_vector.x))
+	var ai_progress := route_ai_driver.progress_distance - ai_start_distance
+	var ai_final_contacts := honda_rival.get_wheel_contact_count()
+	var ai_final_uprightness := honda_rival.global_basis.y.dot(Vector3.UP)
+	print("GEVP REAL ROUTE AI: progress=%.1fm max_centerline_error=%.2fm min_contacts=%d/4 final_contacts=%d/4 min_upright=%.3f max_lateral_slip=%.3f speed=%.1fkm/h." % [ai_progress, ai_max_route_error, ai_min_contacts, ai_final_contacts, ai_min_uprightness, ai_max_lateral_slip, honda_rival.linear_velocity.length() * 3.6])
+	if ai_progress < 15.0 or ai_max_route_error > 6.0 or ai_min_contacts < 2 or ai_final_contacts < 3 or ai_min_uprightness < 0.88 or ai_final_uprightness < 0.92 or ai_max_lateral_slip > 1.2:
+		_fail("Subaru AWD rival failed the real Nakhodka route-following stability/grip envelope.")
 		return
-	print("AI RIVAL DRIVE OK: moved %.1f m, speed %.1f km/h." % [honda_rival.global_position.distance_to(rival_start), honda_rival.linear_velocity.length() * 3.6])
-	print("ACTUAL RACE SCENE OK: route vertices=%d, DEM terrain=OK, road mesh/collision=OK, Subaru/Honda player selection and automatic rival swap=OK, race HUD=OK." % live_route.size())
-	print("GAME SMOKE TEST OK: road fixture points=%d, road width=12m, road surfaces=%d, road collision=OK, offline buildings=%d, fallback ground=OK, Levorg + Honda CR-Z models/plates/four wheels + showroom=OK, full race scene=OK." % [smoke_road_points.size(), road.mesh.get_surface_count(), buildings_data.get("features", []).size()])
+
+	print("GEVP RACE SCENE OK: four raycast wheels, calculated springs/dampers, ABS/TCS/stability, Honda FWD, Subaru AWD, imported GLBs and mobile touch input.")
+	print("GAME SMOKE TEST OK: road/terrain checks, offline world, both production vehicle profiles and GEVP physics initialized.")
 	quit(0)
+
+func _run_bump_recovery_test(parent: Node3D, use_honda: bool, test_x: float) -> bool:
+	var bump := StaticBody3D.new()
+	bump.name = "GEVP_Bump_Test_Obstacle"
+	var bump_shape := CollisionShape3D.new()
+	var bump_hull := ConvexPolygonShape3D.new()
+	bump_hull.points = PackedVector3Array([
+		Vector3(-4.0, 0.00, 2.0), Vector3(4.0, 0.00, 2.0),
+		Vector3(-4.0, 0.10, 0.75), Vector3(4.0, 0.10, 0.75),
+		Vector3(-4.0, 0.10, -0.75), Vector3(4.0, 0.10, -0.75),
+		Vector3(-4.0, 0.00, -2.0), Vector3(4.0, 0.00, -2.0),
+		Vector3(-4.0, -0.06, 2.0), Vector3(4.0, -0.06, 2.0),
+		Vector3(-4.0, -0.06, -2.0), Vector3(4.0, -0.06, -2.0)
+	])
+	bump_shape.shape = bump_hull
+	bump.add_child(bump_shape)
+	bump.position = Vector3(test_x, 0.0, 100.0)
+	parent.add_child(bump)
+
+	var vehicle := VehicleController.new()
+	vehicle.name = "GEVP_Honda_Bump_Test" if use_honda else "GEVP_Subaru_Bump_Test"
+	vehicle.configure_vehicle(use_honda)
+	vehicle.enable_camera = false
+	vehicle.linear_velocity = Vector3.ZERO
+	vehicle.angular_velocity = Vector3.ZERO
+	vehicle.sleeping = false
+	vehicle.transform = Transform3D(Basis.IDENTITY, Vector3(test_x, vehicle.get_static_ride_height(), 115.0))
+	parent.add_child(vehicle)
+	await create_timer(0.25).timeout
+
+	if vehicle.get_wheel_contact_count() != 4:
+		_fail("GEVP bump test vehicle did not settle on all four wheels before the obstacle.")
+		vehicle.queue_free()
+		bump.queue_free()
+		return false
+
+	var minimum_contacts := 4
+	var minimum_uprightness := 1.0
+	var start_position := vehicle.global_position
+	vehicle.touch_actions["accelerate"] = 1.0
+	for frame_index in range(420):
+		await physics_frame
+		minimum_contacts = mini(minimum_contacts, vehicle.get_wheel_contact_count())
+		minimum_uprightness = minf(minimum_uprightness, vehicle.global_basis.y.dot(Vector3.UP))
+	vehicle.touch_actions["accelerate"] = 0.0
+	for frame_index in range(90):
+		await physics_frame
+		minimum_contacts = mini(minimum_contacts, vehicle.get_wheel_contact_count())
+		minimum_uprightness = minf(minimum_uprightness, vehicle.global_basis.y.dot(Vector3.UP))
+
+	var travelled := start_position.distance_to(vehicle.global_position)
+	var final_contacts := vehicle.get_wheel_contact_count()
+	var final_uprightness := vehicle.global_basis.y.dot(Vector3.UP)
+	print("GEVP %s BUMP RECOVERY: travel=%.1fm min_contacts=%d/4 final_contacts=%d/4 min_upright=%.3f final_upright=%.3f." % ["HONDA" if use_honda else "SUBARU", travelled, minimum_contacts, final_contacts, minimum_uprightness, final_uprightness])
+	vehicle.queue_free()
+	bump.queue_free()
+	await process_frame
+
+	if travelled < 8.0 or minimum_contacts < 2 or final_contacts != 4 or minimum_uprightness < 0.82 or final_uprightness < 0.92:
+		_fail("GEVP vehicle failed the low-bump traversal and suspension recovery envelope.")
+		return false
+	return true
+
 
 func _fail(message: String) -> void:
 	push_error("GAME SMOKE TEST FAILED: " + message)

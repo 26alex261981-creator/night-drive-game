@@ -78,10 +78,10 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	marking_material.roughness = 0.88
 
 	# The inner shoulder is compacted dark material; the outer 0.4 m blends into gravel.
-	_add_offset_strip(points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance)
-	_add_offset_strip(points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain, half_width, road_clearance)
-	_add_offset_strip(points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain, half_width, road_clearance)
-	_add_offset_strip(points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance)
+	_add_offset_strip(points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance, true)
+	_add_offset_strip(points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain, half_width, road_clearance, true)
+	_add_offset_strip(points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain, half_width, road_clearance, true)
+	_add_offset_strip(points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true)
 
 	# Narrow solid edge lines, set slightly in from the asphalt edge.
 	_add_offset_strip(points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false)
@@ -120,7 +120,7 @@ static func _append_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector
 		surface.add_vertex(c)
 
 
-static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35) -> void:
+static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35, create_collision: bool = false) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(points.size() - 1):
@@ -159,19 +159,21 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 	mesh_instance.mesh = surface.commit()
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
+	if create_collision and mesh_instance.mesh != null and mesh_instance.mesh.get_surface_count() > 0:
+		add_mesh_collision(mesh_instance, parent)
 
 
 static func _total_length(points: PackedVector3Array) -> float:
 	var total := 0.0
 	for i in range(points.size() - 1):
-		total += points[i].distance_to(points[i + 1])
+		total += Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z).length()
 	return total
 
 
 static func _sample_at_distance(points: PackedVector3Array, distance: float) -> Vector3:
 	var remaining := maxf(distance, 0.0)
 	for i in range(points.size() - 1):
-		var segment_length := points[i].distance_to(points[i + 1])
+		var segment_length := Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z).length()
 		if segment_length < 0.0001:
 			continue
 		if remaining <= segment_length:
@@ -272,7 +274,13 @@ static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node) -> S
 	var body := StaticBody3D.new()
 	body.name = mesh_instance.name + "_Collision"
 	var shape := CollisionShape3D.new()
-	shape.shape = mesh_instance.mesh.create_trimesh_shape()
+	var trimesh := mesh_instance.mesh.create_trimesh_shape() as ConcavePolygonShape3D
+	if trimesh != null:
+		trimesh.backface_collision = true
+	shape.shape = trimesh
+	body.collision_layer = 1
+	body.collision_mask = 3
+	body.add_to_group("Road")
 	body.add_child(shape)
 	parent.add_child(body)
 	return body
@@ -281,6 +289,7 @@ static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node) -> S
 static func add_flat_ground_collision(parent: Node, ground_size: Vector2, surface_height: float = 0.0) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = "FallbackGround_Collision"
+	body.add_to_group("Road")
 	body.position.y = surface_height - 0.1
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()

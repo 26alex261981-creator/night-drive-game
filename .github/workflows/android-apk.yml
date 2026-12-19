@@ -2,7 +2,7 @@ name: Godot Android APK
 
 on:
   push:
-    branches: [work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, release/clean-start-screen-and-gameplay]
+    branches: [experiment/easy-vehicle-physics, fix/camera-physics-collisions, work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, release/clean-start-screen-and-gameplay]
     paths:
       - "godot/**"
       - ".github/workflows/android-apk.yml"
@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Stage pinned Kenney audio assets for offline APK
         run: |
@@ -125,6 +125,30 @@ jobs:
           echo "Installed Gradle template version:"
           cat godot/android/.build_version
           find godot/android/build -maxdepth 3 -type f | head -60
+          # Resolve Kotlin Android plugin directly from its Maven Central module,
+          # avoiding the plugin-marker lookup that fails on some Gradle mirrors.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("godot/android/build/settings.gradle")
+          content = path.read_text()
+          needle = "pluginManagement {"
+          if needle not in content:
+              raise SystemExit("Godot Gradle template has no pluginManagement block")
+          rule = """pluginManagement {
+              resolutionStrategy {
+                  eachPlugin {
+                      if (requested.id.id == "org.jetbrains.kotlin.android") {
+                          useModule("org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.21")
+                      }
+                  }
+              }
+          """
+          if "useModule(\"org.jetbrains.kotlin:kotlin-gradle-plugin:\"" not in content:
+              content = content.replace(needle, rule, 1)
+              path.write_text(content)
+          print("Kotlin plugin direct module mapping (2.1.21):")
+          print(path.read_text().split("pluginManagement {", 1)[1].split("}", 1)[0])
+          PY
 
       - name: Validate route
         run: godot --headless --path godot --script res://scripts/validate_route.gd
@@ -229,7 +253,7 @@ jobs:
 
       - name: Publish APK on GitHub Releases
         uses: softprops/action-gh-release@v2
-        if: github.ref == 'refs/heads/work/dec18-baseline' || github.ref == 'refs/heads/godot-dev'
+        if: github.ref == 'refs/heads/work/dec18-baseline' || github.ref == 'refs/heads/godot-dev' || github.ref == 'refs/heads/fix/camera-physics-collisions'
         with:
           tag_name: android-latest
           name: NakhodkaRoadRace Android APK

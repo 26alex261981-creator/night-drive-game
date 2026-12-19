@@ -63,12 +63,14 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 		var mesh := RoadBuilder.build_road(points, width, 0.0, material)
 		mesh.name = "OSM_%s_%03d" % [highway, built]
 		root.add_child(mesh)
+		RoadBuilder.add_mesh_collision(mesh, root)
 		built += 1
 
 	parent.add_child(root)
 	var building_count := _build_buildings(origin_lon, origin_lat, terrain, parent)
 	var vegetation_count := _build_roadside_vegetation(route_points, terrain, parent, origin_lon, origin_lat)
-	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "root": root}
+	var ground_cover := _build_ground_cover(route_points, terrain, parent, origin_lon, origin_lat)
+	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "shrubs": ground_cover.shrubs, "rocks": ground_cover.rocks, "root": root}
 
 static func _build_buildings(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node) -> int:
 	var file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
@@ -208,6 +210,19 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mesh_instance.material_override = material
 		parent.add_child(mesh_instance)
+		# The building is real 3D geometry, not a texture: give its complete walls and roof a solid collision shell.
+		var building_body := StaticBody3D.new()
+		building_body.name = "OfflineOSMBuildings_Collision"
+		building_body.collision_layer = 1
+		building_body.collision_mask = 3
+		building_body.add_to_group("Obstacle")
+		var building_collision := CollisionShape3D.new()
+		var building_shape := mesh_instance.mesh.create_trimesh_shape() as ConcavePolygonShape3D
+		if building_shape != null:
+			building_shape.backface_collision = true
+		building_collision.shape = building_shape
+		building_body.add_child(building_collision)
+		parent.add_child(building_body)
 	return built
 
 
@@ -237,12 +252,13 @@ static func _add_colored_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, 
 	surface.add_vertex(c)
 
 static func _geo_to_local(lon: float, lat: float, origin_lon: float, origin_lat: float) -> Vector3:
-	var x := EARTH_RADIUS * deg_to_rad(lon - origin_lon)
+	var ground_scale := cos(deg_to_rad(clampf(origin_lat, -85.0, 85.0)))
+	var x := EARTH_RADIUS * deg_to_rad(lon - origin_lon) * ground_scale
 	var lat_rad := deg_to_rad(clampf(lat, -85.0, 85.0))
 	var origin_lat_rad := deg_to_rad(clampf(origin_lat, -85.0, 85.0))
 	var mercator_y := EARTH_RADIUS * log(tan(PI * 0.25 + lat_rad * 0.5))
 	var origin_mercator_y := EARTH_RADIUS * log(tan(PI * 0.25 + origin_lat_rad * 0.5))
-	return Vector3(x, 0.0, -(mercator_y - origin_mercator_y))
+	return Vector3(x, 0.0, -(mercator_y - origin_mercator_y) * ground_scale)
 
 
 static func _add_colored_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
@@ -255,7 +271,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		return 0
 	var total := 0.0
 	for i in range(route_points.size() - 1):
-		total += route_points[i].distance_to(route_points[i + 1])
+		total += Vector2(route_points[i + 1].x - route_points[i].x, route_points[i + 1].z - route_points[i].z).length()
 	if total < 100.0:
 		return 0
 
@@ -320,6 +336,21 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 			tree_transform.origin.z
 		))
 	trunks.set_meta("tree_count", trunk_transforms.size())
+	# Tree crowns stay visual; solid trunk capsules prevent driving through tree stems.
+	var tree_collision_root := StaticBody3D.new()
+	tree_collision_root.name = "RoadsideTreeTrunk_Collision"
+	tree_collision_root.collision_layer = 1
+	tree_collision_root.collision_mask = 3
+	tree_collision_root.add_to_group("Obstacle")
+	for tree_transform in trunk_transforms:
+		var trunk_collision := CollisionShape3D.new()
+		var trunk_shape := CylinderShape3D.new()
+		trunk_shape.radius = 0.19
+		trunk_shape.height = tree_transform.basis.y.length() * 2.8
+		trunk_collision.shape = trunk_shape
+		trunk_collision.position = tree_transform.origin
+		tree_collision_root.add_child(trunk_collision)
+	parent.add_child(tree_collision_root)
 	trunks.set_meta("tree_ground_positions", tree_ground_positions)
 	var bark := StandardMaterial3D.new()
 	bark.albedo_color = Color(0.22, 0.16, 0.11)
@@ -327,25 +358,210 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	trunks.material_override = bark
 	parent.add_child(trunks)
 
-	var crowns := MeshInstance3D.new()
-	crowns.name = "RoadsideForestCanopies"
-	crowns.mesh = _combine_transformed_mesh(crown_mesh, crown_transforms)
-	var leaves := StandardMaterial3D.new()
-	leaves.albedo_color = Color(0.16, 0.31, 0.13)
-	leaves.roughness = 1.0
-	leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
-	crowns.material_override = leaves
-	parent.add_child(crowns)
+	# Split the already-combined canopy meshes into a few deterministic color groups.
+	# This adds forest depth without increasing per-tree draw calls.
+	var canopy_palette := [Color(0.13, 0.27, 0.11), Color(0.17, 0.33, 0.14), Color(0.21, 0.36, 0.16)]
+	for tint_index in range(canopy_palette.size()):
+		var group_transforms: Array[Transform3D] = []
+		for tree_index in range(crown_transforms.size()):
+			if tree_index % canopy_palette.size() == tint_index:
+				group_transforms.append(crown_transforms[tree_index])
+		if group_transforms.is_empty():
+			continue
+		var canopy_group := MeshInstance3D.new()
+		canopy_group.name = "RoadsideForestCanopies_%d" % tint_index
+		canopy_group.mesh = _combine_transformed_mesh(crown_mesh, group_transforms)
+		var leaves := StandardMaterial3D.new()
+		leaves.albedo_color = canopy_palette[tint_index]
+		leaves.roughness = 1.0
+		leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
+		canopy_group.material_override = leaves
+		parent.add_child(canopy_group)
 
-	var pines := MeshInstance3D.new()
-	pines.name = "RoadsideConifers"
-	pines.mesh = _combine_transformed_mesh(pine_mesh, pine_transforms)
-	var pine_material := StandardMaterial3D.new()
-	pine_material.albedo_color = Color(0.10, 0.23, 0.14)
-	pine_material.roughness = 1.0
-	pines.material_override = pine_material
-	parent.add_child(pines)
+	var pine_palette := [Color(0.08, 0.20, 0.13), Color(0.12, 0.26, 0.16)]
+	for tint_index in range(pine_palette.size()):
+		var pine_group_transforms: Array[Transform3D] = []
+		for tree_index in range(pine_transforms.size()):
+			if tree_index % pine_palette.size() == tint_index:
+				pine_group_transforms.append(pine_transforms[tree_index])
+		if pine_group_transforms.is_empty():
+			continue
+		var pine_group := MeshInstance3D.new()
+		pine_group.name = "RoadsideConifers_%d" % tint_index
+		pine_group.mesh = _combine_transformed_mesh(pine_mesh, pine_group_transforms)
+		var pine_material := StandardMaterial3D.new()
+		pine_material.albedo_color = pine_palette[tint_index]
+		pine_material.roughness = 1.0
+		pine_group.material_override = pine_material
+		parent.add_child(pine_group)
 	return trunk_transforms.size()
+
+
+## Low-cost roadside ground cover: instanced grass tufts and collidable rock clusters.
+## These are deterministic, generated from the same offline DEM and kept clear of mapped buildings.
+static func _build_ground_cover(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, origin_lon: float, origin_lat: float) -> Dictionary:
+	if route_points.size() < 2:
+		return {"grass": 0, "shrubs": 0, "rocks": 0}
+	var total := 0.0
+	for i in range(route_points.size() - 1):
+		total += Vector2(route_points[i + 1].x - route_points[i].x, route_points[i + 1].z - route_points[i].z).length()
+	if total < 100.0:
+		return {"grass": 0, "shrubs": 0, "rocks": 0}
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261219
+	var building_clearance := _load_building_clearance_polygons(origin_lon, origin_lat)
+
+	var grass_mesh := PrismMesh.new()
+	grass_mesh.size = Vector3(0.34, 0.58, 0.34)
+	var grass_multi := MultiMesh.new()
+	grass_multi.transform_format = MultiMesh.TRANSFORM_3D
+	grass_multi.use_colors = true
+	grass_multi.mesh = grass_mesh
+	var grass_transforms: Array[Transform3D] = []
+
+	var shrub_mesh := SphereMesh.new()
+	shrub_mesh.radius = 1.0
+	shrub_mesh.height = 1.25
+	shrub_mesh.radial_segments = 7
+	shrub_mesh.rings = 4
+	var shrub_multi := MultiMesh.new()
+	shrub_multi.transform_format = MultiMesh.TRANSFORM_3D
+	shrub_multi.use_colors = true
+	shrub_multi.mesh = shrub_mesh
+	var shrub_transforms: Array[Transform3D] = []
+
+	var rock_mesh := SphereMesh.new()
+	rock_mesh.radius = 1.0
+	rock_mesh.height = 1.35
+	rock_mesh.radial_segments = 6
+	rock_mesh.rings = 3
+	var rock_multi := MultiMesh.new()
+	rock_multi.transform_format = MultiMesh.TRANSFORM_3D
+	rock_multi.use_colors = true
+	rock_multi.mesh = rock_mesh
+	var rock_vertices: PackedVector3Array = rock_mesh.get_mesh_arrays()[Mesh.ARRAY_VERTEX]
+	var rock_transforms: Array[Transform3D] = []
+	var rock_collision_root := StaticBody3D.new()
+	rock_collision_root.name = "RoadsideRock_Collision"
+	rock_collision_root.collision_layer = 1
+	rock_collision_root.collision_mask = 3
+	rock_collision_root.add_to_group("Obstacle")
+
+	var distance := 4.0
+	while distance < total - 4.0:
+		var point := _sample_route_distance(route_points, distance)
+		var tangent := _route_tangent_at(route_points, distance, total)
+		if tangent.length_squared() > 0.001:
+			var side := Vector3(-tangent.z, 0.0, tangent.x)
+			for sign_value in [-1.0, 1.0]:
+				# Two sparse bands soften the asphalt-to-forest transition without
+				# placing vegetation on the road shoulder or mapped building plots.
+				for band in range(2):
+					if rng.randf() < 0.76:
+						var offset := rng.randf_range(8.0 + float(band) * 7.0, 15.0 + float(band) * 10.0)
+						var grass_position: Vector3 = point + side * float(sign_value) * offset
+						if terrain.slope_for_local_position(grass_position) < 0.52 and not _is_near_building_footprint(grass_position, building_clearance, 4.0):
+							grass_position.y = terrain.height_for_local_position(grass_position) + 0.25
+							var scale_value := rng.randf_range(0.72, 1.28)
+							var grass_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_value, scale_value, scale_value))
+							grass_transforms.append(Transform3D(grass_basis, grass_position))
+					# Low shrubs fill the gap between roadside grass and the taller forest.
+				if rng.randf() < 0.22:
+					var shrub_position: Vector3 = point + side * float(sign_value) * rng.randf_range(12.0, 24.0)
+					if terrain.slope_for_local_position(shrub_position) < 0.58 and not _is_near_building_footprint(shrub_position, building_clearance, 5.0):
+						var shrub_ground := terrain.height_for_local_position(shrub_position)
+						var shrub_x := rng.randf_range(0.85, 1.55)
+						var shrub_y := rng.randf_range(0.55, 0.95)
+						var shrub_z := rng.randf_range(0.85, 1.55)
+						var shrub_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(shrub_x, shrub_y, shrub_z))
+						var shrub_center := Vector3(shrub_position.x, shrub_ground + shrub_y * 0.48, shrub_position.z)
+						shrub_transforms.append(Transform3D(shrub_basis, shrub_center))
+				# Low-poly stone outcrops sit farther from the road and follow the DEM.
+				if fposmod(distance, 31.0) < 8.0 and rng.randf() < 0.48:
+					var rock_position: Vector3 = point + side * float(sign_value) * rng.randf_range(17.0, 29.0)
+					if terrain.slope_for_local_position(rock_position) < 0.68 and not _is_near_building_footprint(rock_position, building_clearance, 7.0):
+						var ground_y := terrain.height_for_local_position(rock_position)
+						var scale_x := rng.randf_range(0.85, 1.8)
+						var scale_y := rng.randf_range(0.42, 0.92)
+						var scale_z := rng.randf_range(0.8, 1.65)
+						var rock_rotation := Vector3(
+							rng.randf_range(-0.16, 0.16),
+							rng.randf_range(0.0, TAU),
+							rng.randf_range(-0.16, 0.16)
+						)
+						var rock_basis := Basis.from_euler(rock_rotation).scaled(Vector3(scale_x, scale_y, scale_z))
+						# Rotate first, then lift the rock so its lowest transformed vertex
+						# rests just above the sampled DEM instead of clipping into slopes.
+						var collision_points := PackedVector3Array()
+						var lowest_vertex_y := INF
+						for vertex in rock_vertices:
+							var transformed_vertex := rock_basis * vertex
+							collision_points.append(transformed_vertex)
+							lowest_vertex_y = minf(lowest_vertex_y, transformed_vertex.y)
+						var rock_center := Vector3(rock_position.x, ground_y - lowest_vertex_y + 0.025, rock_position.z)
+						rock_transforms.append(Transform3D(rock_basis, rock_center))
+						# The convex hitbox uses the exact same transformed vertices as the visual.
+						var collision_shape := ConvexPolygonShape3D.new()
+						collision_shape.points = collision_points
+						var collision := CollisionShape3D.new()
+						collision.shape = collision_shape
+						collision.position = rock_center
+						rock_collision_root.add_child(collision)
+		distance += 7.5
+
+	grass_multi.instance_count = grass_transforms.size()
+	for i in range(grass_transforms.size()):
+		grass_multi.set_instance_transform(i, grass_transforms[i])
+		var grass_tint := 0.84 + fposmod(float(i) * 0.6180339, 0.28)
+		grass_multi.set_instance_color(i, Color(0.88 * grass_tint, grass_tint, 0.76 * grass_tint, 1.0))
+	var grass := MultiMeshInstance3D.new()
+	grass.name = "RoadsideGrassTufts"
+	grass.multimesh = grass_multi
+	var grass_material := StandardMaterial3D.new()
+	grass_material.albedo_color = Color(0.22, 0.34, 0.14)
+	grass_material.vertex_color_use_as_albedo = true
+	grass_material.roughness = 1.0
+	grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	grass.material_override = grass_material
+	parent.add_child(grass)
+
+	shrub_multi.instance_count = shrub_transforms.size()
+	for i in range(shrub_transforms.size()):
+		shrub_multi.set_instance_transform(i, shrub_transforms[i])
+		var shrub_tint := 0.80 + fposmod(float(i) * 0.6180339, 0.34)
+		shrub_multi.set_instance_color(i, Color(0.82 * shrub_tint, shrub_tint, 0.72 * shrub_tint, 1.0))
+	var shrubs := MultiMeshInstance3D.new()
+	shrubs.name = "RoadsideShrubClusters"
+	shrubs.multimesh = shrub_multi
+	var shrub_material := StandardMaterial3D.new()
+	shrub_material.albedo_color = Color(0.14, 0.27, 0.105)
+	shrub_material.vertex_color_use_as_albedo = true
+	shrub_material.roughness = 1.0
+	shrubs.material_override = shrub_material
+	parent.add_child(shrubs)
+
+	rock_multi.instance_count = rock_transforms.size()
+	for i in range(rock_transforms.size()):
+		rock_multi.set_instance_transform(i, rock_transforms[i])
+		var rock_tint := 0.80 + fposmod(float(i) * 0.6180339, 0.36)
+		rock_multi.set_instance_color(i, Color(rock_tint, 0.94 * rock_tint, 0.82 * rock_tint, 1.0))
+	var rocks := MultiMeshInstance3D.new()
+	rocks.name = "RoadsideRockOutcrops"
+	rocks.multimesh = rock_multi
+	var rock_centers := PackedVector3Array()
+	for rock_transform in rock_transforms:
+		rock_centers.append(rock_transform.origin)
+	rocks.set_meta("rock_centers", rock_centers)
+	var rock_material := StandardMaterial3D.new()
+	rock_material.albedo_color = Color(0.39, 0.38, 0.34)
+	rock_material.vertex_color_use_as_albedo = true
+	rock_material.roughness = 1.0
+	rocks.material_override = rock_material
+	parent.add_child(rocks)
+	if rock_collision_root.get_child_count() > 0:
+		parent.add_child(rock_collision_root)
+	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size()}
 
 
 static func _combine_transformed_mesh(source_mesh: Mesh, transforms: Array[Transform3D]) -> ArrayMesh:
@@ -394,7 +610,7 @@ static func _is_near_building_footprint(position: Vector3, polygons: Array[Packe
 static func _sample_route_distance(points: PackedVector3Array, distance: float) -> Vector3:
 	var remaining := maxf(distance, 0.0)
 	for i in range(points.size() - 1):
-		var length := points[i].distance_to(points[i + 1])
+		var length := Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z).length()
 		if length > 0.001 and remaining <= length:
 			return points[i].lerp(points[i + 1], remaining / length)
 		remaining -= length
