@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://archive/legacy-procedural/scripts/honda_crz_zf2_model.gd" id="1_model"]
-
-[node name="HondaCRZ_ZF2_2013_Facelift" type="Node3D"]
-script = ExtResource("1_model")
