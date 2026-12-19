@@ -68,7 +68,7 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 	var building_count := _build_buildings(origin_lon, origin_lat, terrain, parent)
 	var vegetation_count := _build_roadside_vegetation(route_points, terrain, parent, origin_lon, origin_lat)
 	var ground_cover := _build_ground_cover(route_points, terrain, parent, origin_lon, origin_lat)
-	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "shrubs": ground_cover.shrubs, "rocks": ground_cover.rocks, "root": root}
+	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "shrubs": ground_cover.shrubs, "rocks": ground_cover.rocks, "leaf_litter": ground_cover.leaf_litter, "root": root}
 
 static func _build_buildings(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node) -> int:
 	var file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
@@ -423,7 +423,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 ## These are deterministic, generated from the same offline DEM and kept clear of mapped buildings.
 static func _build_ground_cover(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, origin_lon: float, origin_lat: float) -> Dictionary:
 	if route_points.size() < 2:
-		return {"grass": 0, "shrubs": 0, "rocks": 0}
+		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0}
 	var total := 0.0
 	for i in range(route_points.size() - 1):
 		total += Vector2(route_points[i + 1].x - route_points[i].x, route_points[i + 1].z - route_points[i].z).length()
@@ -488,11 +488,15 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 		var tangent := _route_tangent_at(route_points, distance, total)
 		if tangent.length_squared() > 0.001:
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
+			# Undergrowth follows broad forest bands rather than appearing uniformly.
+			# Keep some grass in every zone while allowing genuine sparse clearings.
+			var forest_phase := fposmod(distance + 37.0, 170.0)
+			var undergrowth_density := 1.0 if forest_phase < 46.0 else (0.78 if forest_phase < 91.0 else (0.52 if forest_phase < 116.0 else (0.24 if forest_phase < 139.0 else 0.72)))
 			for sign_value in [-1.0, 1.0]:
 				# Two sparse bands soften the asphalt-to-forest transition without
 				# placing vegetation on the road shoulder or mapped building plots.
 				for band in range(2):
-					if rng.randf() < 0.76:
+					if rng.randf() < 0.76 * undergrowth_density:
 						var offset := rng.randf_range(8.0 + float(band) * 7.0, 15.0 + float(band) * 10.0)
 						var grass_position: Vector3 = point + side * float(sign_value) * offset
 						if terrain.slope_for_local_position(grass_position) < 0.52 and not _is_near_building_footprint(grass_position, building_clearance, 4.0):
@@ -501,7 +505,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 							var grass_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_value, scale_value, scale_value))
 							grass_transforms.append(Transform3D(grass_basis, grass_position))
 					# Low shrubs fill the gap between roadside grass and the taller forest.
-				if rng.randf() < 0.22:
+				if rng.randf() < 0.22 * undergrowth_density:
 					var shrub_position: Vector3 = point + side * float(sign_value) * rng.randf_range(12.0, 24.0)
 					if terrain.slope_for_local_position(shrub_position) < 0.58 and not _is_near_building_footprint(shrub_position, building_clearance, 5.0):
 						var shrub_ground := terrain.height_for_local_position(shrub_position)
@@ -512,7 +516,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 						var shrub_center := Vector3(shrub_position.x, shrub_ground + shrub_y * 0.48, shrub_position.z)
 						shrub_transforms.append(Transform3D(shrub_basis, shrub_center))
 				# Fallen leaves gather in scattered patches beneath the roadside canopy.
-				if rng.randf() < 0.62:
+				if rng.randf() < 0.62 * undergrowth_density:
 					var leaf_position: Vector3 = point + side * float(sign_value) * rng.randf_range(13.0, 27.0)
 					if terrain.slope_for_local_position(leaf_position) < 0.50 and not _is_near_building_footprint(leaf_position, building_clearance, 5.0):
 						leaf_position.y = terrain.height_for_local_position(leaf_position) + 0.035
