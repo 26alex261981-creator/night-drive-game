@@ -46,8 +46,9 @@ func _ready() -> void:
 	_route_points = route_points
 
 	var asphalt := StandardMaterial3D.new()
-	asphalt.albedo_color = Color(0.16, 0.17, 0.18)
+	asphalt.albedo_color = Color(0.12, 0.13, 0.14)
 	asphalt.roughness = 0.94
+	asphalt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var road := RoadBuilder.build_road(route_points, ROAD_WIDTH, 0.018, asphalt, terrain_builder, 0.35)
 	road.name = "CanonicalRoadCenterline"
