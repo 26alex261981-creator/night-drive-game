@@ -208,6 +208,20 @@ func _run_checks() -> void:
 	if race.get_node_or_null("DEM_Terrain_15_Offline") == null:
 		_fail("Actual race scene did not build bundled offline DEM terrain.")
 		return
+	var terrain_sampler := race.get("_terrain_builder") as TerrainBuilder
+	var actual_road := race.get_node_or_null("CanonicalRoadCenterline") as MeshInstance3D
+	if terrain_sampler == null or actual_road == null or actual_road.mesh == null:
+		_fail("Actual race scene is missing its DEM-aligned asphalt mesh.")
+		return
+	var road_vertices: PackedVector3Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var minimum_road_clearance := INF
+	var road_sample_stride := maxi(1, int(road_vertices.size() / 160))
+	for vertex_index in range(0, road_vertices.size(), road_sample_stride):
+		var road_vertex: Vector3 = road_vertices[vertex_index]
+		minimum_road_clearance = minf(minimum_road_clearance, road_vertex.y - terrain_sampler.mesh_height_for_local_position(road_vertex))
+	if minimum_road_clearance < 0.30:
+		_fail("Asphalt mesh intersects the DEM terrain; minimum clearance %.3f m." % minimum_road_clearance)
+		return
 	if race.get_node_or_null("VehicleSelection") == null:
 		_fail("Actual race scene did not show the vehicle selection screen.")
 		return
@@ -262,8 +276,17 @@ func _run_checks() -> void:
 	if race.get_node_or_null("Rival_AI") == null or race.get_node_or_null("RaceHUD") == null:
 		_fail("Honda selection did not create the rival driver and race HUD.")
 		return
+	var player_start := honda_player.global_position
 	var rival_start := honda_rival.global_position
+	honda_player.touch_actions["accelerate"] = 1.0
 	await create_timer(2.5).timeout
+	honda_player.touch_actions["accelerate"] = 0.0
+	var player_distance := honda_player.global_position.distance_to(player_start)
+	var player_speed := honda_player.linear_velocity.length() * 3.6
+	print("TOUCH INPUT DIAGNOSTIC: moved=%.2f m speed=%.1f km/h." % [player_distance, player_speed])
+	if player_distance < 1.0 or player_speed < 5.0:
+		_fail("Player did not move under simulated mobile accelerator input.")
+		return
 	print("AI DIAGNOSTIC: pos=%s start=%s velocity=%s speed=%.2f km/h throttle=%.2f brake=%.2f steer=%.2f progress=%d" % [str(honda_rival.global_position), str(rival_start), str(honda_rival.linear_velocity), honda_rival.linear_velocity.length() * 3.6, honda_rival.ai_throttle, honda_rival.ai_brake, honda_rival.ai_steer, (race.get_node("Rival_AI") as RivalDriver).progress_index])
 	if honda_rival.global_position.distance_to(rival_start) < 1.0 or honda_rival.linear_velocity.length() * 3.6 < 5.0:
 		_fail("Subaru AI rival did not accelerate along the route during the live-scene simulation.")
