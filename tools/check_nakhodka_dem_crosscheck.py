@@ -10,8 +10,8 @@ import urllib.parse
 import urllib.request
 
 # Endpoints reported by the bundled Mapzen Terrarium DEM diagnostic.
-START = (42.7795206, 132.8113510)  # latitude, longitude; exact inverse-Mercator route coordinates
-END = (42.7794434, 132.8111306)
+START = (42.7869531, 132.8305074)  # current maximum-grade route segment from the headless profile
+END = (42.7867763, 132.8305505)
 SAMPLES = 5
 BASE = "https://openzenith.cyopsys.com/api/elevation"
 
