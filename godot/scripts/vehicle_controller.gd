@@ -166,7 +166,7 @@ func _build_torque_curve() -> void:
 		curve.add_point(Vector2(1.0, 0.78))
 	torque_curve = curve
 
-func _exit_tree() -> void:
+func _release_engine_audio() -> void:
 	# Release procedural audio resources explicitly when a vehicle is removed.
 	# AudioStreamGeneratorPlayback is a RefCounted object and can outlive its player
 	# unless both the active stream and the cached playback reference are released.
@@ -175,6 +175,9 @@ func _exit_tree() -> void:
 		_engine_audio_player.stream = null
 	_engine_audio_playback = null
 	_engine_audio_player = null
+
+func _exit_tree() -> void:
+	_release_engine_audio()
 
 func _ready() -> void:
 	if not _profile_configured:
