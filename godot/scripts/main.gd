@@ -1,7 +1,7 @@
 extends Node3D
 
 const ROUTE_PATH := "res://tracks/nakhodka/route.geojson"
-const ROAD_WIDTH := 12.0
+const ROAD_WIDTH := 5.0
 const LEVORG_MODEL: PackedScene = preload("res://scenes/vehicles/levorg_vm4_glb.tscn")
 const HONDA_MODEL: PackedScene = preload("res://scenes/vehicles/honda_crz_zf2_glb.tscn")
 const CHECKPOINT_INTERVAL := 200.0
@@ -201,7 +201,7 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 	_player.vehicle_model_scene = player_model
 	_player.enable_camera = true
 	add_child(_player)
-	_player.global_position = start - side * 2.35 + Vector3.UP * 0.37
+	_player.global_position = start - side * 1.25 + Vector3.UP * 0.37
 	_player.global_basis = Basis.looking_at(forward, Vector3.UP)
 
 	_rival = VehicleController.new()
@@ -210,7 +210,7 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 	_rival.enable_camera = false
 	_rival.ai_controlled = true
 	add_child(_rival)
-	_rival.global_position = start + side * 2.35 + Vector3.UP * 0.37
+	_rival.global_position = start + side * 1.25 + Vector3.UP * 0.37
 	_rival.global_basis = Basis.looking_at(forward, Vector3.UP)
 
 	var rival_driver := RivalDriver.new()
@@ -233,15 +233,15 @@ func _add_start_grid_markings(start: Vector3, forward: Vector3, side: Vector3) -
 	accent.roughness = 0.8
 	accent.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var basis := Basis.looking_at(forward, Vector3.UP)
-	var slot_centers := [start - side * 2.35, start + side * 2.35]
+	var slot_centers := [start - side * 1.25, start + side * 1.25]
 	for slot_index in range(slot_centers.size()):
 		var center: Vector3 = slot_centers[slot_index] + Vector3.UP * 0.10
 		var line_material: Material = paint if slot_index == 0 else accent
-		_add_start_marking_box("Grid_%d_Left" % slot_index, center - side * 1.32, basis, Vector3(0.10, 0.045, 6.8), line_material)
-		_add_start_marking_box("Grid_%d_Right" % slot_index, center + side * 1.32, basis, Vector3(0.10, 0.045, 6.8), line_material)
-		_add_start_marking_box("Grid_%d_Front" % slot_index, center + forward * 3.35, basis, Vector3(2.74, 0.045, 0.10), line_material)
-		_add_start_marking_box("Grid_%d_Back" % slot_index, center - forward * 3.35, basis, Vector3(2.74, 0.045, 0.10), line_material)
-	_add_start_marking_box("Start_Line", start + forward * 4.35 + Vector3.UP * 0.105, basis, Vector3(10.8, 0.055, 0.24), paint)
+		_add_start_marking_box("Grid_%d_Left" % slot_index, center - side * 1.03, basis, Vector3(0.10, 0.045, 6.8), line_material)
+		_add_start_marking_box("Grid_%d_Right" % slot_index, center + side * 1.03, basis, Vector3(0.10, 0.045, 6.8), line_material)
+		_add_start_marking_box("Grid_%d_Front" % slot_index, center + forward * 3.35, basis, Vector3(2.06, 0.045, 0.10), line_material)
+		_add_start_marking_box("Grid_%d_Back" % slot_index, center - forward * 3.35, basis, Vector3(2.06, 0.045, 0.10), line_material)
+	_add_start_marking_box("Start_Line", start + forward * 4.35 + Vector3.UP * 0.105, basis, Vector3(4.6, 0.055, 0.24), paint)
 
 func _add_start_marking_box(node_name: String, position: Vector3, basis: Basis, size: Vector3, material: Material) -> void:
 	var marking := MeshInstance3D.new()
