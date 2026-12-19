@@ -281,14 +281,19 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	trunk_mesh.top_radius = 0.12
 	trunk_mesh.bottom_radius = 0.22
 	trunk_mesh.height = 2.8
-	trunk_mesh.radial_segments = 7
+	trunk_mesh.radial_segments = 12
 	var crown_mesh := SphereMesh.new()
 	crown_mesh.radius = 1.0
 	crown_mesh.height = 2.0
-	crown_mesh.radial_segments = 7
-	crown_mesh.rings = 4
-	var pine_mesh := PrismMesh.new()
-	pine_mesh.size = Vector3(2.4, 4.8, 2.4)
+	crown_mesh.radial_segments = 16
+	crown_mesh.rings = 10
+	# A tapered, rounded-cone silhouette reads as a conifer rather than a flat prism.
+	var pine_mesh := CylinderMesh.new()
+	pine_mesh.top_radius = 0.0
+	pine_mesh.bottom_radius = 1.2
+	pine_mesh.height = 4.8
+	pine_mesh.radial_segments = 12
+	pine_mesh.rings = 5
 
 	var trunk_transforms: Array[Transform3D] = []
 	var crown_transforms: Array[Transform3D] = []
@@ -353,7 +358,8 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	parent.add_child(tree_collision_root)
 	trunks.set_meta("tree_ground_positions", tree_ground_positions)
 	var bark := StandardMaterial3D.new()
-	bark.albedo_color = Color(0.22, 0.16, 0.11)
+	bark.albedo_color = Color(0.82, 0.78, 0.68)
+	bark.albedo_texture = _create_detail_texture(3101, Color(0.12, 0.075, 0.045), Color(0.42, 0.29, 0.17), true)
 	bark.roughness = 1.0
 	trunks.material_override = bark
 	parent.add_child(trunks)
@@ -373,6 +379,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		canopy_group.mesh = _combine_transformed_mesh(crown_mesh, group_transforms)
 		var leaves := StandardMaterial3D.new()
 		leaves.albedo_color = canopy_palette[tint_index]
+		leaves.albedo_texture = _create_detail_texture(3200 + tint_index, Color(0.48, 0.62, 0.34), Color(0.92, 0.96, 0.66), false)
 		leaves.roughness = 1.0
 		leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
 		canopy_group.material_override = leaves
@@ -391,6 +398,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		pine_group.mesh = _combine_transformed_mesh(pine_mesh, pine_group_transforms)
 		var pine_material := StandardMaterial3D.new()
 		pine_material.albedo_color = pine_palette[tint_index]
+		pine_material.albedo_texture = _create_detail_texture(3300 + tint_index, Color(0.36, 0.52, 0.34), Color(0.78, 0.86, 0.60), false)
 		pine_material.roughness = 1.0
 		pine_group.material_override = pine_material
 		parent.add_child(pine_group)
@@ -423,8 +431,8 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	var shrub_mesh := SphereMesh.new()
 	shrub_mesh.radius = 1.0
 	shrub_mesh.height = 1.25
-	shrub_mesh.radial_segments = 7
-	shrub_mesh.rings = 4
+	shrub_mesh.radial_segments = 14
+	shrub_mesh.rings = 9
 	var shrub_multi := MultiMesh.new()
 	shrub_multi.transform_format = MultiMesh.TRANSFORM_3D
 	shrub_multi.use_colors = true
@@ -535,7 +543,8 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	shrubs.name = "RoadsideShrubClusters"
 	shrubs.multimesh = shrub_multi
 	var shrub_material := StandardMaterial3D.new()
-	shrub_material.albedo_color = Color(0.14, 0.27, 0.105)
+	shrub_material.albedo_color = Color(0.84, 0.90, 0.72)
+	shrub_material.albedo_texture = _create_detail_texture(3401, Color(0.36, 0.52, 0.24), Color(0.88, 0.94, 0.60), false)
 	shrub_material.vertex_color_use_as_albedo = true
 	shrub_material.roughness = 1.0
 	shrubs.material_override = shrub_material
@@ -563,6 +572,36 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 		parent.add_child(rock_collision_root)
 	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size()}
 
+
+
+## Small deterministic, tileable-style detail maps add natural colour variation without
+## extra draw calls or large imported texture assets. Mipmaps keep them stable on mobile.
+static func _create_detail_texture(seed_value: int, dark_color: Color, light_color: Color, bark_pattern: bool) -> Texture2D:
+	const texture_size := 128
+	var broad_noise := FastNoiseLite.new()
+	broad_noise.seed = seed_value
+	broad_noise.frequency = 0.035 if not bark_pattern else 0.045
+	broad_noise.fractal_octaves = 3
+	broad_noise.fractal_gain = 0.55
+	var fine_noise := FastNoiseLite.new()
+	fine_noise.seed = seed_value + 97
+	fine_noise.frequency = 0.19
+	fine_noise.fractal_octaves = 2
+	var image := Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
+	for y in range(texture_size):
+		for x in range(texture_size):
+			var sample_x := float(x)
+			var sample_y := float(y)
+			if bark_pattern:
+				# Stretch the noise vertically to create subtle bark grain.
+				sample_x *= 0.22
+				sample_y *= 1.65
+			var broad := broad_noise.get_noise_2d(sample_x, sample_y)
+			var fine := fine_noise.get_noise_2d(float(x) * 1.4, float(y) * 1.4)
+			var amount := clampf(0.5 + broad * 0.30 + fine * 0.13, 0.0, 1.0)
+			image.set_pixel(x, y, dark_color.lerp(light_color, amount))
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
 
 static func _combine_transformed_mesh(source_mesh: Mesh, transforms: Array[Transform3D]) -> ArrayMesh:
 	var combined := SurfaceTool.new()
