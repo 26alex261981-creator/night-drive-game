@@ -254,6 +254,18 @@ func _run_checks() -> void:
 	if flat_initial_contacts < 3:
 		_fail("GEVP reference controller cannot settle on a simple flat ground plane.")
 		return
+	var flat_sag_ratios: Array[float] = []
+	for wheel in flat_honda.wheel_array:
+		var sag_ratio := (wheel.spring_length - wheel.spring_current_length) / maxf(wheel.spring_length, 0.001)
+		flat_sag_ratios.append(sag_ratio)
+	print("GEVP STATIC SAG: wheel compression ratios=%s target=0.55." % [str(flat_sag_ratios)])
+	if flat_initial_contacts != 4:
+		_fail("GEVP vehicle must settle with all four wheels in contact on the flat test pad.")
+		return
+	for sag_ratio in flat_sag_ratios:
+		if sag_ratio < 0.35 or sag_ratio > 0.75:
+			_fail("GEVP static suspension sag is outside the expected 35-75%% travel window.")
+			return
 	var flat_start := flat_honda.global_position
 	flat_honda.touch_actions["accelerate"] = 1.0
 	await create_timer(10.0).timeout
