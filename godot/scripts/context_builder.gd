@@ -483,7 +483,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	grass_multi.instance_count = grass_transforms.size()
 	for i in range(grass_transforms.size()):
 		grass_multi.set_instance_transform(i, grass_transforms[i])
-		var grass_tint := rng.randf_range(0.82, 1.12)
+		var grass_tint := 0.84 + fposmod(float(i) * 0.6180339, 0.28)
 		grass_multi.set_instance_color(i, Color(0.88 * grass_tint, grass_tint, 0.76 * grass_tint, 1.0))
 	var grass := MultiMeshInstance3D.new()
 	grass.name = "RoadsideGrassTufts"
@@ -499,7 +499,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	shrub_multi.instance_count = shrub_transforms.size()
 	for i in range(shrub_transforms.size()):
 		shrub_multi.set_instance_transform(i, shrub_transforms[i])
-		var shrub_tint := rng.randf_range(0.78, 1.16)
+		var shrub_tint := 0.80 + fposmod(float(i) * 0.6180339, 0.34)
 		shrub_multi.set_instance_color(i, Color(0.82 * shrub_tint, shrub_tint, 0.72 * shrub_tint, 1.0))
 	var shrubs := MultiMeshInstance3D.new()
 	shrubs.name = "RoadsideShrubClusters"
@@ -514,7 +514,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	rock_multi.instance_count = rock_transforms.size()
 	for i in range(rock_transforms.size()):
 		rock_multi.set_instance_transform(i, rock_transforms[i])
-		var rock_tint := rng.randf_range(0.78, 1.18)
+		var rock_tint := 0.80 + fposmod(float(i) * 0.6180339, 0.36)
 		rock_multi.set_instance_color(i, Color(rock_tint, 0.94 * rock_tint, 0.82 * rock_tint, 1.0))
 	var rocks := MultiMeshInstance3D.new()
 	rocks.name = "RoadsideRockOutcrops"
