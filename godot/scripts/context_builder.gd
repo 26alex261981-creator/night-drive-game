@@ -358,7 +358,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	parent.add_child(tree_collision_root)
 	trunks.set_meta("tree_ground_positions", tree_ground_positions)
 	var bark := StandardMaterial3D.new()
-	bark.albedo_color = Color(0.82, 0.78, 0.68)
+	bark.albedo_color = Color.WHITE
 	bark.albedo_texture = _create_detail_texture(3101, Color(0.12, 0.075, 0.045), Color(0.42, 0.29, 0.17), true)
 	bark.roughness = 1.0
 	trunks.material_override = bark
@@ -378,8 +378,9 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		canopy_group.name = "RoadsideForestCanopies_%d" % tint_index
 		canopy_group.mesh = _combine_transformed_mesh(crown_mesh, group_transforms)
 		var leaves := StandardMaterial3D.new()
-		leaves.albedo_color = canopy_palette[tint_index]
-		leaves.albedo_texture = _create_detail_texture(3200 + tint_index, Color(0.48, 0.62, 0.34), Color(0.92, 0.96, 0.66), false)
+		leaves.albedo_color = Color.WHITE
+		leaves.albedo_texture = _create_detail_texture(3200 + tint_index,
+			canopy_palette[tint_index].darkened(0.30), canopy_palette[tint_index].lightened(0.48), false)
 		leaves.roughness = 1.0
 		leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
 		canopy_group.material_override = leaves
@@ -397,8 +398,9 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		pine_group.name = "RoadsideConifers_%d" % tint_index
 		pine_group.mesh = _combine_transformed_mesh(pine_mesh, pine_group_transforms)
 		var pine_material := StandardMaterial3D.new()
-		pine_material.albedo_color = pine_palette[tint_index]
-		pine_material.albedo_texture = _create_detail_texture(3300 + tint_index, Color(0.36, 0.52, 0.34), Color(0.78, 0.86, 0.60), false)
+		pine_material.albedo_color = Color.WHITE
+		pine_material.albedo_texture = _create_detail_texture(3300 + tint_index,
+			pine_palette[tint_index].darkened(0.28), pine_palette[tint_index].lightened(0.42), false)
 		pine_material.roughness = 1.0
 		pine_group.material_override = pine_material
 		parent.add_child(pine_group)
@@ -543,8 +545,8 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	shrubs.name = "RoadsideShrubClusters"
 	shrubs.multimesh = shrub_multi
 	var shrub_material := StandardMaterial3D.new()
-	shrub_material.albedo_color = Color(0.84, 0.90, 0.72)
-	shrub_material.albedo_texture = _create_detail_texture(3401, Color(0.36, 0.52, 0.24), Color(0.88, 0.94, 0.60), false)
+	shrub_material.albedo_color = Color.WHITE
+	shrub_material.albedo_texture = _create_detail_texture(3401, Color(0.075, 0.16, 0.045), Color(0.30, 0.43, 0.13), false)
 	shrub_material.vertex_color_use_as_albedo = true
 	shrub_material.roughness = 1.0
 	shrubs.material_override = shrub_material
