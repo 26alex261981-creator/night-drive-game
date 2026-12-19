@@ -87,7 +87,6 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		# each triangle independently so every asphalt face points upward.
 		_append_upward_triangle(surface, a, b, c)
 		_append_upward_triangle(surface, b, d, c)
-	surface.generate_normals()
 	instance.mesh = surface.commit()
 	instance.material_override = material
 	return instance
@@ -142,14 +141,21 @@ static func _segment_tangent(points: PackedVector3Array, index: int) -> Vector3:
 
 
 static func _append_upward_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
-	# Godot's generated mesh normals follow its clockwise front-face convention.
-	# Check the normal in that convention, then swap the last two vertices if needed.
-	if (c - a).cross(b - a).y < 0.0:
-		var swap := b
-		b = c
-		c = swap
+	# Explicit upward-facing normals avoid dark/inverted lighting on isolated
+	# twisted triangles along sharp DEM-following bends. Asphalt is double-sided
+	# and its collision shape also accepts back-face contacts.
+	var normal := (b - a).cross(c - a)
+	if normal.y < 0.0:
+		normal = -normal
+	if normal.length_squared() < 0.000001:
+		normal = Vector3.UP
+	else:
+		normal = normal.normalized()
+	surface.set_normal(normal)
 	surface.add_vertex(a)
+	surface.set_normal(normal)
 	surface.add_vertex(b)
+	surface.set_normal(normal)
 	surface.add_vertex(c)
 
 
