@@ -85,8 +85,8 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		var d := right_edge[i + 1]
 		# Curved strips can twist a quad slightly around a sharp bend. Orient
 		# each triangle independently so every asphalt face points upward.
-		_append_upward_triangle(surface, a, b, c)
-		_append_upward_triangle(surface, b, d, c)
+		_append_upward_triangle(surface, a, c, b)
+		_append_upward_triangle(surface, b, c, d)
 	instance.mesh = surface.commit()
 	instance.material_override = material
 	return instance
