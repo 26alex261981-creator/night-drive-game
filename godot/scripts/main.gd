@@ -20,6 +20,7 @@ var _progress_label: Label
 var _result_label: Label
 var _selection_layer: CanvasLayer
 var _race_setup_complete := false
+var _terrain_builder: TerrainBuilder
 
 func _ready() -> void:
 	_setup_environment()
@@ -30,7 +31,8 @@ func _ready() -> void:
 		return
 
 	var route_data := _load_route_origin()
-	var terrain_builder := TerrainBuilder.new()
+	_terrain_builder = TerrainBuilder.new()
+	var terrain_builder := _terrain_builder
 	var terrain_result: Dictionary = await terrain_builder.build(
 		float(route_data.x), float(route_data.y), self
 	)
@@ -40,17 +42,17 @@ func _ready() -> void:
 		return
 
 	for i in range(route_points.size()):
-		route_points[i].y = terrain_builder.height_for_local_position(route_points[i]) + 0.14
+		route_points[i].y = terrain_builder.mesh_height_for_local_position(route_points[i]) + 0.368
 	_route_points = route_points
 
 	var asphalt := StandardMaterial3D.new()
 	asphalt.albedo_color = Color(0.105, 0.115, 0.125)
 	asphalt.roughness = 0.94
-	var road := RoadBuilder.build_road(route_points, ROAD_WIDTH, 0.018, asphalt)
+	var road := RoadBuilder.build_road(route_points, ROAD_WIDTH, 0.018, asphalt, terrain_builder, 0.35)
 	road.name = "CanonicalRoadCenterline"
 	add_child(road)
 	RoadBuilder.add_mesh_collision(road, self)
-	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder)
+	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder, 0.35)
 
 	var context_result := NakhodkaContextBuilder.build_context(
 		float(route_data.x), float(route_data.y), terrain_builder, self, route_points
@@ -416,7 +418,7 @@ func _format_time(seconds: float) -> String:
 	return "%02d:%06.3f" % [minutes, remainder]
 
 func _build_touch_controls() -> void:
-	if not OS.has_feature("mobile"):
+	if not OS.has_feature("mobile") and OS.get_name() != "Android" and OS.get_name() != "iOS":
 		return
 	var layer := CanvasLayer.new()
 	layer.name = "TouchControls"
@@ -470,7 +472,12 @@ func _add_hold_button(root: Control, caption: String, action: String, offset: Ve
 	button.offset_right = offset.x + button_size.x
 	button.offset_top = offset.y
 	button.offset_bottom = offset.y + button_size.y
-	button.button_down.connect(func(): Input.action_press(action))
-	button.button_up.connect(func(): Input.action_release(action))
+	button.button_down.connect(_set_touch_action.bind(action, true))
+	button.button_up.connect(_set_touch_action.bind(action, false))
 	root.add_child(button)
 
+
+func _set_touch_action(action: String, pressed: bool) -> void:
+	if not is_instance_valid(_player):
+		return
+	_player.touch_actions[action] = 1.0 if pressed else 0.0
