@@ -317,90 +317,111 @@ func _apply_lighting_state(brake_pressed: bool, reverse_selected: bool) -> void:
 func _setup_vehicle_lighting(candidate: Node3D) -> void:
 	_tail_lamp_materials.clear()
 	_tail_lamp_shader_materials.clear()
-	if candidate.name.to_lower().contains("honda") or candidate.find_child("ImportedGLB", true, false) != null:
-		print("LAMP DIAGNOSTIC BEGIN: ", candidate.name)
-		for diagnostic_node in candidate.find_children("*", "MeshInstance3D", true, false):
-			var diagnostic_mesh := diagnostic_node as MeshInstance3D
-			if diagnostic_mesh == null or diagnostic_mesh.mesh == null:
-				continue
-			for diagnostic_surface in range(diagnostic_mesh.mesh.get_surface_count()):
-				var diagnostic_material := diagnostic_mesh.get_active_material(diagnostic_surface)
-				print("LAMP NODE: path=", candidate.get_path_to(diagnostic_mesh), " node=", diagnostic_mesh.name, " mesh=", diagnostic_mesh.mesh.resource_name, " surface=", diagnostic_surface, " material=", diagnostic_material.resource_name if diagnostic_material != null else "<null>", " type=", diagnostic_material.get_class() if diagnostic_material != null else "<null>")
-		print("LAMP DIAGNOSTIC END")
 	var red_meshes: Array[MeshInstance3D] = []
 	var textured_lamp_meshes: Array[MeshInstance3D] = []
-	# Honda CR-Z: original red lens mesh plus the factory textured lamp insert.
-	var honda_red := candidate.find_child("car_honda_crz_2010_Mesh:M_GlassColor_High_red_glass_0", true, false) as MeshInstance3D
-	var honda_insert := candidate.find_child("car_honda_crz_2010_Mesh:M_LightRefracted_High_Light_R_0", true, false) as MeshInstance3D
-	if honda_red != null:
-		red_meshes.append(honda_red)
-	if honda_insert != null:
-		textured_lamp_meshes.append(honda_insert)
-	# Subaru Levorg: the original rear lamp mesh has red and clear regions in its UV atlas.
-	var subaru_lamp := candidate.find_child("Object_13", true, false) as MeshInstance3D
-	if subaru_lamp != null:
-		textured_lamp_meshes.append(subaru_lamp)
+	# Match imported source materials, not FBX node names: Godot replaces ':' in
+	# Honda node names with '_' during GLB import.
+	for node in candidate.find_children("*", "MeshInstance3D", true, false):
+		var lamp_mesh := node as MeshInstance3D
+		if lamp_mesh == null or lamp_mesh.mesh == null:
+			continue
+		for surface_index in range(lamp_mesh.mesh.get_surface_count()):
+			var source_material := lamp_mesh.mesh.surface_get_material(surface_index)
+			if not (source_material is StandardMaterial3D):
+				continue
+			var material_name := (source_material as StandardMaterial3D).resource_name
+			if material_name == "red_glass":
+				if not red_meshes.has(lamp_mesh):
+					red_meshes.append(lamp_mesh)
+			elif material_name == "Light_R" or material_name == "Rl1Mtl":
+				if not textured_lamp_meshes.has(lamp_mesh):
+					textured_lamp_meshes.append(lamp_mesh)
 
 	for lamp_mesh in red_meshes:
-		if lamp_mesh.mesh == null:
-			continue
-		lamp_mesh.mesh = lamp_mesh.mesh.duplicate() as Mesh
 		for surface_index in range(lamp_mesh.mesh.get_surface_count()):
-			var source_material := lamp_mesh.mesh.surface_get_material(surface_index)
-			if source_material is StandardMaterial3D:
-				var light_material := (source_material as StandardMaterial3D).duplicate() as StandardMaterial3D
-				light_material.emission_enabled = true
-				light_material.emission = Color(1.0, 0.008, 0.002, 1.0)
-				light_material.emission_energy_multiplier = 0.32 if running_lights_on else 0.0
-				lamp_mesh.mesh.surface_set_material(surface_index, light_material)
-				_tail_lamp_materials.append(light_material)
+			var source_material := lamp_mesh.mesh.surface_get_material(surface_index) as StandardMaterial3D
+			if source_material == null or source_material.resource_name != "red_glass":
+				continue
+			var brake_material := source_material.duplicate() as StandardMaterial3D
+			brake_material.emission_enabled = true
+			brake_material.emission = Color(1.0, 0.008, 0.002, 1.0)
+			brake_material.emission_energy_multiplier = 0.32 if running_lights_on else 0.0
+			lamp_mesh.set_surface_override_material(surface_index, brake_material)
+			_tail_lamp_materials.append(brake_material)
+			print("Rear lamp surface: %s / %d / %s (red brake lens)." % [lamp_mesh.name, surface_index, source_material.resource_name])
 
 	for lamp_mesh in textured_lamp_meshes:
-		if lamp_mesh.mesh == null:
-			continue
-		lamp_mesh.mesh = lamp_mesh.mesh.duplicate() as Mesh
 		for surface_index in range(lamp_mesh.mesh.get_surface_count()):
-			var source_material := lamp_mesh.mesh.surface_get_material(surface_index)
-			if not source_material is StandardMaterial3D:
+			var source_material := lamp_mesh.mesh.surface_get_material(surface_index) as StandardMaterial3D
+			if source_material == null or not ["Light_R", "Rl1Mtl"].has(source_material.resource_name):
 				continue
-			var standard := source_material as StandardMaterial3D
-			if standard.albedo_texture == null:
+			if source_material.albedo_texture == null:
+				push_warning("Rear lamp material %s has no albedo texture." % source_material.resource_name)
 				continue
+			var cull_mode := "cull_disabled" if source_material.cull_mode == BaseMaterial3D.CULL_DISABLED else "cull_back"
 			var shader := Shader.new()
 			shader.code = """
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back;
+render_mode depth_draw_opaque, %s;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
 uniform vec4 base_color : source_color = vec4(1.0);
 uniform float roughness_value = 0.5;
 uniform float metallic_value = 0.0;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap;
+uniform bool has_normal_tex = false;
+uniform float normal_scale = 1.0;
+uniform sampler2D emission_tex : source_color, filter_linear_mipmap;
+uniform bool has_emission_tex = false;
+uniform vec4 emission_color : source_color = vec4(1.0);
+uniform float source_emission_energy = 0.0;
 uniform float running_level = 0.32;
 uniform float brake_level = 0.0;
 uniform float reverse_level = 0.0;
 void fragment() {
 	vec4 texel = texture(albedo_tex, UV) * base_color;
 	ALBEDO = texel.rgb;
-	ALPHA = texel.a;
 	ROUGHNESS = roughness_value;
 	METALLIC = metallic_value;
+	if (has_normal_tex) {
+		NORMAL_MAP = texture(normal_tex, UV).rgb;
+		NORMAL_MAP_DEPTH = normal_scale;
+	}
 	float red_mask = step(texel.g * 1.35, texel.r) * step(texel.b * 1.35, texel.r) * step(0.16, texel.r);
 	float white_mask = step(0.52, min(texel.r, min(texel.g, texel.b))) *
 		(1.0 - step(0.22, abs(texel.r - texel.g))) *
 		(1.0 - step(0.22, abs(texel.g - texel.b)));
-	EMISSION = texel.rgb * (red_mask * (running_level + brake_level) + white_mask * reverse_level);
+	vec3 original_emission = vec3(0.0);
+	if (has_emission_tex) {
+		original_emission = texture(emission_tex, UV).rgb * emission_color.rgb * source_emission_energy;
+	} else {
+		original_emission = emission_color.rgb * source_emission_energy;
+	}
+	EMISSION = original_emission +
+		texel.rgb * red_mask * (running_level + brake_level) +
+		vec3(0.82, 0.90, 1.0) * white_mask * reverse_level;
 }
-"""
+""" % cull_mode
 			var shader_material := ShaderMaterial.new()
 			shader_material.shader = shader
-			shader_material.set_shader_parameter("albedo_tex", standard.albedo_texture)
-			shader_material.set_shader_parameter("base_color", standard.albedo_color)
-			shader_material.set_shader_parameter("roughness_value", standard.roughness)
-			shader_material.set_shader_parameter("metallic_value", standard.metallic)
+			shader_material.set_shader_parameter("albedo_tex", source_material.albedo_texture)
+			shader_material.set_shader_parameter("base_color", source_material.albedo_color)
+			shader_material.set_shader_parameter("roughness_value", source_material.roughness)
+			shader_material.set_shader_parameter("metallic_value", source_material.metallic)
+			shader_material.set_shader_parameter("has_normal_tex", source_material.normal_enabled and source_material.normal_texture != null)
+			if source_material.normal_texture != null:
+				shader_material.set_shader_parameter("normal_tex", source_material.normal_texture)
+			shader_material.set_shader_parameter("normal_scale", source_material.normal_scale)
+			shader_material.set_shader_parameter("has_emission_tex", source_material.emission_enabled and source_material.emission_texture != null)
+			if source_material.emission_texture != null:
+				shader_material.set_shader_parameter("emission_tex", source_material.emission_texture)
+			shader_material.set_shader_parameter("emission_color", source_material.emission)
+			shader_material.set_shader_parameter("source_emission_energy", source_material.emission_energy_multiplier if source_material.emission_enabled else 0.0)
 			shader_material.set_shader_parameter("running_level", 0.32 if running_lights_on else 0.0)
 			shader_material.set_shader_parameter("brake_level", 0.0)
 			shader_material.set_shader_parameter("reverse_level", 0.0)
-			lamp_mesh.mesh.surface_set_material(surface_index, shader_material)
+			lamp_mesh.set_surface_override_material(surface_index, shader_material)
 			_tail_lamp_shader_materials.append(shader_material)
+			print("Rear lamp surface: %s / %d / %s (UV-masked red/clear sections)." % [lamp_mesh.name, surface_index, source_material.resource_name])
 
 	if _tail_lamp_materials.is_empty() and _tail_lamp_shader_materials.is_empty():
 		push_warning("No original rear lamp materials found for imported vehicle.")
