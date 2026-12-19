@@ -375,7 +375,12 @@ func _build_camera() -> void:
 	add_child(_camera)
 
 func _physics_process(delta: float) -> void:
-	if not _suspension_seeded_wheels.all(func(seeded: bool) -> bool: return seeded):
+	var all_suspension_seeded := true
+	for seeded in _suspension_seeded_wheels:
+		if not seeded:
+			all_suspension_seeded = false
+			break
+	if not all_suspension_seeded:
 		_seed_initial_suspension_state()
 	var steer := 0.0
 	var throttle := 0.0
