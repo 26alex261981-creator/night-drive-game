@@ -68,7 +68,7 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 	var building_count := _build_buildings(origin_lon, origin_lat, terrain, parent)
 	var vegetation_count := _build_roadside_vegetation(route_points, terrain, parent, origin_lon, origin_lat)
 	var ground_cover := _build_ground_cover(route_points, terrain, parent, origin_lon, origin_lat)
-	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "shrubs": ground_cover.shrubs, "rocks": ground_cover.rocks, "leaf_litter": ground_cover.leaf_litter, "root": root}
+	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "shrubs": ground_cover.shrubs, "rocks": ground_cover.rocks, "leaf_litter": ground_cover.leaf_litter, "moss": ground_cover.moss, "root": root}
 
 static func _build_buildings(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node) -> int:
 	var file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
@@ -423,7 +423,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 ## These are deterministic, generated from the same offline DEM and kept clear of mapped buildings.
 static func _build_ground_cover(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, origin_lon: float, origin_lat: float) -> Dictionary:
 	if route_points.size() < 2:
-		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0}
+		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0}
 	var total := 0.0
 	for i in range(route_points.size() - 1):
 		total += Vector2(route_points[i + 1].x - route_points[i].x, route_points[i + 1].z - route_points[i].z).length()
@@ -460,6 +460,13 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	leaf_litter_multi.use_colors = true
 	leaf_litter_multi.mesh = leaf_litter_mesh
 	var leaf_litter_transforms: Array[Transform3D] = []
+
+	# Low, flattened moss islands break up the bare soil between grass and litter.
+	var moss_multi := MultiMesh.new()
+	moss_multi.transform_format = MultiMesh.TRANSFORM_3D
+	moss_multi.use_colors = true
+	moss_multi.mesh = _create_moss_patch_mesh()
+	var moss_transforms: Array[Transform3D] = []
 
 	var rock_source := SphereMesh.new()
 	rock_source.radius = 1.0
@@ -523,6 +530,15 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 						var leaf_scale := rng.randf_range(0.78, 1.42)
 						var leaf_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(leaf_scale, leaf_scale, leaf_scale))
 						leaf_litter_transforms.append(Transform3D(leaf_basis, leaf_position))
+				# Moss prefers flatter, shaded forest-floor pockets.
+				if rng.randf() < 0.30 * undergrowth_density:
+					var moss_position: Vector3 = point + side * float(sign_value) * rng.randf_range(17.0, 34.0)
+					if terrain.slope_for_local_position(moss_position) < 0.38 and not _is_near_building_footprint(moss_position, building_clearance, 6.0):
+						moss_position.y = terrain.height_for_local_position(moss_position) + 0.022
+						var moss_x := rng.randf_range(1.25, 2.8)
+						var moss_z := rng.randf_range(1.0, 2.4)
+						var moss_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(moss_x, rng.randf_range(0.10, 0.18), moss_z))
+						moss_transforms.append(Transform3D(moss_basis, moss_position))
 				# Low-poly stone outcrops sit farther from the road and follow the DEM.
 				if fposmod(distance, 31.0) < 8.0 and rng.randf() < 0.48:
 					var rock_position: Vector3 = point + side * float(sign_value) * rng.randf_range(17.0, 29.0)
@@ -604,6 +620,22 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	leaf_litter.material_override = leaf_material
 	parent.add_child(leaf_litter)
 
+	moss_multi.instance_count = moss_transforms.size()
+	for i in range(moss_transforms.size()):
+		moss_multi.set_instance_transform(i, moss_transforms[i])
+		var moss_tint := 0.78 + fposmod(float(i) * 0.6180339, 0.30)
+		moss_multi.set_instance_color(i, Color(0.68 * moss_tint, 0.88 * moss_tint, 0.58 * moss_tint, 1.0))
+	var moss := MultiMeshInstance3D.new()
+	moss.name = "RoadsideMossPatches"
+	moss.multimesh = moss_multi
+	var moss_material := StandardMaterial3D.new()
+	moss_material.albedo_color = Color(0.20, 0.30, 0.12)
+	moss_material.vertex_color_use_as_albedo = true
+	moss_material.roughness = 1.0
+	moss_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	moss.material_override = moss_material
+	parent.add_child(moss)
+
 	rock_multi.instance_count = rock_transforms.size()
 	for i in range(rock_transforms.size()):
 		rock_multi.set_instance_transform(i, rock_transforms[i])
@@ -628,7 +660,27 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	parent.add_child(rocks)
 	if rock_collision_root.get_child_count() > 0:
 		parent.add_child(rock_collision_root)
-	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size(), "leaf_litter": leaf_litter_transforms.size()}
+	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size(), "leaf_litter": leaf_litter_transforms.size(), "moss": moss_transforms.size()}
+
+
+static func _create_moss_patch_mesh() -> ArrayMesh:
+	# Three overlapping, flat irregular islands form one shared low-poly patch mesh.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for patch_index in range(3):
+		var center := Vector3(cos(float(patch_index) * TAU / 3.0) * 0.22, 0.0, sin(float(patch_index) * TAU / 3.0) * 0.22)
+		var radius_x := 0.48 + float(patch_index % 2) * 0.12
+		var radius_z := 0.38 + float((patch_index + 1) % 2) * 0.10
+		for segment in range(7):
+			var a0 := float(segment) * TAU / 7.0
+			var a1 := float(segment + 1) * TAU / 7.0
+			var p0 := center + Vector3(cos(a0) * radius_x, 0.0, sin(a0) * radius_z)
+			var p1 := center + Vector3(cos(a1) * radius_x, 0.0, sin(a1) * radius_z)
+			surface.add_vertex(center)
+			surface.add_vertex(p0)
+			surface.add_vertex(p1)
+	surface.generate_normals()
+	return surface.commit() as ArrayMesh
 
 
 static func _create_leaf_litter_mesh() -> ArrayMesh:
