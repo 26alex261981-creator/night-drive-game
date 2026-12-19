@@ -83,6 +83,8 @@ func configure_vehicle(use_honda: bool) -> void:
 	automatic_transmission = false
 	current_gear = 1
 	requested_gear = 1
+	# Match the upstream GEVP simcade reference engine inertia.
+	motor_moment = 0.3
 	traction_control_max_slip = 8.0
 	enable_stability = true
 	steering_slip_assist = 0.30
