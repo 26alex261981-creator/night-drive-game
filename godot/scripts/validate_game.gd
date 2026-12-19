@@ -309,9 +309,19 @@ func _run_checks() -> void:
 	flat_subaru.transform = Transform3D(Basis.IDENTITY, Vector3(150.0, flat_subaru.get_static_ride_height(), 100.0))
 	test_root.add_child(flat_subaru)
 	await create_timer(0.25).timeout
-	if flat_subaru.get_wheel_contact_count() < 3:
-		_fail("GEVP Subaru AWD vehicle did not settle on the flat ground test pad.")
+	var subaru_initial_contacts := flat_subaru.get_wheel_contact_count()
+	if subaru_initial_contacts != 4:
+		_fail("GEVP Subaru AWD vehicle must settle with all four wheels in contact on the flat ground test pad.")
 		return
+	var subaru_sag_ratios: Array[float] = []
+	for wheel in flat_subaru.wheel_array:
+		var sag_ratio := (wheel.spring_length - wheel.spring_current_length) / maxf(wheel.spring_length, 0.001)
+		subaru_sag_ratios.append(sag_ratio)
+	print("GEVP SUBARU STATIC SAG: wheel compression ratios=%s target=0.55." % [str(subaru_sag_ratios)])
+	for sag_ratio in subaru_sag_ratios:
+		if sag_ratio < 0.35 or sag_ratio > 0.75:
+			_fail("GEVP Subaru static suspension sag is outside the expected 35-75%% travel window.")
+			return
 	var subaru_flat_start := flat_subaru.global_position
 	flat_subaru.touch_actions["accelerate"] = 1.0
 	await create_timer(5.0).timeout
@@ -322,6 +332,25 @@ func _run_checks() -> void:
 	print("GEVP SUBARU AWD DRIVE: moved=%.2f m speed=%.1f km/h ratio=%.3f contacts=%d upright=%.3f." % [subaru_flat_distance, subaru_flat_speed, flat_subaru.gear_ratios[0], flat_subaru.get_wheel_contact_count(), subaru_flat_uprightness])
 	if subaru_flat_distance < 5.0 or subaru_flat_speed < 30.0 or subaru_flat_speed > 250.0 or subaru_flat_uprightness < 0.92 or flat_subaru.gear_ratios[0] >= flat_subaru.cvt_ratio_max:
 		_fail("GEVP Subaru AWD acceleration, CVT ratio change or stability is outside the safe test envelope.")
+		return
+	var subaru_heading_before := Vector2(-flat_subaru.global_basis.z.x, -flat_subaru.global_basis.z.z).normalized()
+	flat_subaru.touch_actions["steer_right"] = 1.0
+	await create_timer(1.2).timeout
+	flat_subaru.touch_actions["steer_right"] = 0.0
+	var subaru_heading_after := Vector2(-flat_subaru.global_basis.z.x, -flat_subaru.global_basis.z.z).normalized()
+	var subaru_steering_change := rad_to_deg(acos(clampf(subaru_heading_before.dot(subaru_heading_after), -1.0, 1.0)))
+	print("GEVP SUBARU HANDLING: steering_change=%.1f deg speed=%.1f km/h." % [subaru_steering_change, flat_subaru.linear_velocity.length() * 3.6])
+	if subaru_steering_change < 1.0 or flat_subaru.global_basis.y.dot(Vector3.UP) < 0.92:
+		_fail("GEVP Subaru steering input did not produce a stable heading change.")
+		return
+	var subaru_speed_before_braking := flat_subaru.linear_velocity.length() * 3.6
+	flat_subaru.touch_actions["brake"] = 1.0
+	await create_timer(1.5).timeout
+	flat_subaru.touch_actions["brake"] = 0.0
+	var subaru_speed_after_braking := flat_subaru.linear_velocity.length() * 3.6
+	print("GEVP SUBARU BRAKING: %.1f -> %.1f km/h." % [subaru_speed_before_braking, subaru_speed_after_braking])
+	if subaru_speed_after_braking >= subaru_speed_before_braking - 5.0:
+		_fail("GEVP Subaru service brakes did not reduce vehicle speed.")
 		return
 	flat_subaru.queue_free()
 	await process_frame
