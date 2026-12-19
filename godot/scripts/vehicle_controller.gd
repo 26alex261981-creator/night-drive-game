@@ -8,8 +8,8 @@ class_name VehicleController
 @export var steering_speed_reference_kmh := 130.0
 @export var steering_response := 2.8
 @export var suspension_rest_length := 0.36
-@export var suspension_stiffness := 30000.0
-@export var suspension_damping := 5200.0
+@export var suspension_stiffness := 27000.0
+@export var suspension_damping := 5600.0
 @export var tire_grip := 7.5
 @export var tire_friction_coefficient := 1.15
 @export var handbrake_friction_coefficient := 0.72
