@@ -256,7 +256,6 @@ func _run_checks() -> void:
 		roadside_tree_collision.get_child_count(),
 		roadside_rock_collision.get_child_count()
 	])
-		return
 	var selection_layer := race.get_node_or_null("VehicleSelection")
 	if selection_layer == null:
 		_fail("Actual race scene did not display the start/vehicle-selection screen.")
