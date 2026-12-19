@@ -252,12 +252,13 @@ static func _add_colored_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, 
 	surface.add_vertex(c)
 
 static func _geo_to_local(lon: float, lat: float, origin_lon: float, origin_lat: float) -> Vector3:
-	var x := EARTH_RADIUS * deg_to_rad(lon - origin_lon)
+	var ground_scale := cos(deg_to_rad(clampf(origin_lat, -85.0, 85.0)))
+	var x := EARTH_RADIUS * deg_to_rad(lon - origin_lon) * ground_scale
 	var lat_rad := deg_to_rad(clampf(lat, -85.0, 85.0))
 	var origin_lat_rad := deg_to_rad(clampf(origin_lat, -85.0, 85.0))
 	var mercator_y := EARTH_RADIUS * log(tan(PI * 0.25 + lat_rad * 0.5))
 	var origin_mercator_y := EARTH_RADIUS * log(tan(PI * 0.25 + origin_lat_rad * 0.5))
-	return Vector3(x, 0.0, -(mercator_y - origin_mercator_y))
+	return Vector3(x, 0.0, -(mercator_y - origin_mercator_y) * ground_scale)
 
 
 static func _add_colored_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
@@ -270,7 +271,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		return 0
 	var total := 0.0
 	for i in range(route_points.size() - 1):
-		total += route_points[i].distance_to(route_points[i + 1])
+		total += Vector2(route_points[i + 1].x - route_points[i].x, route_points[i + 1].z - route_points[i].z).length()
 	if total < 100.0:
 		return 0
 
@@ -609,7 +610,7 @@ static func _is_near_building_footprint(position: Vector3, polygons: Array[Packe
 static func _sample_route_distance(points: PackedVector3Array, distance: float) -> Vector3:
 	var remaining := maxf(distance, 0.0)
 	for i in range(points.size() - 1):
-		var length := points[i].distance_to(points[i + 1])
+		var length := Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z).length()
 		if length > 0.001 and remaining <= length:
 			return points[i].lerp(points[i + 1], remaining / length)
 		remaining -= length
