@@ -503,15 +503,22 @@ func _restart_at_checkpoint() -> void:
 	_player.sleeping = false
 
 func _route_length(points: PackedVector3Array) -> float:
+	# Race distance is measured along the map plane, not in 3D space.
+	# Including DEM elevation in segment length inflated the 5.47 km route
+	# to 7.53 km and shifted every route-distance based test/checkpoint.
 	var total := 0.0
 	for i in range(points.size() - 1):
-		total += points[i].distance_to(points[i + 1])
+		var a := Vector2(points[i].x, points[i].z)
+		var b := Vector2(points[i + 1].x, points[i + 1].z)
+		total += a.distance_to(b)
 	return total
 
 func _sample_route(points: PackedVector3Array, target_distance: float) -> Vector3:
 	var remaining := target_distance
 	for i in range(points.size() - 1):
-		var segment := points[i].distance_to(points[i + 1])
+		var a := Vector2(points[i].x, points[i].z)
+		var b := Vector2(points[i + 1].x, points[i + 1].z)
+		var segment := a.distance_to(b)
 		if remaining <= segment:
 			return points[i].lerp(points[i + 1], remaining / maxf(segment, 0.001))
 		remaining -= segment
