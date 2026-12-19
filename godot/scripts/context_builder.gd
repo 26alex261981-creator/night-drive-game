@@ -275,11 +275,12 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261218
-	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.12
+	var trunk_source := CylinderMesh.new()
+	trunk_source.top_radius = 0.12
 	trunk_mesh.bottom_radius = 0.22
 	trunk_mesh.height = 2.8
 	trunk_mesh.radial_segments = 12
+	var trunk_mesh := _create_rooted_tree_trunk_mesh(trunk_source)
 	var crown_source := SphereMesh.new()
 	crown_source.radius = 1.0
 	crown_source.height = 2.0
@@ -804,6 +805,54 @@ static func _create_fallen_log_mesh() -> ArrayMesh:
 		surface.add_vertex(right_center)
 		surface.add_vertex(right_p0)
 		surface.add_vertex(right_p1)
+	surface.generate_normals()
+	return surface.commit() as ArrayMesh
+
+
+static func _create_rooted_tree_trunk_mesh(source: Mesh) -> ArrayMesh:
+	# Add six shallow buttress roots to the shared trunk mesh; no extra nodes or draw calls.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.append_from(source, 0, Transform3D.IDENTITY)
+	for root_index in range(6):
+		var angle := float(root_index) * TAU / 6.0
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var across := Vector3(-direction.z, 0.0, direction.x)
+		var inner_low := direction * 0.13 + Vector3.UP * -1.28
+		var outer_low := direction * 0.52 + Vector3.UP * -1.37
+		var inner_high := direction * 0.14 + Vector3.UP * -0.72
+		var half_width := 0.055
+		var a := inner_low - across * half_width
+		var b := inner_low + across * half_width
+		var c := outer_low - across * half_width * 0.62
+		var d := outer_low + across * half_width * 0.62
+		var e := inner_high - across * half_width * 0.72
+		var f := inner_high + across * half_width * 0.72
+		# Two sloped faces and the outer/side faces form a solid tapered root fin.
+		surface.add_vertex(a)
+		surface.add_vertex(c)
+		surface.add_vertex(e)
+		surface.add_vertex(b)
+		surface.add_vertex(f)
+		surface.add_vertex(d)
+		surface.add_vertex(a)
+		surface.add_vertex(e)
+		surface.add_vertex(f)
+		surface.add_vertex(a)
+		surface.add_vertex(f)
+		surface.add_vertex(b)
+		surface.add_vertex(c)
+		surface.add_vertex(d)
+		surface.add_vertex(f)
+		surface.add_vertex(c)
+		surface.add_vertex(f)
+		surface.add_vertex(e)
+		surface.add_vertex(a)
+		surface.add_vertex(b)
+		surface.add_vertex(d)
+		surface.add_vertex(a)
+		surface.add_vertex(d)
+		surface.add_vertex(c)
 	surface.generate_normals()
 	return surface.commit() as ArrayMesh
 
