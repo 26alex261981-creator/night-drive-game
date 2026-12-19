@@ -226,6 +226,10 @@ func _run_checks() -> void:
 	if terrain_sampler == null or actual_road == null or actual_road.mesh == null:
 		_fail("Actual race scene is missing its DEM-aligned asphalt mesh.")
 		return
+	var asphalt_material := actual_road.material_override as StandardMaterial3D
+	if asphalt_material == null or asphalt_material.cull_mode != BaseMaterial3D.CULL_DISABLED:
+		_fail("Asphalt material must render from either side to prevent disappearing road surfaces.")
+		return
 	var road_vertices: PackedVector3Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var minimum_road_clearance := INF
 	var road_sample_stride := maxi(1, int(road_vertices.size() / 160))
@@ -282,6 +286,23 @@ func _run_checks() -> void:
 	if honda_player == null or not honda_player.enable_camera or honda_player.get_node_or_null("FollowCamera") == null or not (honda_player.get_node("FollowCamera") as Camera3D).current:
 		_fail("Honda player does not own the active follow camera.")
 		return
+	if not is_equal_approx(honda_player.model_yaw_offset, PI) or not is_equal_approx(honda_player._model_root.rotation.y, PI):
+		_fail("Honda visual model must be rotated 180 degrees to face the driving direction.")
+		return
+	var follow_camera := honda_player.get_node("FollowCamera") as Camera3D
+	if follow_camera.position.distance_to(Vector3(0.0, 4.8, 8.5)) > 0.01 or follow_camera.fov > 70.0:
+		_fail("Follow camera framing was not moved closer to the car.")
+		return
+	honda_player.touch_actions["steer_left"] = 1.0
+	if honda_player._get_player_steer_input() <= 0.0:
+		_fail("Left steering input must produce a positive left steering command.")
+		return
+	honda_player.touch_actions["steer_left"] = 0.0
+	honda_player.touch_actions["steer_right"] = 1.0
+	if honda_player._get_player_steer_input() >= 0.0:
+		_fail("Right steering input must produce a negative right steering command.")
+		return
+	honda_player.touch_actions["steer_right"] = 0.0
 	var honda_rival := race.get_node_or_null("Levorg_Rival") as VehicleController
 	if honda_rival == null or not honda_rival.ai_controlled or honda_rival.enable_camera or honda_rival.get_node_or_null("VehicleModel") == null:
 		_fail("Choosing Honda did not create the AI-controlled Subaru Levorg rival.")
