@@ -95,6 +95,13 @@ func _setup_environment() -> void:
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	# A very light distance haze separates the far forest from the road without
+	# washing out nearby cars, roadside details or the playable driving area.
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.62, 0.70, 0.72)
+	environment.fog_density = 0.00055
+	environment.fog_sky_affect = 0.22
+	environment.fog_aerial_perspective = 0.18
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	world.environment = environment
 	add_child(world)
