@@ -122,6 +122,23 @@ func _run_checks() -> void:
 	if car._wheel_nodes.size() != 4:
 		_fail("Subaru controller must retain four independent physics wheel probes.")
 		return
+	if car._engine_audio_player == null or not car._engine_audio_player.playing or not (car._engine_audio_player.stream is AudioStreamGenerator):
+		_fail("Subaru procedural engine audio did not initialize.")
+		return
+	if car._engine_audio_playback == null:
+		_fail("Subaru engine audio generator playback is unavailable.")
+		return
+	car._reverse_requested = true
+	car.process_transmission()
+	if car.current_gear != -1 or car.get_gear_ratio(car.current_gear) >= 0.0:
+		_fail("Subaru reverse request did not select a negative reverse gear ratio.")
+		return
+	car._reverse_requested = false
+	car.process_transmission()
+	if car.current_gear != 1 or car.get_gear_ratio(car.current_gear) <= 0.0:
+		_fail("Subaru forward CVT did not restore after reverse was released.")
+		return
+	print("VEHICLE AUDIO/REVERSE: Subaru generator active; reverse and forward ratios verified; visual offset=%.3fm" % car._model_root.position.y)
 	if car._tail_lamp_shader_materials.is_empty():
 		_fail("Subaru original rear lamp shader was not initialized.")
 		return
@@ -181,6 +198,9 @@ func _run_checks() -> void:
 	test_root.add_child(honda_lighting_car)
 	if honda_lighting_car._tail_lamp_materials.is_empty() or honda_lighting_car._tail_lamp_shader_materials.is_empty():
 		_fail("Honda original rear red/clear lamp materials were not initialized.")
+		return
+	if honda_lighting_car._engine_audio_player == null or not honda_lighting_car._engine_audio_player.playing:
+		_fail("Honda procedural engine audio did not initialize.")
 		return
 	honda_lighting_car._update_lighting_for_drive_state(0.0, 0.0, 0.0)
 	if honda_lighting_car.brake_lights_active or honda_lighting_car.reverse_lights_active:
