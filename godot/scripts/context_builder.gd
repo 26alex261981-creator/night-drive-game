@@ -344,7 +344,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		trunk_shape.radius = 0.19
 		trunk_shape.height = tree_transform.basis.y.length() * 2.8
 		trunk_collision.shape = trunk_shape
-		trunk_collision.position = tree_transform.origin - Vector3.UP * (trunk_shape.height * 0.5)
+		trunk_collision.position = tree_transform.origin
 		tree_collision_root.add_child(trunk_collision)
 	parent.add_child(tree_collision_root)
 	trunks.set_meta("tree_ground_positions", tree_ground_positions)
