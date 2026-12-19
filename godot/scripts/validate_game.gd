@@ -109,12 +109,8 @@ func _run_checks() -> void:
 		_fail("Subaru original rear lamp shader was not initialized.")
 		return
 	car._update_lighting_for_drive_state(0.0, -1.0, 0.0)
-	if not car.brake_lights_active or car.reverse_lights_active:
-		_fail("Selecting reverse at standstill must retain red brake lamps before backward motion.")
-		return
-	car._update_lighting_for_drive_state(0.0, -1.0, -1.0)
-	if car.brake_lights_active or not car.reverse_lights_active:
-		_fail("Backward signed speed must activate clear reverse lamps.")
+	if car.brake_lights_active or car.reverse_lights_active:
+		_fail("Reverse lamps must remain disabled.")
 		return
 	car._update_lighting_for_drive_state(1.0, 0.0, 10.0)
 	if not car.brake_lights_active or car.reverse_lights_active:
@@ -122,23 +118,23 @@ func _run_checks() -> void:
 		return
 	car._update_lighting_for_drive_state(0.0, 0.0, 0.0)
 	if car.brake_lights_active or car.reverse_lights_active:
-		_fail("Rear brake and reverse lamps must return to idle after inputs stop.")
+		_fail("Brake lamps must return to idle after brake input stops.")
 		return
 	car._apply_lighting_state(false, false)
 	if not is_equal_approx(car._tail_lamp_shader_materials[0].get_shader_parameter("running_level"), 0.32):
 		_fail("Subaru running-light level is incorrect.")
 		return
 	car._apply_lighting_state(true, false)
-	if not car.brake_lights_active or car._tail_lamp_shader_materials[0].get_shader_parameter("brake_level") < 2.0:
+	if not car.brake_lights_active or car._tail_lamp_shader_materials[0].get_shader_parameter("brake_level") < 11.0:
 		_fail("Subaru brake-light level did not increase.")
 		return
 	car._apply_lighting_state(false, true)
-	if not car.reverse_lights_active or car._tail_lamp_shader_materials[0].get_shader_parameter("reverse_level") <= 0.0:
-		_fail("Subaru reverse-light section did not activate.")
+	if car.reverse_lights_active or car._tail_lamp_shader_materials[0].get_shader_parameter("reverse_level") != 0.0:
+		_fail("Reverse lamp channel must remain disabled.")
 		return
 	car._apply_lighting_state(true, true)
-	if not car.brake_lights_active or not car.reverse_lights_active:
-		_fail("Subaru brake and reverse states cannot coexist.")
+	if not car.brake_lights_active or car.reverse_lights_active:
+		_fail("Only brake lamps may activate.")
 		return
 
 	print("SMOKE 8: loading approved imported Honda GLB")
@@ -170,12 +166,12 @@ func _run_checks() -> void:
 		_fail("Honda brake lights did not brighten the original red lens.")
 		return
 	honda_lighting_car._apply_lighting_state(false, true)
-	if not honda_lighting_car.reverse_lights_active or honda_lighting_car._tail_lamp_shader_materials[0].get_shader_parameter("reverse_level") <= 0.0:
-		_fail("Honda original clear lamp section did not activate for reverse.")
+	if honda_lighting_car.reverse_lights_active or honda_lighting_car._tail_lamp_shader_materials[0].get_shader_parameter("reverse_level") != 0.0:
+		_fail("Honda reverse lamp channel must remain disabled.")
 		return
 	honda_lighting_car._apply_lighting_state(true, true)
-	if not honda_lighting_car.brake_lights_active or not honda_lighting_car.reverse_lights_active:
-		_fail("Honda brake and reverse states cannot coexist.")
+	if not honda_lighting_car.brake_lights_active or honda_lighting_car.reverse_lights_active:
+		_fail("Honda must activate brake lamps only.")
 		return
 
 	print("SMOKE 9: Honda checked, loading showroom")
