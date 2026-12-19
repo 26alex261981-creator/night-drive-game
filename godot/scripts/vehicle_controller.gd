@@ -38,6 +38,7 @@ func configure_vehicle(use_honda: bool) -> void:
 	_profile_configured = true
 	if use_honda:
 		vehicle_mass = 1170.0
+		# Approximate initial axle split; manufacturer axle-load data was not found.
 		front_weight_distribution = 0.60
 		max_torque = 172.0
 		max_rpm = 6600.0
@@ -51,8 +52,9 @@ func configure_vehicle(use_honda: bool) -> void:
 		motor_drag = 0.0015
 		gear_ratios = [cvt_ratio_max]
 		front_torque_split = 1.0
-		front_tire_radius = 0.300
-		rear_tire_radius = 0.300
+		# Alpha Dressed Label II CVT uses 205/45R17: 616.3 mm nominal diameter.
+		front_tire_radius = 0.30815
+		rear_tire_radius = 0.30815
 		front_spring_length = 0.18
 		rear_spring_length = 0.20
 		front_resting_ratio = 0.55
@@ -60,7 +62,9 @@ func configure_vehicle(use_honda: bool) -> void:
 		front_damping_ratio = 0.50
 		rear_damping_ratio = 0.55
 	else:
-		vehicle_mass = 1550.0
+		# Standard 2014 1.6GT VM4 catalog curb mass; GT-S is 1550 kg.
+		vehicle_mass = 1520.0
+		# Approximate initial axle split; manufacturer axle-load data was not found.
 		front_weight_distribution = 0.56
 		max_torque = 250.0
 		max_rpm = 6000.0
@@ -74,8 +78,9 @@ func configure_vehicle(use_honda: bool) -> void:
 		motor_drag = 0.0010
 		gear_ratios = [cvt_ratio_max]
 		front_torque_split = 0.5
-		front_tire_radius = 0.325
-		rear_tire_radius = 0.325
+		# 215/50R17 nominal diameter 647.8 mm.
+		front_tire_radius = 0.3239
+		rear_tire_radius = 0.3239
 		front_spring_length = 0.18
 		rear_spring_length = 0.20
 		front_resting_ratio = 0.55
@@ -238,10 +243,8 @@ func _build_wheels() -> void:
 	rear_right_wheel = _make_wheel("RearRightWheel", Vector3(half_track, 0.0, half_wheelbase))
 	front_steering_ratio = 1.0
 	rear_steering_ratio = 0.0
-	front_tire_width = 215.0 if vehicle_profile == VehicleProfile.SUBARU_LEVORG else 195.0
+	front_tire_width = 215.0 if vehicle_profile == VehicleProfile.SUBARU_LEVORG else 205.0
 	rear_tire_width = front_tire_width
-	front_resting_ratio = 0.50
-	rear_resting_ratio = 0.50
 	front_arb_ratio = 0.25
 	rear_arb_ratio = 0.22
 
