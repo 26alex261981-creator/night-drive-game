@@ -381,28 +381,30 @@ func _run_checks() -> void:
 		return
 	var rival_driver := race.get_node("Rival_AI") as RivalDriver
 	var rival_start := honda_rival.global_position
-	var rival_basis := honda_rival.global_basis
-	var route_forward := (live_route[1] - live_route[0]).normalized()
-	route_forward.y = 0.0
-	route_forward = route_forward.normalized()
-	var route_side := Vector3(-route_forward.z, 0.0, route_forward.x)
-	# Verify the AI steers back toward the centerline from either side of it.
-	honda_rival.global_basis = Basis.looking_at(route_forward, Vector3.UP)
-	honda_rival.global_position = live_route[0] + route_side * 2.0
-	rival_driver.progress_distance = 0.0
-	rival_driver._physics_process(1.0 / 60.0)
-	if honda_rival.ai_steer <= 0.0:
+	# Use a straight isolated route so the steering-sign test is independent
+	# of the real track's first bend or junction geometry.
+	var steering_test_vehicle := VehicleController.new()
+	steering_test_vehicle.enable_camera = false
+	test_root.add_child(steering_test_vehicle)
+	steering_test_vehicle.global_basis = Basis.IDENTITY
+	var steering_test_route := PackedVector3Array([
+		Vector3.ZERO, Vector3(0.0, 0.0, -5.0), Vector3(0.0, 0.0, -10.0),
+		Vector3(0.0, 0.0, -20.0), Vector3(0.0, 0.0, -30.0)
+	])
+	var steering_test_driver := RivalDriver.new()
+	steering_test_driver.setup(steering_test_vehicle, steering_test_route)
+	steering_test_vehicle.global_position = Vector3(2.0, 0.0, 0.0)
+	steering_test_driver._physics_process(1.0 / 60.0)
+	if steering_test_vehicle.ai_steer <= 0.0:
 		_fail("AI must steer left when the route centerline is to the vehicle's left.")
 		return
-	honda_rival.global_position = live_route[0] - route_side * 2.0
-	rival_driver.progress_distance = 0.0
-	rival_driver._physics_process(1.0 / 60.0)
-	if honda_rival.ai_steer >= 0.0:
+	steering_test_vehicle.global_position = Vector3(-2.0, 0.0, 0.0)
+	steering_test_driver.progress_distance = 0.0
+	steering_test_driver._physics_process(1.0 / 60.0)
+	if steering_test_vehicle.ai_steer >= 0.0:
 		_fail("AI must steer right when the route centerline is to the vehicle's right.")
 		return
-	honda_rival.global_position = rival_start
-	honda_rival.global_basis = rival_basis
-	rival_driver.progress_distance = 0.0
+	steering_test_vehicle.queue_free()
 	var player_start := honda_player.global_position
 	honda_player.touch_actions["accelerate"] = 1.0
 	await create_timer(2.5).timeout
