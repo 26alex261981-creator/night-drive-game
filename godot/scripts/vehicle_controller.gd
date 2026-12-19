@@ -1,7 +1,20 @@
 extends RigidBody3D
 class_name VehicleController
 
-@export var engine_force := 10500.0
+enum VehicleProfile { SUBARU_LEVORG, HONDA_CRZ }
+
+var vehicle_profile: VehicleProfile = VehicleProfile.SUBARU_LEVORG
+var _profile_configured := false
+const SUBARU_CVT_MIN_RATIO := 0.570
+const SUBARU_CVT_MAX_RATIO := 3.581
+const SUBARU_FINAL_DRIVE := 3.900
+const SUBARU_TIRE_RADIUS := 0.325
+const HONDA_CVT_MIN_RATIO := 0.421
+const HONDA_CVT_MAX_RATIO := 2.526
+const HONDA_FINAL_DRIVE := 5.274
+const HONDA_TIRE_RADIUS := 0.300
+const DRIVETRAIN_EFFICIENCY := 0.86
+
 @export var brake_force := 15000.0
 @export var max_steer_angle := 0.48
 @export var high_speed_steer_angle := 0.19
@@ -49,8 +62,22 @@ var brake_lights_active := false
 var reverse_lights_active := false
 var reverse_gear_engaged := false
 
+func configure_vehicle(use_honda: bool) -> void:
+	vehicle_profile = VehicleProfile.HONDA_CRZ if use_honda else VehicleProfile.SUBARU_LEVORG
+	_profile_configured = true
+	if use_honda:
+		mass = 1170.0
+		front_weight_distribution = 0.60
+		max_speed_kmh = 190.0
+	else:
+		mass = 1550.0
+		front_weight_distribution = 0.56
+		max_speed_kmh = 190.0
+
+
 func _ready() -> void:
-	mass = 1450.0
+	if not _profile_configured:
+		configure_vehicle(false)
 	collision_layer = 2
 	collision_mask = 3
 	gravity_scale = 1.0
@@ -97,7 +124,10 @@ func _physics_process(delta: float) -> void:
 		var in_contact := false
 		var compression := 0.0
 		if not hit.is_empty():
-			distance = wheel_world.distance_to(hit.position)
+			# The ray measures from the wheel hub to the road. Remove tire radius
+			# first so suspension_rest_length represents suspension travel,
+			# not the full hub-to-ground distance.
+			distance = _get_suspension_travel_distance(wheel_world.distance_to(hit.position))
 			in_contact = _is_wheel_in_contact(distance)
 			if in_contact:
 				contact_count += 1
@@ -108,6 +138,7 @@ func _physics_process(delta: float) -> void:
 		wheel_compressions.append(compression)
 
 	var tire_forces_enabled := _can_apply_tire_forces(contact_count)
+	var drive_forces_enabled := _can_apply_drive_forces(wheel_contact_flags)
 	var steer_input := ai_steer if ai_controlled else _get_player_steer_input()
 	var speed_steer_ratio := clampf(speed_kmh / maxf(steering_speed_reference_kmh, 1.0), 0.0, 1.0)
 	var speed_steer_limit := lerpf(max_steer_angle, high_speed_steer_angle, speed_steer_ratio)
@@ -120,18 +151,19 @@ func _physics_process(delta: float) -> void:
 	var signed_speed_kmh := linear_velocity.dot(-global_transform.basis.z) * 3.6
 	_update_lighting_for_drive_state(braking_input, throttle, signed_speed_kmh)
 	var is_skidding := false
-	var drive := throttle if tire_forces_enabled else 0.0
-	if speed_kmh >= max_speed_kmh and drive > 0.0:
-		drive = 0.0
+	var drive_throttle := throttle if drive_forces_enabled else 0.0
+	if speed_kmh >= max_speed_kmh and drive_throttle > 0.0:
+		drive_throttle = 0.0
+	var total_drive_force := _calculate_cvt_drive_force(drive_throttle, speed_kmh)
 
 	# Anti-roll bars transfer load between the left and right wheel springs
 	# on each axle. They act only when both wheels on that axle are grounded.
 	var anti_roll_adjustments := [0.0, 0.0, 0.0, 0.0]
 	for axle_start in [0, 2]:
 		if wheel_contact_flags[axle_start] and wheel_contact_flags[axle_start + 1]:
-			var roll_force := (wheel_compressions[axle_start] - wheel_compressions[axle_start + 1]) * anti_roll_stiffness
-			anti_roll_adjustments[axle_start] = -roll_force
-			anti_roll_adjustments[axle_start + 1] = roll_force
+			var roll_adjustment := _calculate_anti_roll_adjustment(wheel_compressions[axle_start], wheel_compressions[axle_start + 1])
+			anti_roll_adjustments[axle_start] = roll_adjustment.x
+			anti_roll_adjustments[axle_start + 1] = roll_adjustment.y
 
 	for i in range(_wheel_anchors.size()):
 		var wheel_world := global_transform * _wheel_anchors[i]
@@ -161,8 +193,8 @@ func _physics_process(delta: float) -> void:
 
 		# Do not apply steering, propulsion, braking or lateral tire forces if
 		# fewer than three wheels have contact. Suspension remains active.
-		if not tire_forces_enabled:
-			wheel_node.global_position = hit_position + global_transform.basis.y * 0.34
+		if not tire_forces_enabled and not drive_forces_enabled:
+			wheel_node.global_position = hit_position + global_transform.basis.y * _get_tire_radius()
 			if _model_wheels.size() == 4:
 				_model_wheels[i].global_position = wheel_node.global_position
 				_model_wheels[i].global_rotation = wheel_node.global_rotation
@@ -180,8 +212,8 @@ func _physics_process(delta: float) -> void:
 		var grip := handbrake_grip if handbrake and i >= 2 else tire_grip
 		if i >= 2 and absf(lateral_speed) > 2.3 and speed_kmh > 18.0:
 			is_skidding = true
-		var lateral_force := -lateral_speed * mass * grip * 0.25
-		var longitudinal_force := drive * engine_force * 0.25
+		var lateral_force := -lateral_speed * mass * grip * 0.25 if tire_forces_enabled else 0.0
+		var longitudinal_force := total_drive_force * _get_driven_wheel_share(i)
 		if braking_input > 0.0 or (absf(throttle) < 0.05 and absf(longitudinal_speed) > 0.4):
 			var brake := brake_force * maxf(braking_input, 0.18)
 			longitudinal_force -= signf(longitudinal_speed) * minf(brake, absf(longitudinal_speed) * mass * 2.0) * (1.0 if braking_input > 0.0 else 0.35)
@@ -203,7 +235,64 @@ func _physics_process(delta: float) -> void:
 			smoke.global_position = wheel_node.global_position
 			var sliding := absf(lateral_speed) > 1.8 and speed_kmh > 12.0
 			smoke.emitting = handbrake and sliding
-	_update_audio(speed_kmh, throttle if tire_forces_enabled else 0.0, is_skidding)
+	_update_audio(speed_kmh, throttle if drive_forces_enabled else 0.0, is_skidding)
+
+
+func _get_tire_radius() -> float:
+	return HONDA_TIRE_RADIUS if vehicle_profile == VehicleProfile.HONDA_CRZ else SUBARU_TIRE_RADIUS
+
+
+func _get_suspension_travel_distance(hub_to_road_distance: float) -> float:
+	return maxf(0.0, hub_to_road_distance - _get_tire_radius())
+
+
+func _get_driven_wheel_share(wheel_index: int) -> float:
+	if vehicle_profile == VehicleProfile.HONDA_CRZ:
+		return 0.5 if wheel_index < 2 else 0.0
+	return 0.25
+
+
+func _can_apply_drive_forces(contact_flags: Array[bool]) -> bool:
+	var driven_contacts := 0
+	for wheel_index in range(contact_flags.size()):
+		if contact_flags[wheel_index] and _get_driven_wheel_share(wheel_index) > 0.0:
+			driven_contacts += 1
+	return driven_contacts >= 2
+
+
+func _calculate_cvt_drive_force(throttle: float, speed_kmh: float) -> float:
+	if absf(throttle) < 0.001:
+		return 0.0
+	var is_honda := vehicle_profile == VehicleProfile.HONDA_CRZ
+	var final_drive := HONDA_FINAL_DRIVE if is_honda else SUBARU_FINAL_DRIVE
+	var tire_radius := HONDA_TIRE_RADIUS if is_honda else SUBARU_TIRE_RADIUS
+	var minimum_ratio := HONDA_CVT_MIN_RATIO if is_honda else SUBARU_CVT_MIN_RATIO
+	var maximum_ratio := HONDA_CVT_MAX_RATIO if is_honda else SUBARU_CVT_MAX_RATIO
+	var target_rpm := lerpf(1500.0, 6000.0 if is_honda else 5400.0, clampf(absf(throttle), 0.0, 1.0))
+	var wheel_rpm := maxf(speed_kmh, 0.5) / 3.6 / (TAU * tire_radius) * 60.0
+	var cvt_ratio := clampf(target_rpm / maxf(wheel_rpm * final_drive, 1.0), minimum_ratio, maximum_ratio)
+	var engine_rpm := clampf(wheel_rpm * cvt_ratio * final_drive, 900.0, 6600.0 if is_honda else 5600.0)
+	var engine_torque := _get_engine_torque(engine_rpm, is_honda)
+	var maximum_power_kw := 99.0 if is_honda else 125.0
+	var power_limited_torque := maximum_power_kw * 9550.0 / maxf(engine_rpm, 1.0)
+	engine_torque = minf(engine_torque, power_limited_torque)
+	var wheel_force := engine_torque * cvt_ratio * final_drive * DRIVETRAIN_EFFICIENCY / tire_radius
+	return wheel_force * signf(throttle) * clampf(absf(throttle), 0.0, 1.0)
+
+
+func _get_engine_torque(engine_rpm: float, is_honda: bool) -> float:
+	if is_honda:
+		# Japanese ZF2 CVT combined engine/IMA system output: 172 Nm
+		# in the low-to-mid range. This already includes IMA contribution.
+		if engine_rpm <= 3000.0:
+			return 172.0
+		return lerpf(172.0, 143.0, clampf((engine_rpm - 3000.0) / 3600.0, 0.0, 1.0))
+	# VM4 1.6 DIT: 250 Nm plateau from 1,800 to 4,800 rpm.
+	if engine_rpm < 1800.0:
+		return lerpf(185.0, 250.0, clampf((engine_rpm - 900.0) / 900.0, 0.0, 1.0))
+	if engine_rpm <= 4800.0:
+		return 250.0
+	return lerpf(250.0, 213.0, clampf((engine_rpm - 4800.0) / 800.0, 0.0, 1.0))
 
 
 func _is_wheel_in_contact(distance: float) -> bool:
@@ -212,6 +301,13 @@ func _is_wheel_in_contact(distance: float) -> bool:
 
 func _can_apply_tire_forces(contact_count: int) -> bool:
 	return contact_count >= 3
+
+
+func _calculate_anti_roll_adjustment(left_compression: float, right_compression: float) -> Vector2:
+	# The more-compressed side receives extra upward chassis support; the
+	# opposite side is unloaded. This resists body roll rather than amplifying it.
+	var roll_force := (left_compression - right_compression) * anti_roll_stiffness
+	return Vector2(roll_force, -roll_force)
 
 
 func _get_wheel_sprung_mass(wheel_index: int) -> float:

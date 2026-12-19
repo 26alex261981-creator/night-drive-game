@@ -396,7 +396,27 @@ func _run_checks() -> void:
 	if subaru_player == null or not subaru_player.enable_camera or subaru_player.get_node_or_null("FollowCamera") == null or not (subaru_player.get_node("FollowCamera") as Camera3D).current:
 		_fail("Subaru player does not own the active follow camera.")
 		return
+	if subaru_player.mass != 1550.0 or subaru_player.vehicle_profile != VehicleController.VehicleProfile.SUBARU_LEVORG:
+		_fail("Subaru player must use its VM4 turbo Lineartronic AWD profile and 1,550 kg reference mass.")
+		return
+	if subaru_player._get_driven_wheel_share(0) != 0.25 or subaru_player._get_driven_wheel_share(2) != 0.25:
+		_fail("Subaru Levorg must distribute propulsion across all four wheels.")
+		return
+	var subaru_hub_distance := subaru_player._get_tire_radius() + 0.07
+	if not is_equal_approx(subaru_player._get_suspension_travel_distance(subaru_hub_distance), 0.07):
+		_fail("Subaru raycast suspension must account for its tire radius.")
+		return
+	var subaru_axle_contacts: Array[bool] = [true, true, false, false]
+	if not subaru_player._can_apply_drive_forces(subaru_axle_contacts):
+		_fail("Subaru AWD must retain propulsion when two wheels on one axle are grounded.")
+		return
 	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
+	if rival == null or rival.mass != 1170.0 or rival.vehicle_profile != VehicleController.VehicleProfile.HONDA_CRZ:
+		_fail("Honda rival must use its ZF2 hybrid CVT FWD profile and 1,170 kg reference mass.")
+		return
+	if rival._get_driven_wheel_share(0) != 0.5 or rival._get_driven_wheel_share(2) != 0.0:
+		_fail("Honda CR-Z rival must drive only its front axle.")
+		return
 	if rival == null or not rival.ai_controlled or rival.enable_camera or rival.get_node_or_null("VehicleModel") == null:
 		_fail("Choosing Subaru did not create the AI-controlled Honda CR-Z rival.")
 		return
@@ -418,6 +438,34 @@ func _run_checks() -> void:
 		_fail("Choosing Honda did not create the Honda CR-Z player.")
 		return
 	var honda_player := race.get_node_or_null("Honda_CRZ_Player") as VehicleController
+	if honda_player == null or honda_player.mass != 1170.0 or honda_player.vehicle_profile != VehicleController.VehicleProfile.HONDA_CRZ:
+		_fail("Honda must use its ZF2 hybrid CVT vehicle profile and 1,170 kg reference mass.")
+		return
+	if honda_player._get_driven_wheel_share(0) != 0.5 or honda_player._get_driven_wheel_share(2) != 0.0:
+		_fail("Honda CR-Z CVT must send propulsion only to the front axle.")
+		return
+	var honda_front_contacts: Array[bool] = [true, true, false, false]
+	if not honda_player._can_apply_drive_forces(honda_front_contacts):
+		_fail("Honda front-wheel drive must remain active when both front wheels are grounded.")
+		return
+	if honda_player._can_apply_tire_forces(2):
+		_fail("Honda steering stability assist must still disable lateral tire forces with only two contacts.")
+		return
+	if honda_player._calculate_cvt_drive_force(1.0, 20.0) <= 0.0 or honda_player._calculate_cvt_drive_force(1.0, 80.0) <= 0.0:
+		_fail("Honda hybrid CVT must generate positive drive force across its operating range.")
+		return
+	var honda_hub_distance := honda_player._get_tire_radius() + 0.07
+	var honda_suspension_travel := honda_player._get_suspension_travel_distance(honda_hub_distance)
+	if not is_equal_approx(honda_suspension_travel, 0.07) or not honda_player._is_wheel_in_contact(honda_suspension_travel):
+		_fail("Honda raycast suspension must subtract tire radius before evaluating suspension travel.")
+		return
+	if honda_player._calculate_suspension_force(honda_suspension_travel, 0.0, 0) <= 0.0:
+		_fail("Honda suspension must generate spring force at a valid compressed travel distance.")
+		return
+	var anti_roll_test := honda_player._calculate_anti_roll_adjustment(0.15, 0.05)
+	if anti_roll_test.x <= 0.0 or anti_roll_test.y >= 0.0:
+		_fail("Anti-roll bar must support the more-compressed side and unload the opposite side.")
+		return
 	if honda_player == null or not honda_player.enable_camera or honda_player.get_node_or_null("FollowCamera") == null or not (honda_player.get_node("FollowCamera") as Camera3D).current:
 		_fail("Honda player does not own the active follow camera.")
 		return
