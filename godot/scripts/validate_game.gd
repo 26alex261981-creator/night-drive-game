@@ -535,6 +535,9 @@ func _run_checks() -> void:
 	# 5 m rise limit, but judge drivability grade over a 20 m baseline.
 	var route_length: float = race.call("_route_length", live_route)
 	var maximum_route_grade := 0.0
+	var maximum_grade_distance := 0.0
+	var maximum_grade_before := Vector3.ZERO
+	var maximum_grade_after := Vector3.ZERO
 	var maximum_five_meter_rise := 0.0
 	var minimum_curve_radius := INF
 	var profile_samples := 0
@@ -548,14 +551,18 @@ func _run_checks() -> void:
 		var horizontal_span := Vector2(grade_after.x - grade_before.x, grade_after.z - grade_before.z).length()
 		var rise := absf(grade_after.y - grade_before.y)
 		var grade := rise / maxf(horizontal_span, 0.1)
-		maximum_route_grade = maxf(maximum_route_grade, grade)
+		if grade > maximum_route_grade:
+			maximum_route_grade = grade
+			maximum_grade_distance = float(sample_distance)
+			maximum_grade_before = grade_before
+			maximum_grade_after = grade_after
 		var tangent_before: Vector3 = race.call("_route_tangent", live_route, maxf(0.0, float(sample_distance) - 10.0))
 		var tangent_after: Vector3 = race.call("_route_tangent", live_route, minf(route_length, float(sample_distance) + 10.0))
 		var turn_angle := acos(clampf(tangent_before.dot(tangent_after), -1.0, 1.0))
 		if turn_angle > 0.001:
 			minimum_curve_radius = minf(minimum_curve_radius, 20.0 / turn_angle)
 		profile_samples += 1
-	print("NAKHODKA ROUTE PROFILE: length=%.0fm samples=%d max_sustained_grade=%.1f%% max_5m_rise=%.2fm min_curve_radius=%.1fm." % [route_length, profile_samples, maximum_route_grade * 100.0, maximum_five_meter_rise, minimum_curve_radius])
+	print("NAKHODKA ROUTE PROFILE: length=%.0fm samples=%d max_sustained_grade=%.1f%% at %.0fm from (%.1f, %.1f, %.1f) to (%.1f, %.1f, %.1f); max_5m_rise=%.2fm min_curve_radius=%.1fm." % [route_length, profile_samples, maximum_route_grade * 100.0, maximum_grade_distance, maximum_grade_before.x, maximum_grade_before.y, maximum_grade_before.z, maximum_grade_after.x, maximum_grade_after.y, maximum_grade_after.z, maximum_five_meter_rise, minimum_curve_radius])
 	if maximum_route_grade > 0.35 or maximum_five_meter_rise > 1.75 or (minimum_curve_radius < 5.0 and minimum_curve_radius != INF):
 		_fail("Mapped Nakhodka route contains an abrupt elevation transition or an implausibly tight curve.")
 		return
