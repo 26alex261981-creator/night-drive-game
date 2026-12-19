@@ -36,7 +36,7 @@ func _ready() -> void:
 	_terrain_builder = TerrainBuilder.new()
 	var terrain_builder := _terrain_builder
 	var terrain_result: Dictionary = await terrain_builder.build(
-		float(route_data.x), float(route_data.y), self
+		float(route_data.x), float(route_data.y), self, route_points
 	)
 	if not terrain_result.get("ok", false):
 		push_error("DEM terrain unavailable: " + str(terrain_result.get("error", "unknown error")))
