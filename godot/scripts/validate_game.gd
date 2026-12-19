@@ -533,14 +533,14 @@ func _run_checks() -> void:
 	if crack_pixel_count < 8:
 		_fail("Race asphalt texture has no visible fine crack detail.")
 		return
-	var road_details := race.get_node_or_null("RoadDetails") as Node3D
-	if road_details == null:
+	var race_road_details := race.get_node_or_null("RoadDetails") as Node3D
+	if race_road_details == null:
 		_fail("Race road markings container is missing.")
 		return
-	var centre_line := road_details.find_child("BrokenCentreLine", true, false) as MeshInstance3D
-	var left_edge_line := road_details.find_child("LeftSolidEdgeLine", true, false) as MeshInstance3D
-	var right_edge_line := road_details.find_child("RightSolidEdgeLine", true, false) as MeshInstance3D
-	if centre_line == null or centre_line.mesh == null or left_edge_line == null or left_edge_line.mesh == null or right_edge_line == null or right_edge_line.mesh == null:
+	var race_centre_line := race_road_details.find_child("BrokenCentreLine", true, false) as MeshInstance3D
+	var race_left_edge_line := race_road_details.find_child("LeftSolidEdgeLine", true, false) as MeshInstance3D
+	var race_right_edge_line := race_road_details.find_child("RightSolidEdgeLine", true, false) as MeshInstance3D
+	if race_centre_line == null or race_centre_line.mesh == null or race_left_edge_line == null or race_left_edge_line.mesh == null or race_right_edge_line == null or race_right_edge_line.mesh == null:
 		_fail("Broken centre line and both solid road-edge markings must be present.")
 		return
 	var asphalt_uvs: PackedVector2Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
