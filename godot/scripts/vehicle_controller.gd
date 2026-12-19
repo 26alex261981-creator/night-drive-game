@@ -124,7 +124,10 @@ func _physics_process(delta: float) -> void:
 		var in_contact := false
 		var compression := 0.0
 		if not hit.is_empty():
-			distance = wheel_world.distance_to(hit.position)
+			# The ray measures from the wheel hub to the road. Remove tire radius
+			# first so suspension_rest_length represents suspension travel,
+			# not the full hub-to-ground distance.
+			distance = maxf(0.0, wheel_world.distance_to(hit.position) - _get_tire_radius())
 			in_contact = _is_wheel_in_contact(distance)
 			if in_contact:
 				contact_count += 1
@@ -191,7 +194,7 @@ func _physics_process(delta: float) -> void:
 		# Do not apply steering, propulsion, braking or lateral tire forces if
 		# fewer than three wheels have contact. Suspension remains active.
 		if not tire_forces_enabled and not drive_forces_enabled:
-			wheel_node.global_position = hit_position + global_transform.basis.y * 0.34
+			wheel_node.global_position = hit_position + global_transform.basis.y * _get_tire_radius()
 			if _model_wheels.size() == 4:
 				_model_wheels[i].global_position = wheel_node.global_position
 				_model_wheels[i].global_rotation = wheel_node.global_rotation
@@ -233,6 +236,10 @@ func _physics_process(delta: float) -> void:
 			var sliding := absf(lateral_speed) > 1.8 and speed_kmh > 12.0
 			smoke.emitting = handbrake and sliding
 	_update_audio(speed_kmh, throttle if drive_forces_enabled else 0.0, is_skidding)
+
+
+func _get_tire_radius() -> float:
+	return HONDA_TIRE_RADIUS if vehicle_profile == VehicleProfile.HONDA_CRZ else SUBARU_TIRE_RADIUS
 
 
 func _get_driven_wheel_share(wheel_index: int) -> float:
