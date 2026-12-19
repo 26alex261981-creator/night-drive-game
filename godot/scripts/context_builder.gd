@@ -475,6 +475,13 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	moss_multi.mesh = _create_moss_patch_mesh()
 	var moss_transforms: Array[Transform3D] = []
 
+	# Fallen branches/logs create a few natural horizontal accents under the canopy.
+	var deadwood_multi := MultiMesh.new()
+	deadwood_multi.transform_format = MultiMesh.TRANSFORM_3D
+	deadwood_multi.use_colors = true
+	deadwood_multi.mesh = _create_fallen_log_mesh()
+	var deadwood_transforms: Array[Transform3D] = []
+
 	var rock_source := SphereMesh.new()
 	rock_source.radius = 1.0
 	rock_source.height = 1.35
@@ -554,6 +561,15 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 						var moss_z := rng.randf_range(1.0, 2.4)
 						var moss_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(moss_x, rng.randf_range(0.10, 0.18), moss_z))
 						moss_transforms.append(Transform3D(moss_basis, moss_position))
+				# Occasional fallen timber breaks up the repeated low ground-cover silhouette.
+				if rng.randf() < 0.11 * undergrowth_density:
+					var log_position: Vector3 = point + side * float(sign_value) * rng.randf_range(16.0, 30.0)
+					if terrain.slope_for_local_position(log_position) < 0.32 and not _is_near_building_footprint(log_position, building_clearance, 6.0):
+						log_position.y = terrain.height_for_local_position(log_position) + 0.12
+						var log_length := rng.randf_range(1.8, 3.8)
+						var log_radius := rng.randf_range(0.075, 0.14)
+						var log_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(log_length, log_radius, log_radius))
+						deadwood_transforms.append(Transform3D(log_basis, log_position))
 				# Low-poly stone outcrops sit farther from the road and follow the DEM.
 				if fposmod(distance, 31.0) < 8.0 and rng.randf() < 0.48:
 					var rock_position: Vector3 = point + side * float(sign_value) * rng.randf_range(17.0, 29.0)
@@ -667,6 +683,25 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	moss.material_override = moss_material
 	parent.add_child(moss)
 
+	deadwood_multi.instance_count = deadwood_transforms.size()
+	for i in range(deadwood_transforms.size()):
+		deadwood_multi.set_instance_transform(i, deadwood_transforms[i])
+		var wood_tint := 0.78 + fposmod(float(i) * 0.6180339, 0.30)
+		deadwood_multi.set_instance_color(i, Color(wood_tint, 0.78 * wood_tint, 0.58 * wood_tint, 1.0))
+	var deadwood := MultiMeshInstance3D.new()
+	deadwood.name = "RoadsideFallenTimber"
+	deadwood.multimesh = deadwood_multi
+	var deadwood_material := StandardMaterial3D.new()
+	deadwood_material.albedo_color = Color.WHITE
+	deadwood_material.albedo_texture = _create_detail_texture(3501, Color(0.10, 0.065, 0.035), Color(0.38, 0.25, 0.13), true)
+	deadwood_material.vertex_color_use_as_albedo = true
+	deadwood_material.uv1_triplanar = true
+	deadwood_material.uv1_scale = Vector3(0.8, 0.8, 0.8)
+	deadwood_material.roughness = 1.0
+	deadwood.multi_mesh = deadwood_multi
+	deadwood.material_override = deadwood_material
+	parent.add_child(deadwood)
+
 	rock_multi.instance_count = rock_transforms.size()
 	for i in range(rock_transforms.size()):
 		rock_multi.set_instance_transform(i, rock_transforms[i])
@@ -691,7 +726,32 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	parent.add_child(rocks)
 	if rock_collision_root.get_child_count() > 0:
 		parent.add_child(rock_collision_root)
-	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size(), "leaf_litter": leaf_litter_transforms.size(), "moss": moss_transforms.size(), "ferns": fern_transforms.size()}
+	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size(), "leaf_litter": leaf_litter_transforms.size(), "moss": moss_transforms.size(), "ferns": fern_transforms.size(), "deadwood": deadwood_transforms.size()}
+
+
+static func _create_fallen_log_mesh() -> ArrayMesh:
+	# Short tapered cylinder aligned to local X so instances can lie naturally on the ground.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const sides := 9
+	const half_length := 0.5
+	const radius_a := 0.115
+	const radius_b := 0.082
+	for segment in range(sides):
+		var a0 := float(segment) * TAU / float(sides)
+		var a1 := float(segment + 1) * TAU / float(sides)
+		var p0 := Vector3(-half_length, cos(a0) * radius_a, sin(a0) * radius_a)
+		var p1 := Vector3(-half_length, cos(a1) * radius_a, sin(a1) * radius_a)
+		var q0 := Vector3(half_length, cos(a0) * radius_b, sin(a0) * radius_b)
+		var q1 := Vector3(half_length, cos(a1) * radius_b, sin(a1) * radius_b)
+		surface.add_vertex(p0)
+		surface.add_vertex(q0)
+		surface.add_vertex(p1)
+		surface.add_vertex(p1)
+		surface.add_vertex(q0)
+		surface.add_vertex(q1)
+	surface.generate_normals()
+	return surface.commit() as ArrayMesh
 
 
 static func _create_fern_cluster_mesh() -> ArrayMesh:
