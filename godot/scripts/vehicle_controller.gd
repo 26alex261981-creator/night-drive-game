@@ -46,7 +46,7 @@ func configure_vehicle(use_honda: bool) -> void:
 		cvt_ratio_min = 0.421
 		cvt_ratio_max = 2.526
 		cvt_target_rpm_cruise = 2600.0
-		cvt_target_rpm_full_throttle = 6250.0
+		cvt_target_rpm_full_throttle = 6000.0
 		gear_ratios = [cvt_ratio_max]
 		front_torque_split = 1.0
 		front_tire_radius = 0.300
