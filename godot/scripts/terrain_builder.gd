@@ -12,6 +12,7 @@ const EARTH_CIRCUMFERENCE := 2.0 * PI * 6378137.0
 const DEM_DIR := "res://data/dem"
 
 var _tiles: Dictionary = {}
+var _raw_diagnostic_tiles: Dictionary = {}
 var _origin_pixel := Vector2.ZERO
 var _pixel_scale := float((1 << TILE_ZOOM) * TILE_SIZE) / EARTH_CIRCUMFERENCE
 var _ground_scale := 1.0
@@ -175,6 +176,38 @@ func _height_at_integer_pixel(global_px: int, global_py: int) -> float:
 	var pixel_y := posmod(sample_y, TILE_SIZE)
 	var color := image.get_pixel(pixel_x, pixel_y)
 	# Mapzen Terrarium encoding: elevation = R*256 + G + B/256 - 32768.
+	return color.r * 255.0 * 256.0 + color.g * 255.0 + color.b * 255.0 / 256.0 - 32768.0
+
+func raw_file_height_for_local_position(local_position: Vector3) -> float:
+	var px := _origin_pixel.x + local_position.x * _pixel_scale / _ground_scale
+	var py := _origin_pixel.y - local_position.z * _pixel_scale / _ground_scale
+	return _raw_file_height_at_global_pixel(px, py) - _base_height
+
+func _raw_file_height_at_global_pixel(global_px: float, global_py: float) -> float:
+	var x0 := floori(global_px)
+	var y0 := floori(global_py)
+	var fx := global_px - float(x0)
+	var fy := global_py - float(y0)
+	var h00 := _raw_file_height_at_integer_pixel(x0, y0)
+	var h10 := _raw_file_height_at_integer_pixel(x0 + 1, y0)
+	var h01 := _raw_file_height_at_integer_pixel(x0, y0 + 1)
+	var h11 := _raw_file_height_at_integer_pixel(x0 + 1, y0 + 1)
+	return lerpf(lerpf(h00, h10, fx), lerpf(h01, h11, fx), fy)
+
+func _raw_file_height_at_integer_pixel(global_px: int, global_py: int) -> float:
+	var sample_x := clampi(global_px, TILE_X_MIN * TILE_SIZE, (TILE_X_MAX + 1) * TILE_SIZE - 1)
+	var sample_y := clampi(global_py, TILE_Y_MIN * TILE_SIZE, (TILE_Y_MAX + 1) * TILE_SIZE - 1)
+	var tile_x := floori(float(sample_x) / TILE_SIZE)
+	var tile_y := floori(float(sample_y) / TILE_SIZE)
+	var key := Vector2i(tile_x, tile_y)
+	var image: Image = _raw_diagnostic_tiles.get(key)
+	if image == null:
+		var path := "%s/%d_%d_%d.png" % [DEM_DIR, TILE_ZOOM, tile_x, tile_y]
+		image = Image.load_from_file(path)
+		if image == null or image.is_empty():
+			return 0.0
+		_raw_diagnostic_tiles[key] = image
+	var color := image.get_pixel(posmod(sample_x, TILE_SIZE), posmod(sample_y, TILE_SIZE))
 	return color.r * 255.0 * 256.0 + color.g * 255.0 + color.b * 255.0 / 256.0 - 32768.0
 
 func _terrain_color(height: float, slope: float, local_x: float, local_z: float) -> Color:
