@@ -339,6 +339,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	tree_collision_root.name = "RoadsideTreeTrunk_Collision"
 	tree_collision_root.collision_layer = 1
 	tree_collision_root.collision_mask = 3
+	tree_collision_root.add_to_group("Obstacle")
 	for tree_transform in trunk_transforms:
 		var trunk_collision := CollisionShape3D.new()
 		var trunk_shape := CylinderShape3D.new()
@@ -443,6 +444,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	rock_collision_root.name = "RoadsideRock_Collision"
 	rock_collision_root.collision_layer = 1
 	rock_collision_root.collision_mask = 3
+	rock_collision_root.add_to_group("Obstacle")
 
 	var distance := 4.0
 	while distance < total - 4.0:
