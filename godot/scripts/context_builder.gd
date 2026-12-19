@@ -301,9 +301,13 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		var tangent := _route_tangent_at(route_points, distance, total)
 		if tangent.length_squared() > 0.001:
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
+			# Forest density changes in broad, deterministic bands: dense stands,
+			# thinner transition zones and occasional clearings along the route.
+			var cluster_phase := fposmod(distance + 37.0, 170.0)
+			var forest_density := 0.96 if cluster_phase < 46.0 else (0.72 if cluster_phase < 91.0 else (0.44 if cluster_phase < 116.0 else (0.14 if cluster_phase < 139.0 else 0.68)))
 			for sign_value in [-1.0, 1.0]:
-				if rng.randf() < 0.88:
-					var offset := rng.randf_range(22.0, 58.0)
+				if rng.randf() < forest_density:
+					var offset := rng.randf_range(20.0, 46.0) if cluster_phase < 46.0 else rng.randf_range(25.0, 62.0)
 					var position: Vector3 = point + side * float(sign_value) * offset
 					if terrain.slope_for_local_position(position) > 0.62:
 						continue
