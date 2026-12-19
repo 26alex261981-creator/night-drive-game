@@ -5,6 +5,12 @@ func _initialize() -> void:
 
 func _run_checks() -> void:
 	print("SMOKE 1: begin")
+	if int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d", 0)) != 2:
+		_fail("Mobile graphics profile must enable 4x MSAA.")
+		return
+	if int(ProjectSettings.get_setting("rendering/textures/default_filters/anisotropic_filtering_level", 0)) != 3:
+		_fail("Mobile graphics profile must enable 8x anisotropic filtering.")
+		return
 	var test_root := Node3D.new()
 	test_root.name = "AutomatedSmokeTest"
 	root.add_child(test_root)
@@ -233,6 +239,13 @@ func _run_checks() -> void:
 	var race := race_scene.instantiate() as Node3D
 	root.add_child(race)
 	await process_frame
+	var world_sun := race.get_node_or_null("WorldSun") as DirectionalLight3D
+	if world_sun == null or not world_sun.shadow_enabled:
+		_fail("World sun must retain real-time shadows.")
+		return
+	if world_sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS or not is_equal_approx(world_sun.directional_shadow_max_distance, 320.0):
+		_fail("Mobile shadow profile must use two splits and a 320 m range.")
+		return
 	if race.get_node_or_null("CanonicalRoadCenterline") == null:
 		_fail("Actual race scene did not build the canonical road.")
 		return
