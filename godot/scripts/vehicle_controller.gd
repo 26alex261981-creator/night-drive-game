@@ -310,15 +310,15 @@ func set_running_lights_enabled(enabled: bool) -> void:
 func _apply_lighting_state(brake_pressed: bool, reverse_selected: bool) -> void:
 	brake_lights_active = brake_pressed
 	reverse_lights_active = false
-	var red_emission := 2.4 if brake_pressed else (0.32 if running_lights_on else 0.0)
+	var red_emission := 12.0 if brake_pressed else (0.32 if running_lights_on else 0.0)
 	for material in _tail_lamp_materials:
 		if is_instance_valid(material):
 			material.emission_energy_multiplier = red_emission
 	for material in _tail_lamp_shader_materials:
 		if is_instance_valid(material):
 			material.set_shader_parameter("running_level", 0.32 if running_lights_on else 0.0)
-			material.set_shader_parameter("brake_level", 2.4 if brake_pressed else 0.0)
-			material.set_shader_parameter("reverse_level", 2.0 if reverse_selected else 0.0)
+			material.set_shader_parameter("brake_level", 12.0 if brake_pressed else 0.0)
+			material.set_shader_parameter("reverse_level", 0.0)
 
 func _setup_vehicle_lighting(candidate: Node3D) -> void:
 	_tail_lamp_materials.clear()
