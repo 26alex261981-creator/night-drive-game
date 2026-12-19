@@ -62,6 +62,14 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		if terrain != null:
 			left.y = terrain.mesh_height_for_local_position(left) + terrain_clearance + surface_y
 			right.y = terrain.mesh_height_for_local_position(right) + terrain_clearance + surface_y
+			# Coarse DEM pixels can produce an extreme cross-slope from one edge
+			# of the carriageway to the other. Keep the road driveable while only
+			# raising the low edge (never lowering it into the terrain).
+			var maximum_crossfall := maxf(road_width * 0.08, 0.12)
+			if left.y - right.y > maximum_crossfall:
+				right.y = left.y - maximum_crossfall
+			elif right.y - left.y > maximum_crossfall:
+				left.y = right.y - maximum_crossfall
 		else:
 			left.y += surface_y
 			right.y += surface_y
