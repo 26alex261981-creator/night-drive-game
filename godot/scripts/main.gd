@@ -104,9 +104,13 @@ func _setup_environment() -> void:
 	add_child(world)
 
 	var sun := DirectionalLight3D.new()
+	sun.name = "WorldSun"
 	sun.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
 	sun.light_energy = 1.25
 	sun.shadow_enabled = true
+	# Keep crisp real-time shadows near the player without rendering the full 5.47 km route.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 320.0
 	add_child(sun)
 
 func _show_world_data_error(message: String) -> void:
