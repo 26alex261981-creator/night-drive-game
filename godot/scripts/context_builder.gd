@@ -68,7 +68,7 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 	var building_count := _build_buildings(origin_lon, origin_lat, terrain, parent)
 	var vegetation_count := _build_roadside_vegetation(route_points, terrain, parent, origin_lon, origin_lat)
 	var ground_cover := _build_ground_cover(route_points, terrain, parent, origin_lon, origin_lat)
-	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "shrubs": ground_cover.shrubs, "rocks": ground_cover.rocks, "leaf_litter": ground_cover.leaf_litter, "moss": ground_cover.moss, "root": root}
+	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "shrubs": ground_cover.shrubs, "rocks": ground_cover.rocks, "leaf_litter": ground_cover.leaf_litter, "moss": ground_cover.moss, "ferns": ground_cover.ferns, "deadwood": ground_cover.deadwood, "stumps": ground_cover.stumps, "root": root}
 
 static func _build_buildings(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node) -> int:
 	var file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
@@ -428,7 +428,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	for i in range(route_points.size() - 1):
 		total += Vector2(route_points[i + 1].x - route_points[i].x, route_points[i + 1].z - route_points[i].z).length()
 	if total < 100.0:
-		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0, "ferns": 0, "deadwood": 0}
+		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0, "ferns": 0, "deadwood": 0, "stumps": 0}
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261219
