@@ -99,7 +99,7 @@ func height_for_local_position(local_position: Vector3) -> float:
 func mesh_height_for_local_position(local_position: Vector3) -> float:
 	var px := clampf(_origin_pixel.x + local_position.x * _pixel_scale / _ground_scale,
 		float(TILE_X_MIN * TILE_SIZE), float((TILE_X_MAX + 1) * TILE_SIZE - 1))
-	var py := clampf(_origin_pixel.y - local_position.z * _pixel_scale / _ground_scale,
+	var py := clampf(_origin_pixel.y + local_position.z * _pixel_scale / _ground_scale,
 		float(TILE_Y_MIN * TILE_SIZE), float((TILE_Y_MAX + 1) * TILE_SIZE - 1))
 	var start_x := float(TILE_X_MIN * TILE_SIZE)
 	var start_y := float(TILE_Y_MIN * TILE_SIZE)
