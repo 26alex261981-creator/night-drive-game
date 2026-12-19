@@ -427,11 +427,12 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	grass_multi.mesh = grass_mesh
 	var grass_transforms: Array[Transform3D] = []
 
-	var shrub_mesh := SphereMesh.new()
-	shrub_mesh.radius = 1.0
-	shrub_mesh.height = 1.25
-	shrub_mesh.radial_segments = 14
-	shrub_mesh.rings = 9
+	var shrub_source := SphereMesh.new()
+	shrub_source.radius = 1.0
+	shrub_source.height = 1.25
+	shrub_source.radial_segments = 9
+	shrub_source.rings = 5
+	var shrub_mesh := _create_shrub_cluster_mesh(shrub_source)
 	var shrub_multi := MultiMesh.new()
 	shrub_multi.transform_format = MultiMesh.TRANSFORM_3D
 	shrub_multi.use_colors = true
@@ -579,6 +580,31 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size()}
 
 
+
+
+static func _create_shrub_cluster_mesh(source: Mesh) -> ArrayMesh:
+	# Several overlapping low-poly lobes create a loose, irregular bush silhouette.
+	# The lobes are baked into one mesh so the existing MultiMesh remains one draw call.
+	var arrays := source.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var lobes: Array[Transform3D] = [
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.58, 0.48, 0.58)), Vector3(0.0, -0.04, 0.0)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.48, 0.39, 0.48)), Vector3(-0.43, -0.08, 0.04)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.47, 0.40, 0.48)), Vector3(0.42, -0.07, 0.08)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.46, 0.39, 0.46)), Vector3(0.02, -0.10, -0.43)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.45, 0.38, 0.46)), Vector3(-0.04, -0.11, 0.42)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.43, 0.40, 0.43)), Vector3(0.02, 0.25, 0.02))
+	]
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for lobe_transform in lobes:
+		for i in range(0, indices.size(), 3):
+			surface.add_vertex(lobe_transform * vertices[indices[i]])
+			surface.add_vertex(lobe_transform * vertices[indices[i + 1]])
+			surface.add_vertex(lobe_transform * vertices[indices[i + 2]])
+	surface.generate_normals()
+	return surface.commit() as ArrayMesh
 
 
 static func _create_grass_tuft_mesh() -> ArrayMesh:
