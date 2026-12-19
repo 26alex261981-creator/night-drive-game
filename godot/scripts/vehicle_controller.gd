@@ -16,6 +16,7 @@ class_name VehicleController
 @export var handbrake_grip := 2.2
 @export var max_speed_kmh := 190.0
 @export var vehicle_model_scene: PackedScene
+@export var model_yaw_offset := 0.0
 @export var enable_camera := true
 var ai_controlled := false
 var ai_steer := 0.0
@@ -65,7 +66,7 @@ func build_visual_rig() -> void:
 	_attach_vehicle_model()
 
 func _physics_process(delta: float) -> void:
-	var steer_input := ai_steer if ai_controlled else maxf(Input.get_action_strength("steer_right"), float(touch_actions.get("steer_right", 0.0))) - maxf(Input.get_action_strength("steer_left"), float(touch_actions.get("steer_left", 0.0)))
+	var steer_input := ai_steer if ai_controlled else maxf(Input.get_action_strength("steer_left"), float(touch_actions.get("steer_left", 0.0))) - maxf(Input.get_action_strength("steer_right"), float(touch_actions.get("steer_right", 0.0)))
 	var speed_kmh := linear_velocity.length() * 3.6
 	var speed_steer_ratio := clampf(speed_kmh / maxf(steering_speed_reference_kmh, 1.0), 0.0, 1.0)
 	var speed_steer_limit := lerpf(max_steer_angle, high_speed_steer_angle, speed_steer_ratio)
@@ -219,10 +220,10 @@ func _build_camera() -> void:
 	_camera.name = "FollowCamera"
 	# Local +Z is behind the car (vehicle forward is -Z). Keep the camera facing -Z,
 	# toward the bonnet and the road ahead; the previous 180-degree yaw looked away.
-	_camera.position = Vector3(0.0, 6.2, 12.5)
-	_camera.rotation_degrees = Vector3(-24.0, 0.0, 0.0)
+	_camera.position = Vector3(0.0, 4.8, 8.5)
+	_camera.rotation_degrees = Vector3(-27.0, 0.0, 0.0)
 	_camera.current = true
-	_camera.fov = 72.0
+	_camera.fov = 68.0
 	add_child(_camera)
 
 
@@ -444,6 +445,7 @@ func _attach_vehicle_model() -> void:
 		return
 	_model_root = Node3D.new()
 	_model_root.name = "VehicleModel"
+	_model_root.rotation.y = model_yaw_offset
 	add_child(_model_root)
 	var candidate := instance as Node3D
 	_model_root.add_child(candidate)
