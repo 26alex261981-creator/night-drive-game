@@ -428,6 +428,16 @@ func _run_checks() -> void:
 	if not is_equal_approx(honda_player.suspension_rest_length, 0.20):
 		_fail("Wheel suspension must measure compression from the wheel anchor, with a 0.20 m rest length.")
 		return
+	if honda_player._is_wheel_in_contact(honda_player.suspension_rest_length + 0.25):
+		_fail("A wheel beyond suspension travel must not count as grounded while airborne.")
+		return
+	if not is_zero_approx(honda_player._calculate_suspension_force(honda_player.suspension_rest_length + 0.25, -20.0)):
+		_fail("Suspension damping must not push the chassis upward when the wheel is fully extended in mid-air.")
+		return
+	var loaded_spring_force := honda_player._calculate_suspension_force(honda_player.suspension_rest_length - 0.10, 0.0)
+	if loaded_spring_force <= 0.0 or loaded_spring_force > 4000.0:
+		_fail("Suspension contact force must remain positive and capped under normal compression.")
+		return
 	if follow_camera.position.distance_to(Vector3(0.0, 2.0, 3.65)) > 0.01 or follow_camera.fov > 65.0 or follow_camera.far < 6000.0:
 		_fail("Follow camera must use the slightly wider vehicle framing.")
 		return
