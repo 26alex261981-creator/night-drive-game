@@ -83,10 +83,15 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		var b := right_edge[i]
 		var c := left_edge[i + 1]
 		var d := right_edge[i + 1]
+		# UVs follow road distance so the aggregate size stays consistent through bends.
+		var u0 := float(i) * sample_step / 4.0
+		var u1 := float(i + 1) * sample_step / 4.0
+		var v_left := 0.0
+		var v_right := road_width / 4.0
 		# Curved strips can twist a quad slightly around a sharp bend. Orient
 		# each triangle independently so every asphalt face points upward.
-		_append_upward_triangle(surface, a, c, b)
-		_append_upward_triangle(surface, b, c, d)
+		_append_upward_triangle(surface, a, c, b, Vector2(u0, v_left), Vector2(u1, v_left), Vector2(u0, v_right))
+		_append_upward_triangle(surface, b, c, d, Vector2(u0, v_right), Vector2(u1, v_left), Vector2(u1, v_right))
 	instance.mesh = surface.commit()
 	instance.material_override = material
 	return instance
@@ -140,7 +145,7 @@ static func _segment_tangent(points: PackedVector3Array, index: int) -> Vector3:
 	return tangent.normalized()
 
 
-static func _append_upward_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+static func _append_upward_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, uv_a: Vector2, uv_b: Vector2, uv_c: Vector2) -> void:
 	# Explicit upward-facing normals avoid dark/inverted lighting on isolated
 	# twisted triangles along sharp DEM-following bends. Asphalt is double-sided
 	# and its collision shape also accepts back-face contacts.
@@ -152,11 +157,51 @@ static func _append_upward_triangle(surface: SurfaceTool, a: Vector3, b: Vector3
 	else:
 		normal = normal.normalized()
 	surface.set_normal(normal)
+	surface.set_uv(uv_a)
 	surface.add_vertex(a)
 	surface.set_normal(normal)
+	surface.set_uv(uv_b)
 	surface.add_vertex(b)
 	surface.set_normal(normal)
+	surface.set_uv(uv_c)
 	surface.add_vertex(c)
+
+
+static func create_asphalt_material() -> StandardMaterial3D:
+	# A compact seamless procedural asphalt tile: fine mineral aggregate,
+	# subtle binder variation and restrained worn speckles. No external assets.
+	const texture_size := 256
+	var image := Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
+	var broad := FastNoiseLite.new()
+	broad.seed = 48127
+	broad.frequency = 0.018
+	broad.fractal_octaves = 3
+	var aggregate := FastNoiseLite.new()
+	aggregate.seed = 48128
+	aggregate.frequency = 0.105
+	aggregate.fractal_octaves = 2
+	var grain := FastNoiseLite.new()
+	grain.seed = 48129
+	grain.frequency = 0.43
+	grain.fractal_octaves = 1
+	for y in range(texture_size):
+		for x in range(texture_size):
+			var broad_value := broad.get_noise_2d(float(x), float(y))
+			var aggregate_value := aggregate.get_noise_2d(float(x), float(y))
+			var grain_value := grain.get_noise_2d(float(x), float(y))
+			var speckle := 1.0 if grain_value > 0.67 else (-0.65 if grain_value < -0.72 else 0.0)
+			var luminance := clampf(0.115 + broad_value * 0.012 + aggregate_value * 0.022 + grain_value * 0.012 + speckle * 0.018, 0.065, 0.19)
+			image.set_pixel(x, y, Color(luminance * 0.97, luminance, luminance * 1.025, 1.0))
+	var asphalt_texture := ImageTexture.create_from_image(image)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color.WHITE
+	material.albedo_texture = asphalt_texture
+	material.roughness = 0.97
+	material.metallic = 0.0
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return material
 
 
 static func _append_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, reverse: bool) -> void:
