@@ -7,8 +7,9 @@ var route: PackedVector3Array = PackedVector3Array()
 var cumulative_distance := PackedFloat32Array()
 var progress_distance := 0.0
 var lane_offset := 0.0
-var cruise_speed_kmh := 82.0
-var lookahead_distance := 14.0
+var cruise_speed_kmh := 58.0
+var minimum_lookahead_distance := 8.0
+var maximum_lookahead_distance := 16.0
 
 func setup(target_vehicle: VehicleController, route_points: PackedVector3Array) -> void:
 	vehicle = target_vehicle
@@ -62,6 +63,7 @@ func _physics_process(delta: float) -> void:
 
 	progress_distance = maxf(progress_distance, best_route_distance)
 	var total_distance := cumulative_distance[route.size() - 1]
+	var lookahead_distance := clampf(minimum_lookahead_distance + speed_mps * 0.45, minimum_lookahead_distance, maximum_lookahead_distance)
 	var target_distance := minf(progress_distance + lookahead_distance, total_distance)
 	var target := _sample_route(target_distance)
 	var tangent := _route_tangent(target_distance)
@@ -82,7 +84,7 @@ func _physics_process(delta: float) -> void:
 	var turn_angle := 0.0
 	if previous_tangent.length_squared() > 0.0001 and next_tangent.length_squared() > 0.0001:
 		turn_angle = acos(clampf(previous_tangent.normalized().dot(next_tangent.normalized()), -1.0, 1.0))
-	var target_speed := lerpf(cruise_speed_kmh, 48.0, clampf(turn_angle / 0.75, 0.0, 1.0))
+	var target_speed := lerpf(cruise_speed_kmh, 32.0, clampf(turn_angle / 0.65, 0.0, 1.0))
 	var speed_kmh := speed_mps * 3.6
 	vehicle.ai_brake = clampf((speed_kmh - target_speed) / 24.0, 0.0, 0.9)
 	vehicle.ai_throttle = 0.9 if speed_kmh < target_speed - 4.0 else 0.3
