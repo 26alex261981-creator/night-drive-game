@@ -1,68 +1,106 @@
 extends Node
 class_name RivalDriver
-## Lightweight offline waypoint driver for whichever vehicle is assigned as the AI rival.
+## Offline waypoint driver that follows the canonical route centerline.
 
 var vehicle: VehicleController
 var route: PackedVector3Array = PackedVector3Array()
-var progress_index := 0
-var lane_offset := 2.25
-var cruise_speed_kmh := 105.0
+var cumulative_distance := PackedFloat32Array()
+var progress_distance := 0.0
+var lane_offset := 0.0
+var cruise_speed_kmh := 82.0
+var lookahead_distance := 14.0
 
 func setup(target_vehicle: VehicleController, route_points: PackedVector3Array) -> void:
 	vehicle = target_vehicle
 	route = route_points
-	progress_index = 0
+	progress_distance = 0.0
+	cumulative_distance = PackedFloat32Array()
+	cumulative_distance.resize(route.size())
+	if route.is_empty():
+		return
+	cumulative_distance[0] = 0.0
+	for i in range(1, route.size()):
+		cumulative_distance[i] = cumulative_distance[i - 1] + route[i - 1].distance_to(route[i])
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if not is_instance_valid(vehicle) or route.size() < 3:
 		return
 
-	# Search only forward along the route to avoid snapping to a nearby hairpin.
-	var best_index := progress_index
-	var best_distance := INF
-	var search_end := mini(progress_index + 12, route.size())
-	for i in range(progress_index, search_end):
-		var dx := vehicle.global_position.x - route[i].x
-		var dz := vehicle.global_position.z - route[i].z
+	# Project onto nearby forward route segments. Limit progress advance per tick
+	# so a crossing road or hairpin cannot make the AI jump to another branch.
+	var speed_mps := vehicle.linear_velocity.length()
+	var max_advance := maxf(5.0, speed_mps * maxf(delta, 0.016) * 2.5 + 3.0)
+	var search_start := maxf(progress_distance - 4.0, 0.0)
+	var search_end := minf(progress_distance + max_advance, cumulative_distance[route.size() - 1])
+	var best_distance_squared := INF
+	var best_route_distance := progress_distance
+	var car_position := vehicle.global_position
+
+	for i in range(route.size() - 1):
+		var segment_start_distance := cumulative_distance[i]
+		var segment_end_distance := cumulative_distance[i + 1]
+		if segment_end_distance < search_start or segment_start_distance > search_end:
+			continue
+		var a := route[i]
+		var b := route[i + 1]
+		var segment := b - a
+		var segment_length_squared := segment.x * segment.x + segment.z * segment.z
+		if segment_length_squared < 0.0001:
+			continue
+		var t := ((car_position.x - a.x) * segment.x + (car_position.z - a.z) * segment.z) / segment_length_squared
+		var segment_length := sqrt(segment_length_squared)
+		var min_t := clampf((search_start - segment_start_distance) / maxf(segment_length, 0.001), 0.0, 1.0)
+		var max_t := clampf((search_end - segment_start_distance) / maxf(segment_length, 0.001), 0.0, 1.0)
+		t = clampf(t, min_t, max_t)
+		var projected := a.lerp(b, t)
+		var dx := car_position.x - projected.x
+		var dz := car_position.z - projected.z
 		var distance_squared := dx * dx + dz * dz
-		if distance_squared < best_distance:
-			best_distance = distance_squared
-			best_index = i
-	progress_index = maxi(progress_index, best_index)
+		if distance_squared < best_distance_squared:
+			best_distance_squared = distance_squared
+			best_route_distance = lerpf(segment_start_distance, segment_end_distance, t)
 
-	# Pick a look-ahead point roughly 18–28 m ahead, depending on source spacing.
-	var target_index := progress_index
-	var lookahead_distance := 0.0
-	while target_index < route.size() - 1 and lookahead_distance < 22.0:
-		lookahead_distance += route[target_index].distance_to(route[target_index + 1])
-		target_index += 1
-	if target_index <= progress_index:
-		target_index = mini(progress_index + 1, route.size() - 1)
-
-	var before := route[maxi(target_index - 1, 0)]
-	var after := route[mini(target_index + 1, route.size() - 1)]
-	var tangent := after - before
-	tangent.y = 0.0
+	progress_distance = maxf(progress_distance, best_route_distance)
+	var total_distance := cumulative_distance[route.size() - 1]
+	var target_distance := minf(progress_distance + lookahead_distance, total_distance)
+	var target := _sample_route(target_distance)
+	var tangent := _route_tangent(target_distance)
 	if tangent.length_squared() < 0.0001:
 		tangent = -vehicle.global_basis.z
 	tangent = tangent.normalized()
 	var side := Vector3(-tangent.z, 0.0, tangent.x)
-	var target := route[target_index] + side * lane_offset
+	target += side * lane_offset
+
 	var local_target := vehicle.global_transform.affine_inverse() * target
 	var forward_distance := maxf(absf(local_target.z), 2.0)
-	vehicle.ai_steer = clampf(local_target.x / forward_distance * 1.35, -1.0, 1.0)
+	# Local +X is to the vehicle's right; positive steering turns left.
+	# Invert the target offset so the AI steers toward, not away from, the route.
+	vehicle.ai_steer = clampf(-local_target.x / forward_distance * 1.35, -1.0, 1.0)
 
-	var previous_tangent := route[target_index] - route[maxi(target_index - 1, 0)]
-	var next_tangent := route[mini(target_index + 1, route.size() - 1)] - route[target_index]
-	previous_tangent.y = 0.0
-	next_tangent.y = 0.0
+	var previous_tangent := _route_tangent(maxf(target_distance - 5.0, 0.0))
+	var next_tangent := _route_tangent(minf(target_distance + 5.0, total_distance))
 	var turn_angle := 0.0
 	if previous_tangent.length_squared() > 0.0001 and next_tangent.length_squared() > 0.0001:
 		turn_angle = acos(clampf(previous_tangent.normalized().dot(next_tangent.normalized()), -1.0, 1.0))
-	var target_speed := lerpf(cruise_speed_kmh, 62.0, clampf(turn_angle / 0.9, 0.0, 1.0))
-	var speed_kmh := vehicle.linear_velocity.length() * 3.6
-	vehicle.ai_brake = clampf((speed_kmh - target_speed) / 28.0, 0.0, 0.85)
-	vehicle.ai_throttle = 0.95 if speed_kmh < target_speed - 5.0 else 0.38
-	if progress_index >= route.size() - 3:
+	var target_speed := lerpf(cruise_speed_kmh, 48.0, clampf(turn_angle / 0.75, 0.0, 1.0))
+	var speed_kmh := speed_mps * 3.6
+	vehicle.ai_brake = clampf((speed_kmh - target_speed) / 24.0, 0.0, 0.9)
+	vehicle.ai_throttle = 0.9 if speed_kmh < target_speed - 4.0 else 0.3
+	if progress_distance >= total_distance - 5.0:
 		vehicle.ai_throttle = 0.0
-		vehicle.ai_brake = 0.45
+		vehicle.ai_brake = 0.5
+
+func _sample_route(distance: float) -> Vector3:
+	for i in range(route.size() - 1):
+		if distance <= cumulative_distance[i + 1]:
+			var segment_length := cumulative_distance[i + 1] - cumulative_distance[i]
+			var t := (distance - cumulative_distance[i]) / maxf(segment_length, 0.001)
+			return route[i].lerp(route[i + 1], clampf(t, 0.0, 1.0))
+	return route[route.size() - 1]
+
+func _route_tangent(distance: float) -> Vector3:
+	var before := _sample_route(maxf(distance - 2.0, 0.0))
+	var after := _sample_route(minf(distance + 2.0, cumulative_distance[route.size() - 1]))
+	var tangent := after - before
+	tangent.y = 0.0
+	return tangent.normalized()
