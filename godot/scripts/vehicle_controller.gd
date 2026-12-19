@@ -8,8 +8,8 @@ class_name VehicleController
 @export var steering_speed_reference_kmh := 130.0
 @export var steering_response := 2.8
 @export var suspension_rest_length := 0.36
-@export var suspension_stiffness := 36000.0
-@export var suspension_damping := 4200.0
+@export var suspension_stiffness := 30000.0
+@export var suspension_damping := 5200.0
 @export var tire_grip := 7.5
 @export var tire_friction_coefficient := 1.15
 @export var handbrake_friction_coefficient := 0.72
@@ -49,6 +49,8 @@ var reverse_gear_engaged := false
 
 func _ready() -> void:
 	mass = 1450.0
+	collision_layer = 2
+	collision_mask = 3
 	gravity_scale = 1.0
 	linear_damp = 0.04
 	angular_damp = 1.4
@@ -97,6 +99,7 @@ func _physics_process(delta: float) -> void:
 		var ray_end := wheel_world - global_transform.basis.y * RAY_LENGTH
 		var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end)
 		query.exclude = [get_rid()]
+		query.collision_mask = 1
 		var hit := space.intersect_ray(query)
 		var wheel_node := _wheel_nodes[i]
 		if hit.is_empty():
@@ -111,10 +114,10 @@ func _physics_process(delta: float) -> void:
 			_model_wheels[i].visible = true
 		var hit_position: Vector3 = hit.position
 		var distance := ray_start.distance_to(hit_position)
-		var compression := clampf(suspension_rest_length - distance, 0.0, 0.38)
+		var compression := clampf(suspension_rest_length - distance, 0.0, 0.32)
 		var point_velocity := linear_velocity + angular_velocity.cross(hit_position - global_position)
 		var spring_velocity := point_velocity.dot(global_transform.basis.y)
-		var spring := maxf(0.0, compression * suspension_stiffness - spring_velocity * suspension_damping)
+		var spring := clampf(compression * suspension_stiffness - spring_velocity * suspension_damping, 0.0, 8500.0)
 		apply_force(global_transform.basis.y * spring, hit_position - global_position)
 
 		var wheel_basis := global_transform.basis
@@ -196,8 +199,9 @@ func _build_camera() -> void:
 	_camera.name = "FollowCamera"
 	# Local +Z is behind the car (vehicle forward is -Z). Keep the camera facing -Z,
 	# toward the bonnet and the road ahead; the previous 180-degree yaw looked away.
-	_camera.position = Vector3(0.0, 4.8, 8.5)
-	_camera.rotation_degrees = Vector3(-27.0, 0.0, 0.0)
+	# Roughly half the previous follow distance: make both approved cars much larger on screen.
+	_camera.position = Vector3(0.0, 2.4, 4.25)
+	_camera.rotation_degrees = Vector3(-25.0, 0.0, 0.0)
 	_camera.current = true
 	_camera.fov = 68.0
 	add_child(_camera)
