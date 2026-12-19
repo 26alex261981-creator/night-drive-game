@@ -381,8 +381,8 @@ func _run_checks() -> void:
 		_fail("Honda visual model must be rotated 180 degrees to face the driving direction.")
 		return
 	var follow_camera := honda_player.get_node("FollowCamera") as Camera3D
-	if follow_camera.position.distance_to(Vector3(0.0, 2.4, 4.25)) > 0.01 or follow_camera.fov > 70.0:
-		_fail("Follow camera must use the new close framing.")
+	if follow_camera.position.distance_to(Vector3(0.0, 1.9, 3.25)) > 0.01 or follow_camera.fov > 65.0:
+		_fail("Follow camera must use the latest close framing.")
 		return
 	honda_player.touch_actions["steer_left"] = 1.0
 	if honda_player._get_player_steer_input() <= 0.0:
