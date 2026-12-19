@@ -10,7 +10,7 @@
 ## Утверждённые модели
 - Subaru Levorg VM4 2014 — `godot/assets/vehicles/subaru_levorg_vm4_2014_E8H.glb`, E8H, Р490ОК 125.
 - Honda CR-Z ZF2 2013 — `godot/assets/vehicles/honda_crz_zf2_2013_B584P.glb`, B584P, Т717СЕ 125.
-- В игре используются только GLB wrapper scenes. Старые процедурные модели перемещены в `godot/archive/legacy-procedural/`.
+- В игре используются только GLB wrapper scenes. Старые процедурные модели перемещены в `archive/legacy-procedural/`.
 
 ## Заставка
 - `godot/assets/ui/nakhodka_loading_splash.jpg.b64`
