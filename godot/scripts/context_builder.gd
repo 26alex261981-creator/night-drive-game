@@ -836,9 +836,10 @@ static func _create_stump_mesh() -> ArrayMesh:
 		var p0 := Vector3(cos(a0) * radius_top, 1.0, sin(a0) * radius_top)
 		var p1 := Vector3(cos(a1) * radius_top, 1.0, sin(a1) * radius_top)
 		surface.set_color(cut_color)
+		# Reverse the winding so the cut face normal points upward.
 		surface.add_vertex(top_center)
-		surface.add_vertex(p0)
 		surface.add_vertex(p1)
+		surface.add_vertex(p0)
 	surface.generate_normals()
 	return surface.commit() as ArrayMesh
 
