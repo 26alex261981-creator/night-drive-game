@@ -475,6 +475,10 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	var rocks := MultiMeshInstance3D.new()
 	rocks.name = "RoadsideRockOutcrops"
 	rocks.multimesh = rock_multi
+	var rock_centers := PackedVector3Array()
+	for rock_transform in rock_transforms:
+		rock_centers.append(rock_transform.origin)
+	rocks.set_meta("rock_centers", rock_centers)
 	var rock_material := StandardMaterial3D.new()
 	rock_material.albedo_color = Color(0.39, 0.38, 0.34)
 	rock_material.roughness = 1.0
