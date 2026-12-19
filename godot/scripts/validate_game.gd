@@ -462,6 +462,10 @@ func _run_checks() -> void:
 	if honda_player._calculate_suspension_force(honda_suspension_travel, 0.0, 0) <= 0.0:
 		_fail("Honda suspension must generate spring force at a valid compressed travel distance.")
 		return
+	var anti_roll_test := honda_player._calculate_anti_roll_adjustment(0.15, 0.05)
+	if anti_roll_test.x <= 0.0 or anti_roll_test.y >= 0.0:
+		_fail("Anti-roll bar must support the more-compressed side and unload the opposite side.")
+		return
 	if honda_player == null or not honda_player.enable_camera or honda_player.get_node_or_null("FollowCamera") == null or not (honda_player.get_node("FollowCamera") as Camera3D).current:
 		_fail("Honda player does not own the active follow camera.")
 		return
