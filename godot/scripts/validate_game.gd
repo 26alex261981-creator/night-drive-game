@@ -109,8 +109,14 @@ func _run_checks() -> void:
 		_fail("Subaru original rear lamp shader was not initialized.")
 		return
 	car._update_lighting_for_drive_state(0.0, -1.0, 0.0)
+	if not car.reverse_gear_engaged:
+		_fail("Reverse drive input must remain available.")
+		return
 	if car.brake_lights_active or car.reverse_lights_active:
-		_fail("Reverse lamps must remain disabled.")
+		_fail("Reverse driving must not illuminate brake or reverse lamps.")
+		return
+	if float(car._tail_lamp_shader_materials[0].get_shader_parameter("reverse_level")) != 0.0:
+		_fail("Reverse-lamp shader emission must remain disabled while reversing.")
 		return
 	car._update_lighting_for_drive_state(1.0, 0.0, 10.0)
 	if not car.brake_lights_active or car.reverse_lights_active:
@@ -161,6 +167,10 @@ func _run_checks() -> void:
 	test_root.add_child(honda_lighting_car)
 	if honda_lighting_car._tail_lamp_materials.is_empty() or honda_lighting_car._tail_lamp_shader_materials.is_empty():
 		_fail("Honda original rear red/clear lamp materials were not initialized.")
+		return
+	honda_lighting_car._update_lighting_for_drive_state(0.0, -1.0, 0.0)
+	if not honda_lighting_car.reverse_gear_engaged or honda_lighting_car.reverse_lights_active:
+		_fail("Honda must drive in reverse without illuminating reverse lamps.")
 		return
 	honda_lighting_car._apply_lighting_state(true, false)
 	if not honda_lighting_car.brake_lights_active or honda_lighting_car._tail_lamp_materials[0].emission_energy_multiplier < 2.0:
