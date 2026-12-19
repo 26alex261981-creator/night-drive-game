@@ -280,18 +280,15 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	trunk_mesh.bottom_radius = 0.22
 	trunk_mesh.height = 2.8
 	trunk_mesh.radial_segments = 12
-	var crown_mesh := SphereMesh.new()
-	crown_mesh.radius = 1.0
-	crown_mesh.height = 2.0
-	crown_mesh.radial_segments = 16
-	crown_mesh.rings = 10
-	# A tapered, rounded-cone silhouette reads as a conifer rather than a flat prism.
-	var pine_mesh := CylinderMesh.new()
-	pine_mesh.top_radius = 0.0
-	pine_mesh.bottom_radius = 1.2
-	pine_mesh.height = 4.8
-	pine_mesh.radial_segments = 12
-	pine_mesh.rings = 5
+	var crown_source := SphereMesh.new()
+	crown_source.radius = 1.0
+	crown_source.height = 2.0
+	crown_source.radial_segments = 10
+	crown_source.rings = 6
+	# Bake several overlapping lobes into one shared broadleaf crown mesh.
+	var crown_mesh := _create_broadleaf_canopy_mesh(crown_source)
+	# Three overlapping foliage tiers give conifers a layered, branch-like silhouette.
+	var pine_mesh := _create_layered_conifer_mesh()
 
 	var trunk_transforms: Array[Transform3D] = []
 	var crown_transforms: Array[Transform3D] = []
@@ -581,6 +578,55 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size()}
 
 
+
+
+static func _create_broadleaf_canopy_mesh(source: Mesh) -> ArrayMesh:
+	var arrays := source.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var lobes: Array[Transform3D] = [
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.66, 0.62, 0.66)), Vector3(0.0, 0.02, 0.0)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.48, 0.48, 0.48)), Vector3(-0.48, -0.12, 0.05)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.50, 0.50, 0.48)), Vector3(0.43, -0.10, 0.12)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.47, 0.46, 0.49)), Vector3(0.02, -0.14, -0.46)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.46, 0.47, 0.47)), Vector3(-0.08, -0.08, 0.44)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.44, 0.43, 0.44)), Vector3(0.02, 0.42, 0.02))
+	]
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for lobe_transform in lobes:
+		for i in range(0, indices.size(), 3):
+			surface.add_vertex(lobe_transform * vertices[indices[i]])
+			surface.add_vertex(lobe_transform * vertices[indices[i + 1]])
+			surface.add_vertex(lobe_transform * vertices[indices[i + 2]])
+	surface.generate_normals()
+	return surface.commit() as ArrayMesh
+
+
+static func _create_layered_conifer_mesh() -> ArrayMesh:
+	var source := CylinderMesh.new()
+	source.top_radius = 0.0
+	source.bottom_radius = 1.0
+	source.height = 1.0
+	source.radial_segments = 10
+	source.rings = 2
+	var arrays := source.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var tiers: Array[Transform3D] = [
+		Transform3D(Basis.IDENTITY.scaled(Vector3(1.00, 1.65, 1.00)), Vector3(0.0, -0.48, 0.0)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.78, 1.35, 0.78)), Vector3(0.0, 0.30, 0.0)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.56, 1.12, 0.56)), Vector3(0.0, 0.94, 0.0))
+	]
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for tier_transform in tiers:
+		for i in range(0, indices.size(), 3):
+			surface.add_vertex(tier_transform * vertices[indices[i]])
+			surface.add_vertex(tier_transform * vertices[indices[i + 1]])
+			surface.add_vertex(tier_transform * vertices[indices[i + 2]])
+	surface.generate_normals()
+	return surface.commit() as ArrayMesh
 
 
 static func _create_shrub_cluster_mesh(source: Mesh) -> ArrayMesh:
