@@ -229,19 +229,13 @@ func _run_checks() -> void:
 		return
 
 	print("SMOKE 10B: isolate GEVP vehicle physics on a flat collision test pad")
-	var flat_root := Node3D.new()
-	flat_root.name = "GEVPFlatPhysicsFixture"
-	# Use the already validated fallback ground near the origin, avoiding any
-	# large-coordinate broadphase effects in this isolated vehicle test.
-	flat_root.position = Vector3(100.0, 0.0, 100.0)
-	test_root.add_child(flat_root)
-
 	var flat_honda := VehicleController.new()
 	flat_honda.name = "GEVPHondaFlatTest"
 	flat_honda.configure_vehicle(true)
 	flat_honda.enable_camera = false
-	flat_honda.transform = Transform3D(Basis.IDENTITY, Vector3(0.0, flat_honda.get_static_ride_height(), 0.0))
-	flat_root.add_child(flat_honda)
+	# The vehicle is a direct child of the identity test root, matching the live race scene.
+	flat_honda.transform = Transform3D(Basis.IDENTITY, Vector3(100.0, flat_honda.get_static_ride_height(), 100.0))
+	test_root.add_child(flat_honda)
 	await create_timer(0.25).timeout
 	var flat_initial_contacts := flat_honda.get_wheel_contact_count()
 	var flat_wheel_diagnostics: Array[String] = []
@@ -249,7 +243,7 @@ func _run_checks() -> void:
 		var query := PhysicsRayQueryParameters3D.create(wheel.global_position + Vector3.UP * 0.05, wheel.global_position + Vector3.DOWN * 2.0)
 		query.collision_mask = 1
 		query.exclude = [flat_honda.get_rid()]
-		var hit := flat_root.get_world_3d().direct_space_state.intersect_ray(query)
+		var hit := test_root.get_world_3d().direct_space_state.intersect_ray(query)
 		var hit_name := str(hit.collider.name) if not hit.is_empty() else "none"
 		var hit_distance := wheel.global_position.distance_to(hit.position) if not hit.is_empty() else -1.0
 		flat_wheel_diagnostics.append("%s ray=%s direct=%s distance=%.2f pos=%s" % [wheel.name, str(wheel.is_colliding()), hit_name, hit_distance, str(wheel.global_position)])
