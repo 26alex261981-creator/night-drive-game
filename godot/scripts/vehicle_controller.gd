@@ -386,9 +386,9 @@ void fragment() {
 func _build_camera() -> void:
 	_camera = Camera3D.new()
 	_camera.name = "FollowCamera"
-	_camera.position = Vector3(0.0, 2.0, 3.65)
-	_camera.rotation_degrees = Vector3(-22.5, 0.0, 0.0)
-	_camera.fov = 64.0
+	_camera.position = Vector3(0.0, 3.0, 7.0)
+	_camera.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
+	_camera.fov = 60.0
 	_camera.far = 6500.0
 	_camera.current = true
 	add_child(_camera)
