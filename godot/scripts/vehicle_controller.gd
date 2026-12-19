@@ -161,9 +161,9 @@ func _physics_process(delta: float) -> void:
 	var anti_roll_adjustments := [0.0, 0.0, 0.0, 0.0]
 	for axle_start in [0, 2]:
 		if wheel_contact_flags[axle_start] and wheel_contact_flags[axle_start + 1]:
-			var roll_force := (wheel_compressions[axle_start] - wheel_compressions[axle_start + 1]) * anti_roll_stiffness
-			anti_roll_adjustments[axle_start] = -roll_force
-			anti_roll_adjustments[axle_start + 1] = roll_force
+			var roll_adjustment := _calculate_anti_roll_adjustment(wheel_compressions[axle_start], wheel_compressions[axle_start + 1])
+			anti_roll_adjustments[axle_start] = roll_adjustment.x
+			anti_roll_adjustments[axle_start + 1] = roll_adjustment.y
 
 	for i in range(_wheel_anchors.size()):
 		var wheel_world := global_transform * _wheel_anchors[i]
@@ -301,6 +301,13 @@ func _is_wheel_in_contact(distance: float) -> bool:
 
 func _can_apply_tire_forces(contact_count: int) -> bool:
 	return contact_count >= 3
+
+
+func _calculate_anti_roll_adjustment(left_compression: float, right_compression: float) -> Vector2:
+	# The more-compressed side receives extra upward chassis support; the
+	# opposite side is unloaded. This resists body roll rather than amplifying it.
+	var roll_force := (left_compression - right_compression) * anti_roll_stiffness
+	return Vector2(roll_force, -roll_force)
 
 
 func _get_wheel_sprung_mass(wheel_index: int) -> float:
