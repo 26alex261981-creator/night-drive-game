@@ -1,7 +1,7 @@
 # Workflow — Nakhodka Road Race
 
 ## Branch policy
-- Current integration branch: `release/clean-start-screen-and-gameplay`.
+- Current integration branch: `work/dec18-baseline`.
 - Baseline working branch: `work/dec18-baseline`.
 - The changes in this integration branch must be validated before they are considered release-ready.
 - Do not modify `main` without a separate explicit request.
