@@ -360,6 +360,9 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	bark.albedo_color = Color.WHITE
 	bark.albedo_texture = _create_detail_texture(3101, Color(0.12, 0.075, 0.045), Color(0.42, 0.29, 0.17), true)
 	bark.roughness = 1.0
+	# Triplanar projection avoids stretched bark UVs on scaled trunks.
+	bark.uv1_triplanar = true
+	bark.uv1_scale = Vector3(0.72, 0.72, 0.72)
 	trunks.material_override = bark
 	parent.add_child(trunks)
 
@@ -381,6 +384,9 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		leaves.albedo_texture = _create_detail_texture(3200 + tint_index,
 			canopy_palette[tint_index].darkened(0.30), canopy_palette[tint_index].lightened(0.48), false)
 		leaves.roughness = 1.0
+		# The baked multi-lobe canopy has no reliable UV unwrap; project leaf detail in 3D.
+		leaves.uv1_triplanar = true
+		leaves.uv1_scale = Vector3(0.48, 0.48, 0.48)
 		leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
 		canopy_group.material_override = leaves
 		parent.add_child(canopy_group)
@@ -401,6 +407,9 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		pine_material.albedo_texture = _create_detail_texture(3300 + tint_index,
 			pine_palette[tint_index].darkened(0.28), pine_palette[tint_index].lightened(0.42), false)
 		pine_material.roughness = 1.0
+		# Keep foliage grain consistent across all three overlapping conifer tiers.
+		pine_material.uv1_triplanar = true
+		pine_material.uv1_scale = Vector3(0.52, 0.52, 0.52)
 		pine_group.material_override = pine_material
 		parent.add_child(pine_group)
 	return trunk_transforms.size()
