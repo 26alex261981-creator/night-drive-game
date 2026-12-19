@@ -78,9 +78,9 @@ func configure_vehicle(use_honda: bool) -> void:
 		motor_drag = 0.0010
 		gear_ratios = [cvt_ratio_max]
 		front_torque_split = 0.5
-		# 215/50R17 nominal diameter 647.8 mm.
-		front_tire_radius = 0.3239
-		rear_tire_radius = 0.3239
+		# 215/50R17 nominal diameter 646.8 mm.
+		front_tire_radius = 0.3234
+		rear_tire_radius = 0.3234
 		front_spring_length = 0.18
 		rear_spring_length = 0.20
 		front_resting_ratio = 0.55
