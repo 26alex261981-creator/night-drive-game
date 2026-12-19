@@ -77,14 +77,11 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 
 	var mesh_instance := _create_mesh()
 	mesh_instance.name = "DEM_Terrain_15_Offline"
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.albedo_texture = _create_grass_ground_texture()
-	material.uv1_triplanar = true
-	material.uv1_scale = Vector3(0.42, 0.42, 0.42)
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	material.roughness = 1.0
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var material := ShaderMaterial.new()
+	material.shader = _create_terrain_blend_shader()
+	material.set_shader_parameter("grass_texture", _create_grass_ground_texture())
+	material.set_shader_parameter("stone_texture", create_stone_texture())
+	material.set_shader_parameter("texture_scale", 0.42)
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
 
@@ -242,6 +239,68 @@ func _raw_file_height_at_integer_pixel(global_px: int, global_py: int) -> float:
 	var color := image.get_pixel(posmod(sample_x, TILE_SIZE), posmod(sample_y, TILE_SIZE))
 	return color.r * 255.0 * 256.0 + color.g * 255.0 + color.b * 255.0 / 256.0 - 32768.0
 
+static func _create_terrain_blend_shader() -> Shader:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+uniform sampler2D grass_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D stone_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform float texture_scale = 0.42;
+varying vec3 local_position;
+varying vec3 local_normal;
+void vertex() {
+	local_position = VERTEX;
+	local_normal = NORMAL;
+}
+vec3 triplanar_sample(sampler2D tex, vec3 p, vec3 n) {
+	vec3 weights = pow(abs(normalize(n)), vec3(4.0));
+	weights /= max(weights.x + weights.y + weights.z, 0.0001);
+	vec3 x_sample = texture(tex, p.zy * texture_scale).rgb;
+	vec3 y_sample = texture(tex, p.xz * texture_scale).rgb;
+	vec3 z_sample = texture(tex, p.xy * texture_scale).rgb;
+	return x_sample * weights.x + y_sample * weights.y + z_sample * weights.z;
+}
+void fragment() {
+	vec3 n = normalize(local_normal);
+	vec3 grass = triplanar_sample(grass_texture, local_position, n);
+	vec3 stone = triplanar_sample(stone_texture, local_position, n);
+	float stone_mask = smoothstep(0.08, 0.92, COLOR.a);
+	ALBEDO = mix(grass, stone, stone_mask) * COLOR.rgb;
+	ROUGHNESS = 1.0;
+}
+"""
+	return shader
+
+
+static func create_stone_texture() -> Texture2D:
+	# Layered mineral grain, fine fractures and restrained warm/cool stone variation.
+	const texture_size := 128
+	var broad := FastNoiseLite.new()
+	broad.seed = 73191
+	broad.frequency = 0.038
+	broad.fractal_octaves = 3
+	broad.fractal_gain = 0.58
+	var fine := FastNoiseLite.new()
+	fine.seed = 73192
+	fine.frequency = 0.22
+	fine.fractal_octaves = 2
+	var image := Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
+	for y in range(texture_size):
+		for x in range(texture_size):
+			var fx := float(x)
+			var fy := float(y)
+			var broad_value := broad.get_noise_2d(fx, fy)
+			var fine_value := fine.get_noise_2d(fx * 1.35, fy * 1.35)
+			var strata := sin(fy * 0.31 + broad_value * 3.2 + sin(fx * 0.045) * 1.4)
+			var fracture := 1.0 - smoothstep(0.90, 0.985, absf(sin(fx * 0.17 + fy * 0.11 + broad_value * 2.0)))
+			var amount := clampf(0.50 + broad_value * 0.22 + fine_value * 0.12 + strata * 0.055 - fracture * 0.12, 0.0, 1.0)
+			var mineral := Color(0.31, 0.30, 0.27).lerp(Color(0.67, 0.64, 0.57), amount)
+			image.set_pixel(x, y, mineral)
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
+
+
 static func _create_grass_ground_texture() -> Texture2D:
 	# Small seamless procedural texture: subdued grass fibres and natural mottling.
 	# 128x128 keeps memory and import cost negligible; triplanar mapping avoids UV seams.
@@ -294,7 +353,9 @@ func _terrain_color(height: float, slope: float, local_x: float, local_z: float)
 	color.r *= tint
 	color.g *= tint
 	color.b *= tint
-	return color
+	# Vertex alpha is a material mask: grass on gentle terrain, exposed stone on steep faces.
+	var stone_mask := smoothstep(0.48, 0.98, slope)
+	return Color(color.r, color.g, color.b, stone_mask)
 
 func _configure_cement_plant_grade_smoothing(route_points: PackedVector3Array) -> void:
 	_grade_smoothing_route_points = route_points
