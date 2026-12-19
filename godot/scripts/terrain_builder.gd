@@ -37,6 +37,7 @@ var _grade_smoothing_segment_distances := PackedFloat32Array()
 var _grade_smoothing_segment_lengths := PackedFloat32Array()
 var _grade_smoothing_distances := PackedFloat32Array()
 var _grade_smoothing_corrections := PackedFloat32Array()
+var _grade_smoothing_ready := false
 
 func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route_points: PackedVector3Array = PackedVector3Array()) -> Dictionary:
 	_tiles.clear()
@@ -274,6 +275,7 @@ func _configure_cement_plant_grade_smoothing(route_points: PackedVector3Array) -
 	_grade_smoothing_segment_lengths.clear()
 	_grade_smoothing_distances.clear()
 	_grade_smoothing_corrections.clear()
+	_grade_smoothing_ready = false
 	if route_points.size() < 2:
 		return
 
@@ -325,6 +327,7 @@ func _configure_cement_plant_grade_smoothing(route_points: PackedVector3Array) -
 			)
 			envelope = 1.0 - fade_t * fade_t * (3.0 - 2.0 * fade_t)
 		_grade_smoothing_corrections.append((smoothed_height - raw_heights[i]) * envelope)
+	_grade_smoothing_ready = true
 
 	var maximum_correction := 0.0
 	for correction in _grade_smoothing_corrections:
@@ -348,7 +351,7 @@ func _sample_horizontal_route(points: PackedVector3Array, target_distance: float
 	return points[points.size() - 1]
 
 func _grade_correction_for_local_position(local_position: Vector3) -> float:
-	if _grade_smoothing_distances.is_empty() or _grade_smoothing_segment_starts.is_empty():
+	if not _grade_smoothing_ready or _grade_smoothing_distances.is_empty() or _grade_smoothing_segment_starts.is_empty():
 		return 0.0
 	var nearest_distance := INF
 	var nearest_route_distance := -1.0
