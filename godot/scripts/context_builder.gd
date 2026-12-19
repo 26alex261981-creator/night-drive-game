@@ -406,6 +406,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	var rock_multi := MultiMesh.new()
 	rock_multi.transform_format = MultiMesh.TRANSFORM_3D
 	rock_multi.mesh = rock_mesh
+	var rock_vertices: PackedVector3Array = rock_mesh.get_mesh_arrays()[Mesh.ARRAY_VERTEX]
 	var rock_transforms: Array[Transform3D] = []
 	var rock_collision_root := StaticBody3D.new()
 	rock_collision_root.name = "RoadsideRock_Collision"
@@ -433,20 +434,26 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 				# Low-poly stone outcrops sit farther from the road and follow the DEM.
 				if fposmod(distance, 31.0) < 8.0 and rng.randf() < 0.48:
 					var rock_position: Vector3 = point + side * float(sign_value) * rng.randf_range(17.0, 29.0)
-					if not _is_near_building_footprint(rock_position, building_clearance, 7.0):
+					if terrain.slope_for_local_position(rock_position) < 0.68 and not _is_near_building_footprint(rock_position, building_clearance, 7.0):
 						var ground_y := terrain.height_for_local_position(rock_position)
 						var scale_x := rng.randf_range(0.85, 1.8)
 						var scale_y := rng.randf_range(0.42, 0.92)
 						var scale_z := rng.randf_range(0.8, 1.65)
+						var rock_rotation := rng.randf_range(0.0, TAU)
+						var rock_basis := Basis(Vector3.UP, rock_rotation).scaled(Vector3(scale_x, scale_y, scale_z))
 						var rock_center := Vector3(rock_position.x, ground_y + scale_y * 0.52, rock_position.z)
-						var rock_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_x, scale_y, scale_z))
 						rock_transforms.append(Transform3D(rock_basis, rock_center))
-						var collision := CollisionShape3D.new()
-						var collision_shape := SphereShape3D.new()
-						collision_shape.radius = maxf(scale_x, scale_z) * 0.72
-						collision.shape = collision_shape
-						collision.position = rock_center
-						rock_collision_root.add_child(collision)
+						# Build a matching convex ellipsoid from the exact low-poly visual vertices.
+						# This avoids the oversized spherical hitbox previously surrounding each rock.
+						var collision_shape := ConvexPolygonShape3D.new()
+						var collision_points := PackedVector3Array()
+						for vertex in rock_vertices:
+							collision_points.append(Basis(Vector3.UP, rock_rotation) * Vector3(vertex.x * scale_x, vertex.y * scale_y, vertex.z * scale_z))
+					collision_shape.points = collision_points
+					var collision := CollisionShape3D.new()
+					collision.shape = collision_shape
+					collision.position = rock_center
+					rock_collision_root.add_child(collision)
 		distance += 7.5
 
 	grass_multi.instance_count = grass_transforms.size()
