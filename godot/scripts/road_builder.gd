@@ -280,6 +280,7 @@ static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node) -> S
 	shape.shape = trimesh
 	body.collision_layer = 1
 	body.collision_mask = 3
+	body.add_to_group("Road")
 	body.add_child(shape)
 	parent.add_child(body)
 	return body
@@ -288,6 +289,7 @@ static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node) -> S
 static func add_flat_ground_collision(parent: Node, ground_size: Vector2, surface_height: float = 0.0) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = "FallbackGround_Collision"
+	body.add_to_group("Road")
 	body.position.y = surface_height - 0.1
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
