@@ -287,6 +287,8 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 	# Keep the road's vertical grade so the chassis and suspension align to the
 	# actual 3D surface at the start line instead of forcing a flat pitch.
 	var forward := (next_point - start).normalized()
+	forward.y = 0.0
+	forward = forward.normalized()
 	var side := Vector3(-forward.z, 0.0, forward.x).normalized()
 	var player_model: PackedScene = HONDA_MODEL if choose_honda else LEVORG_MODEL
 	var rival_model: PackedScene = LEVORG_MODEL if choose_honda else HONDA_MODEL
@@ -523,29 +525,29 @@ func _find_start_grid_distance(points: PackedVector3Array) -> float:
 		var center := _sample_route(points, distance)
 		var forward := _route_tangent(points, distance)
 		var side := Vector3(-forward.z, 0.0, forward.x)
-		var front_left := _terrain_builder.mesh_height_for_local_position(center + forward * 1.325 - side * 0.7725)
-		var front_right := _terrain_builder.mesh_height_for_local_position(center + forward * 1.325 + side * 0.7725)
-		var rear_left := _terrain_builder.mesh_height_for_local_position(center - forward * 1.325 - side * 0.7725)
-		var rear_right := _terrain_builder.mesh_height_for_local_position(center - forward * 1.325 + side * 0.7725)
-		var lateral_variation := maxf(absf(front_left - front_right), absf(rear_left - rear_right))
-		var front_average := (front_left + front_right) * 0.5
-		var rear_average := (rear_left + rear_right) * 0.5
-		var center_height := _terrain_builder.mesh_height_for_local_position(center)
-		var longitudinal_curvature := absf((front_average + rear_average) * 0.5 - center_height)
+		var min_height := INF
+		var max_height := -INF
+		# Evaluate both start-grid lanes and all eight wheel contact patches.
+		for lane_offset in [-1.25, 1.25]:
+			for axle_offset in [-1.325, 1.325]:
+				for track_offset in [-0.7725, 0.7725]:
+					var wheel_position := center + forward * axle_offset + side * (lane_offset + track_offset)
+					var height := _terrain_builder.mesh_height_for_local_position(wheel_position)
+					min_height = minf(min_height, height)
+					max_height = maxf(max_height, height)
+		var before := _sample_route(points, maxf(0.0, distance - 4.0))
+		var after := _sample_route(points, minf(route_length, distance + 4.0))
+		var horizontal_distance := Vector2(after.x - before.x, after.z - before.z).length()
+		var grade := absf(after.y - before.y) / maxf(horizontal_distance, 0.1)
 		var before_tangent := _route_tangent(points, maxf(0.0, distance - 8.0))
 		var after_tangent := _route_tangent(points, minf(route_length, distance + 8.0))
 		var turn_angle := acos(clampf(before_tangent.dot(after_tangent), -1.0, 1.0))
-		var score := lateral_variation * 2.0 + longitudinal_curvature * 2.0 + turn_angle * 0.5
+		var score := (max_height - min_height) * 2.0 + grade * 2.0 + turn_angle * 0.5
 		if score < best_score:
 			best_score = score
 			best_distance = distance
 		distance += 5.0
 	return best_distance
-
-func _route_tangent_3d(points: PackedVector3Array, target_distance: float) -> Vector3:
-	var before := _sample_route(points, maxf(0.0, target_distance - 3.0))
-	var after := _sample_route(points, minf(_route_length(points), target_distance + 3.0))
-	return (after - before).normalized()
 
 func _format_time(seconds: float) -> String:
 	var minutes := int(seconds) / 60
