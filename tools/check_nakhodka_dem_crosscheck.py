@@ -10,8 +10,8 @@ import urllib.parse
 import urllib.request
 
 # Endpoints reported by the bundled Mapzen Terrarium DEM diagnostic.
-START = (42.7869531, 132.8305074)  # current maximum-grade route segment from the headless profile
-END = (42.7867763, 132.8305505)
+START = (42.7906310, 132.8418950)  # current maximum-grade route segment from headless profile
+END = (42.7905390, 132.8416950)
 SAMPLES = 5
 BASE = "https://openzenith.cyopsys.com/api/elevation"
 
