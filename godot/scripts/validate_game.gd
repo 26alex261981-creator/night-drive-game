@@ -487,6 +487,9 @@ func _run_checks() -> void:
 	if subaru_player.wheel_array.size() != 4 or subaru_player.front_left_wheel.spring_rate <= 0.0:
 		_fail("Subaru GEVP must initialize four raycast wheels and calculated suspension.")
 		return
+	if not is_equal_approx(subaru_player.front_left_wheel.position.z, -1.325) or not is_equal_approx(subaru_player.front_left_wheel.position.x, -0.7725):
+		_fail("Subaru GEVP wheel anchors must match the VM4 wheelbase and track reference.")
+		return
 	if subaru_player.torque_curve == null or subaru_player.gear_ratios.size() != 1 or subaru_player.automatic_transmission:
 		_fail("Subaru GEVP engine and continuous CVT profile were not configured.")
 		return
@@ -512,6 +515,9 @@ func _run_checks() -> void:
 		return
 	if rival.wheel_array.size() != 4 or rival.front_left_wheel.spring_rate <= 0.0 or rival.torque_curve == null:
 		_fail("Honda GEVP must initialize four raycast wheels, suspension and engine torque.")
+		return
+	if not is_equal_approx(rival.front_left_wheel.position.z, -1.2175) or not is_equal_approx(rival.front_left_wheel.position.x, -0.7575):
+		_fail("Honda GEVP wheel anchors must match the ZF2 wheelbase and track reference.")
 		return
 	if rival.gear_ratios.size() != 1 or rival.automatic_transmission:
 		_fail("Honda GEVP must use the continuous CVT controller, not stepped automatic gears.")
