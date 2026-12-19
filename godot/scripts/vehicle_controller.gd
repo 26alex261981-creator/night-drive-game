@@ -8,8 +8,10 @@ class_name VehicleController
 @export var steering_speed_reference_kmh := 130.0
 @export var steering_response := 2.8
 @export var suspension_rest_length := 0.20
-@export var suspension_stiffness := 27000.0
-@export var suspension_damping := 5600.0
+@export_range(0.45, 0.65, 0.01) var front_weight_distribution := 0.56
+@export var target_static_compression := 0.13
+@export_range(0.5, 1.2, 0.05) var suspension_damping_ratio := 0.85
+@export var anti_roll_stiffness := 6000.0
 @export var tire_grip := 7.5
 @export var tire_friction_coefficient := 1.15
 @export var handbrake_friction_coefficient := 0.72
@@ -72,62 +74,101 @@ func _get_player_steer_input() -> float:
 	return maxf(Input.get_action_strength("steer_left"), float(touch_actions.get("steer_left", 0.0))) - maxf(Input.get_action_strength("steer_right"), float(touch_actions.get("steer_right", 0.0)))
 
 func _physics_process(delta: float) -> void:
-	var steer_input := ai_steer if ai_controlled else _get_player_steer_input()
 	var speed_kmh := linear_velocity.length() * 3.6
-	var speed_steer_ratio := clampf(speed_kmh / maxf(steering_speed_reference_kmh, 1.0), 0.0, 1.0)
-	var speed_steer_limit := lerpf(max_steer_angle, high_speed_steer_angle, speed_steer_ratio)
-	_steer_angle = move_toward(_steer_angle, steer_input * speed_steer_limit, steering_response * delta)
-	var throttle := ai_throttle if ai_controlled else maxf(Input.get_action_strength("accelerate"), float(touch_actions.get("accelerate", 0.0))) - maxf(Input.get_action_strength("reverse"), float(touch_actions.get("reverse", 0.0)))
-	var braking_input := ai_brake if ai_controlled else maxf(Input.get_action_strength("brake"), float(touch_actions.get("brake", 0.0)))
-	var handbrake := ai_handbrake if ai_controlled else (Input.is_action_pressed("handbrake") or float(touch_actions.get("handbrake", 0.0)) > 0.5)
-	var signed_speed_kmh := linear_velocity.dot(-global_transform.basis.z) * 3.6
-	_update_lighting_for_drive_state(braking_input, throttle, signed_speed_kmh)
-	var is_skidding := false
-	var drive := throttle
-	if speed_kmh >= max_speed_kmh and drive > 0.0:
-		drive = 0.0
-
 	var space := get_world_3d().direct_space_state
-	for i in range(_wheel_anchors.size()):
-		var anchor: Vector3 = _wheel_anchors[i]
+	var wheel_hits: Array[Dictionary] = []
+	var wheel_distances: Array[float] = []
+	var wheel_contact_flags: Array[bool] = []
+	var wheel_compressions: Array[float] = []
+	var contact_count := 0
+
+	# Probe all four wheels first. Steering and tire forces are gated by the
+	# complete contact state, so a single remaining contact patch cannot steer
+	# or spin the chassis while the vehicle is airborne.
+	for anchor in _wheel_anchors:
 		var wheel_world := global_transform * anchor
-		# The road surface is intentionally raised 0.368 m above the DEM.
-		# Wheel probes must begin above that asphalt plane; starting only 0.20 m
-		# above a wheel anchor put the ray origin below the road, so it missed
-		# the one-sided concave road collider and fell through to the DEM.
 		var ray_start := wheel_world + global_transform.basis.y * 0.57
 		var ray_end := wheel_world - global_transform.basis.y * RAY_LENGTH
 		var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end)
 		query.exclude = [get_rid()]
 		query.collision_mask = 1
 		var hit := space.intersect_ray(query)
+		var distance := INF
+		var in_contact := false
+		var compression := 0.0
+		if not hit.is_empty():
+			distance = wheel_world.distance_to(hit.position)
+			in_contact = _is_wheel_in_contact(distance)
+			if in_contact:
+				contact_count += 1
+				compression = clampf(suspension_rest_length - distance, 0.0, 0.18)
+		wheel_hits.append(hit)
+		wheel_distances.append(distance)
+		wheel_contact_flags.append(in_contact)
+		wheel_compressions.append(compression)
+
+	var tire_forces_enabled := _can_apply_tire_forces(contact_count)
+	var steer_input := ai_steer if ai_controlled else _get_player_steer_input()
+	var speed_steer_ratio := clampf(speed_kmh / maxf(steering_speed_reference_kmh, 1.0), 0.0, 1.0)
+	var speed_steer_limit := lerpf(max_steer_angle, high_speed_steer_angle, speed_steer_ratio)
+	var steering_target := steer_input * speed_steer_limit if tire_forces_enabled else 0.0
+	_steer_angle = move_toward(_steer_angle, steering_target, steering_response * delta)
+
+	var throttle := ai_throttle if ai_controlled else maxf(Input.get_action_strength("accelerate"), float(touch_actions.get("accelerate", 0.0))) - maxf(Input.get_action_strength("reverse"), float(touch_actions.get("reverse", 0.0)))
+	var braking_input := ai_brake if ai_controlled else maxf(Input.get_action_strength("brake"), float(touch_actions.get("brake", 0.0)))
+	var handbrake := ai_handbrake if ai_controlled else (Input.is_action_pressed("handbrake") or float(touch_actions.get("handbrake", 0.0)) > 0.5)
+	var signed_speed_kmh := linear_velocity.dot(-global_transform.basis.z) * 3.6
+	_update_lighting_for_drive_state(braking_input, throttle, signed_speed_kmh)
+	var is_skidding := false
+	var drive := throttle if tire_forces_enabled else 0.0
+	if speed_kmh >= max_speed_kmh and drive > 0.0:
+		drive = 0.0
+
+	# Anti-roll bars transfer load between the left and right wheel springs
+	# on each axle. They act only when both wheels on that axle are grounded.
+	var anti_roll_adjustments := [0.0, 0.0, 0.0, 0.0]
+	for axle_start in [0, 2]:
+		if wheel_contact_flags[axle_start] and wheel_contact_flags[axle_start + 1]:
+			var roll_force := (wheel_compressions[axle_start] - wheel_compressions[axle_start + 1]) * anti_roll_stiffness
+			anti_roll_adjustments[axle_start] = -roll_force
+			anti_roll_adjustments[axle_start + 1] = roll_force
+
+	for i in range(_wheel_anchors.size()):
+		var wheel_world := global_transform * _wheel_anchors[i]
 		var wheel_node := _wheel_nodes[i]
-		if hit.is_empty():
+		var hit: Dictionary = wheel_hits[i]
+		if not wheel_contact_flags[i]:
 			wheel_node.visible = false
 			if _model_wheels.size() == 4:
 				_model_wheels[i].visible = false
 			if i >= 2 and _rear_smoke.size() == 2:
 				_rear_smoke[i - 2].emitting = false
 			continue
-		var hit_position: Vector3 = hit.position
-		var distance := wheel_world.distance_to(hit_position)
-		# A ray may still see the road while the chassis is already airborne.
-		# Beyond the suspension's rest length there is no tire contact: do not
-		# apply spring damping, steering, drive, or braking forces in mid-air.
-		if not _is_wheel_in_contact(distance):
-			wheel_node.visible = false
-			if _model_wheels.size() == 4:
-				_model_wheels[i].visible = false
-			if i >= 2 and _rear_smoke.size() == 2:
-				_rear_smoke[i - 2].emitting = false
-			continue
+
 		wheel_node.visible = true
 		if _model_wheels.size() == 4:
 			_model_wheels[i].visible = true
-		var point_velocity := linear_velocity + angular_velocity.cross(hit_position - global_position)
+		var hit_position: Vector3 = hit.position
+		var point_offset := hit_position - global_position
+		var point_velocity := linear_velocity + angular_velocity.cross(point_offset)
 		var spring_velocity := point_velocity.dot(global_transform.basis.y)
-		var spring := _calculate_suspension_force(distance, spring_velocity)
-		apply_force(global_transform.basis.y * spring, hit_position - global_position)
+		var spring := _calculate_suspension_force(wheel_distances[i], spring_velocity, i)
+		spring = maxf(0.0, spring + anti_roll_adjustments[i])
+		var surface_normal: Vector3 = hit.normal.normalized()
+		if surface_normal.dot(global_transform.basis.y) < 0.35:
+			surface_normal = global_transform.basis.y
+		apply_force(surface_normal * spring, point_offset)
+
+		# Do not apply steering, propulsion, braking or lateral tire forces if
+		# fewer than three wheels have contact. Suspension remains active.
+		if not tire_forces_enabled:
+			wheel_node.global_position = hit_position + global_transform.basis.y * 0.34
+			if _model_wheels.size() == 4:
+				_model_wheels[i].global_position = wheel_node.global_position
+				_model_wheels[i].global_rotation = wheel_node.global_rotation
+			if i >= 2 and _rear_smoke.size() == 2:
+				_rear_smoke[i - 2].emitting = false
+			continue
 
 		var wheel_basis := global_transform.basis
 		if i < 2:
@@ -140,23 +181,18 @@ func _physics_process(delta: float) -> void:
 		if i >= 2 and absf(lateral_speed) > 2.3 and speed_kmh > 18.0:
 			is_skidding = true
 		var lateral_force := -lateral_speed * mass * grip * 0.25
-		var longitudinal_force := 0.0
-		# Levorg VM4 uses symmetrical AWD: distribute drive torque across all four contact patches.
-		longitudinal_force += drive * engine_force * 0.25
+		var longitudinal_force := drive * engine_force * 0.25
 		if braking_input > 0.0 or (absf(throttle) < 0.05 and absf(longitudinal_speed) > 0.4):
 			var brake := brake_force * maxf(braking_input, 0.18)
 			longitudinal_force -= signf(longitudinal_speed) * minf(brake, absf(longitudinal_speed) * mass * 2.0) * (1.0 if braking_input > 0.0 else 0.35)
 		if handbrake and i >= 2:
 			longitudinal_force -= signf(longitudinal_speed) * minf(brake_force * 0.8, absf(longitudinal_speed) * mass * 2.0)
-		# Keep the combined lateral/longitudinal tire force inside the available contact-patch grip.
 		var friction_limit := spring * (handbrake_friction_coefficient if handbrake and i >= 2 else tire_friction_coefficient)
 		var requested_force := Vector2(lateral_force, longitudinal_force)
 		if requested_force.length() > friction_limit:
 			requested_force = requested_force.normalized() * friction_limit
-		lateral_force = requested_force.x
-		longitudinal_force = requested_force.y
-		var tire_force := wheel_right * lateral_force + wheel_forward * longitudinal_force
-		apply_force(tire_force, hit_position - global_position)
+		var tire_force := wheel_right * requested_force.x + wheel_forward * requested_force.y
+		apply_force(tire_force, point_offset)
 		wheel_node.global_position = hit_position + global_transform.basis.y * 0.34
 		wheel_node.rotation.y = _steer_angle if i < 2 else 0.0
 		if _model_wheels.size() == 4:
@@ -166,24 +202,45 @@ func _physics_process(delta: float) -> void:
 			var smoke := _rear_smoke[i - 2]
 			smoke.global_position = wheel_node.global_position
 			var sliding := absf(lateral_speed) > 1.8 and speed_kmh > 12.0
-			smoke.emitting = handbrake and sliding and not hit.is_empty()
-	_update_audio(speed_kmh, throttle, is_skidding)
+			smoke.emitting = handbrake and sliding
+	_update_audio(speed_kmh, throttle if tire_forces_enabled else 0.0, is_skidding)
 
 
 func _is_wheel_in_contact(distance: float) -> bool:
 	return distance < suspension_rest_length
 
 
-func _calculate_suspension_force(distance: float, spring_velocity: float) -> float:
-	# A damper must never push the car away from the road after the spring
-	# reaches full extension. This is the key airborne no-contact safeguard.
+func _can_apply_tire_forces(contact_count: int) -> bool:
+	return contact_count >= 3
+
+
+func _get_wheel_sprung_mass(wheel_index: int) -> float:
+	var axle_weight_fraction := front_weight_distribution if wheel_index < 2 else (1.0 - front_weight_distribution)
+	return mass * axle_weight_fraction * 0.5
+
+
+func _calculate_spring_rate(wheel_index: int) -> float:
+	var target_compression := maxf(target_static_compression, 0.02)
+	return (_get_wheel_sprung_mass(wheel_index) * 9.81) / target_compression
+
+
+func _calculate_damper_coefficient(wheel_index: int) -> float:
+	var sprung_mass := _get_wheel_sprung_mass(wheel_index)
+	var spring_rate := _calculate_spring_rate(wheel_index)
+	return 2.0 * suspension_damping_ratio * sqrt(spring_rate * sprung_mass)
+
+
+func _calculate_suspension_force(distance: float, spring_velocity: float, wheel_index: int = 0) -> float:
+	# A fully extended suspension cannot generate spring or damper force.
 	if not _is_wheel_in_contact(distance):
 		return 0.0
 	var compression := clampf(suspension_rest_length - distance, 0.0, 0.18)
 	if compression <= 0.0:
 		return 0.0
-	# Keep peak force per wheel close to a realistic share of vehicle weight.
-	return clampf(compression * suspension_stiffness - spring_velocity * suspension_damping, 0.0, 4000.0)
+	var spring_force := compression * _calculate_spring_rate(wheel_index)
+	var damper_force := spring_velocity * _calculate_damper_coefficient(wheel_index)
+	var maximum_force := _get_wheel_sprung_mass(wheel_index) * 9.81 * 3.0
+	return clampf(spring_force - damper_force, 0.0, maximum_force)
 
 
 func _build_chassis() -> void:
