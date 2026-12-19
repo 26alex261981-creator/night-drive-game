@@ -524,11 +524,30 @@ func _run_checks() -> void:
 	if asphalt_texture == null or asphalt_texture.get_width() < 256 or asphalt_texture.get_height() < 256:
 		_fail("Race asphalt is missing its generated aggregate texture.")
 		return
+	var asphalt_image := asphalt_texture.get_image()
+	var crack_pixel_count := 0
+	for pixel_y in range(asphalt_image.get_height()):
+		for pixel_x in range(asphalt_image.get_width()):
+			if asphalt_image.get_pixel(pixel_x, pixel_y).r < 0.05:
+				crack_pixel_count += 1
+	if crack_pixel_count < 8:
+		_fail("Race asphalt texture has no visible fine crack detail.")
+		return
+	var road_details := race.get_node_or_null("RoadDetails") as Node3D
+	if road_details == null:
+		_fail("Race road markings container is missing.")
+		return
+	var centre_line := road_details.find_child("BrokenCentreLine", true, false) as MeshInstance3D
+	var left_edge_line := road_details.find_child("LeftSolidEdgeLine", true, false) as MeshInstance3D
+	var right_edge_line := road_details.find_child("RightSolidEdgeLine", true, false) as MeshInstance3D
+	if centre_line == null or centre_line.mesh == null or left_edge_line == null or left_edge_line.mesh == null or right_edge_line == null or right_edge_line.mesh == null:
+		_fail("Broken centre line and both solid road-edge markings must be present.")
+		return
 	var asphalt_uvs: PackedVector2Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
 	if asphalt_uvs.is_empty() or asphalt_uvs.size() != actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size():
 		_fail("Race asphalt texture UVs are missing or do not match the road vertices.")
 		return
-	print("ASPHALT MATERIAL: seamless 256px aggregate texture and continuous distance-based UVs verified.")
+	print("ASPHALT MATERIAL: seamless aggregate, subtle hairline cracks, continuous UVs and three road-marking runs verified.")
 	if not actual_road.visible or asphalt_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
 		_fail("Asphalt must be visible and unlit on the mobile renderer.")
 		return
