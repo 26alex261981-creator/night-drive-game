@@ -1,0 +1,137 @@
+name: Stop lamp preview GLB package
+
+on:
+  push:
+    branches:
+      - tools/stop-lamp-preview-package
+    paths:
+      - .github/workflows/stop-lamp-preview.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download source GLBs
+        run: |
+          mkdir -p work
+          curl -L --fail -o work/honda.glb "https://raw.githubusercontent.com/26alex261981-creator/night-drive-game/work/dec18-baseline/godot/assets/vehicles/honda_crz_zf2_2013_B584P.glb"
+          curl -L --fail -o work/subaru.glb "https://raw.githubusercontent.com/26alex261981-creator/night-drive-game/work/dec18-baseline/godot/assets/vehicles/subaru_levorg_vm4_2014_E8H.glb"
+      - name: Create static brake-light variants
+        run: |
+          python -m pip install --quiet pillow
+          cat > work/make_variants.py <<'PY'
+          import json, struct, io, os, zipfile, base64, urllib.parse
+          from PIL import Image
+
+          def read_glb(path):
+              data = open(path, "rb").read()
+              magic, version, total = struct.unpack_from("<4sII", data, 0)
+              assert magic == b"glTF" and version == 2
+              off = 12
+              chunks = []
+              while off < len(data):
+                  n, typ = struct.unpack_from("<I4s", data, off); off += 8
+                  chunks.append((typ, data[off:off+n])); off += n
+              js = json.loads(next(c for t,c in chunks if t == b"JSON").decode("utf-8"))
+              bn = next((c for t,c in chunks if t == b"BIN\\x00"), b"")
+              return js, bytearray(bn)
+
+          def get_image_bytes(js, binary, image_index):
+              im = js["images"][image_index]
+              if "bufferView" in im:
+                  v = js["bufferViews"][im["bufferView"]]
+                  start = v.get("byteOffset", 0)
+                  return bytes(binary[start:start+v["byteLength"]])
+              uri = im.get("uri", "")
+              if uri.startswith("data:"):
+                  return base64.b64decode(uri.split(",",1)[1])
+              raise RuntimeError("External image URI unsupported in embedded GLB: " + uri)
+
+          def add_emission_image(js, binary, png):
+              while len(binary) % 4: binary.append(0)
+              offset = len(binary)
+              binary.extend(png)
+              view_index = len(js.setdefault("bufferViews", []))
+              js["bufferViews"].append({"buffer":0,"byteOffset":offset,"byteLength":len(png)})
+              image_index = len(js.setdefault("images", []))
+              js["images"].append({"name":"BrakeLamp_EmissionMask","bufferView":view_index,"mimeType":"image/png"})
+              tex_index = len(js.setdefault("textures", []))
+              js["textures"].append({"sampler":0 if js.get("samplers") else None,"source":image_index})
+              if not js.get("samplers"):
+                  js["textures"][-1].pop("sampler", None)
+              return tex_index
+
+          def write_glb(path, js, binary):
+              js["buffers"][0]["byteLength"] = len(binary)
+              j = json.dumps(js, separators=(",",":"), ensure_ascii=False).encode("utf-8")
+              while len(j) % 4: j += b" "
+              while len(binary) % 4: binary.append(0)
+              total = 12 + 8 + len(j) + 8 + len(binary)
+              with open(path, "wb") as f:
+                  f.write(struct.pack("<4sII", b"glTF", 2, total))
+                  f.write(struct.pack("<I4s", len(j), b"JSON")); f.write(j)
+                  f.write(struct.pack("<I4s", len(binary), b"BIN\\x00")); f.write(binary)
+
+          def make_brake_variant(src, dst):
+              js, binary = read_glb(src)
+              mats = js.get("materials", [])
+              updated = []
+              for mi, mat in enumerate(mats):
+                  name = mat.get("name", "")
+                  if name == "red_glass":
+                      mat["emissiveFactor"] = [1.0, 0.008, 0.002]
+                      mat.setdefault("extensions", {})["KHR_materials_emissive_strength"] = {"emissiveStrength":2.4}
+                      updated.append(name)
+                  elif name in ("Light_R", "Rl1Mtl"):
+                      pbr = mat.get("pbrMetallicRoughness", {})
+                      base_tex = pbr.get("baseColorTexture", {})
+                      if "index" not in base_tex:
+                          continue
+                      tex = js["textures"][base_tex["index"]]
+                      image_index = tex["source"]
+                      raw = get_image_bytes(js, binary, image_index)
+                      im = Image.open(io.BytesIO(raw)).convert("RGB")
+                      px = im.load()
+                      out = Image.new("RGB", im.size, (0,0,0))
+                      op = out.load()
+                      for y in range(im.height):
+                          for x in range(im.width):
+                              r,g,b = px[x,y]
+                              mask = (r >= g*1.35 and r >= b*1.35 and r >= 41)
+                              if mask:
+                                  op[x,y] = (r,g,b)
+                      bio = io.BytesIO(); out.save(bio, format="PNG", optimize=True)
+                      emission_tex = add_emission_image(js, binary, bio.getvalue())
+                      mat["emissiveTexture"] = {"index":emission_tex}
+                      mat["emissiveFactor"] = [1.0,1.0,1.0]
+                      mat.setdefault("extensions", {})["KHR_materials_emissive_strength"] = {"emissiveStrength":2.4}
+                      updated.append(name)
+              if not updated:
+                  raise RuntimeError(f"No expected rear-lamp materials found in {src}")
+              used = js.setdefault("extensionsUsed", [])
+              if "KHR_materials_emissive_strength" not in used:
+                  used.append("KHR_materials_emissive_strength")
+              write_glb(dst, js, binary)
+              print(src, "->", dst, "materials:", ", ".join(updated), "bytes:", os.path.getsize(dst))
+
+          os.makedirs("out", exist_ok=True)
+          for car, src in (("honda","work/honda.glb"),("subaru","work/subaru.glb")):
+              off = f"out/{car}_brake_lights_OFF.glb"
+              on = f"out/{car}_brake_lights_ON.glb"
+              open(off,"wb").write(open(src,"rb").read())
+              make_brake_variant(src,on)
+          with zipfile.ZipFile("Stop_Lamps_Preview_4_GLBS.zip","w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+              for f in sorted(os.listdir("out")): z.write("out/"+f, arcname=f)
+          print("ZIP bytes:", os.path.getsize("Stop_Lamps_Preview_4_GLBS.zip"))
+          PY
+          python work/make_variants.py
+      - name: Upload preview ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Stop-Lamps-Preview-4-GLBs
+          path: Stop_Lamps_Preview_4_GLBS.zip
+          retention-days: 7
