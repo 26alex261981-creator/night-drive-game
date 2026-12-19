@@ -109,16 +109,24 @@ func _physics_process(delta: float) -> void:
 			if i >= 2 and _rear_smoke.size() == 2:
 				_rear_smoke[i - 2].emitting = false
 			continue
+		var hit_position: Vector3 = hit.position
+		var distance := wheel_world.distance_to(hit_position)
+		# A ray may still see the road while the chassis is already airborne.
+		# Beyond the suspension's rest length there is no tire contact: do not
+		# apply spring damping, steering, drive, or braking forces in mid-air.
+		if not _is_wheel_in_contact(distance):
+			wheel_node.visible = false
+			if _model_wheels.size() == 4:
+				_model_wheels[i].visible = false
+			if i >= 2 and _rear_smoke.size() == 2:
+				_rear_smoke[i - 2].emitting = false
+			continue
 		wheel_node.visible = true
 		if _model_wheels.size() == 4:
 			_model_wheels[i].visible = true
-		var hit_position: Vector3 = hit.position
-		var distance := wheel_world.distance_to(hit_position)
-		var compression := clampf(suspension_rest_length - distance, 0.0, 0.22)
 		var point_velocity := linear_velocity + angular_velocity.cross(hit_position - global_position)
 		var spring_velocity := point_velocity.dot(global_transform.basis.y)
-		# Limit each contact patch so a sharp DEM triangle edge cannot launch the chassis.
-		var spring := clampf(compression * suspension_stiffness - spring_velocity * suspension_damping, 0.0, 6000.0)
+		var spring := _calculate_suspension_force(distance, spring_velocity)
 		apply_force(global_transform.basis.y * spring, hit_position - global_position)
 
 		var wheel_basis := global_transform.basis
@@ -160,6 +168,23 @@ func _physics_process(delta: float) -> void:
 			var sliding := absf(lateral_speed) > 1.8 and speed_kmh > 12.0
 			smoke.emitting = handbrake and sliding and not hit.is_empty()
 	_update_audio(speed_kmh, throttle, is_skidding)
+
+
+func _is_wheel_in_contact(distance: float) -> bool:
+	return distance < suspension_rest_length
+
+
+func _calculate_suspension_force(distance: float, spring_velocity: float) -> float:
+	# A damper must never push the car away from the road after the spring
+	# reaches full extension. This is the key airborne no-contact safeguard.
+	if not _is_wheel_in_contact(distance):
+		return 0.0
+	var compression := clampf(suspension_rest_length - distance, 0.0, 0.18)
+	if compression <= 0.0:
+		return 0.0
+	# Keep peak force per wheel close to a realistic share of vehicle weight.
+	return clampf(compression * suspension_stiffness - spring_velocity * suspension_damping, 0.0, 4000.0)
+
 
 func _build_chassis() -> void:
 	# Collision-only chassis. Production visuals come exclusively from the
