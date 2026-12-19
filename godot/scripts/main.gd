@@ -268,7 +268,11 @@ func _start_race(choose_honda: bool) -> void:
 	if is_instance_valid(_selection_layer):
 		_selection_layer.queue_free()
 	_selection_layer = null
-	_add_start_car(_route_points[0], _route_points[1], choose_honda)
+	var start_distance := _find_start_grid_distance(_route_points)
+	var start_position := _sample_route(_route_points, start_distance)
+	var start_next := _sample_route(_route_points, minf(_route_length(_route_points), start_distance + 5.0))
+	print("Selected stable start grid at %.1f m along route." % start_distance)
+	_add_start_car(start_position, start_next, choose_honda)
 	_build_race_hud()
 	_build_checkpoints(_route_points)
 	_build_touch_controls()
@@ -283,7 +287,7 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 	# Keep the road's vertical grade so the chassis and suspension align to the
 	# actual 3D surface at the start line instead of forcing a flat pitch.
 	var forward := (next_point - start).normalized()
-	var side := Vector3(-forward.z, 0.0, forward.x)
+	var side := Vector3(-forward.z, 0.0, forward.x).normalized()
 	var player_model: PackedScene = HONDA_MODEL if choose_honda else LEVORG_MODEL
 	var rival_model: PackedScene = LEVORG_MODEL if choose_honda else HONDA_MODEL
 	var player_name := "Honda_CRZ_Player" if choose_honda else "Levorg_Player"
@@ -509,6 +513,40 @@ func _route_tangent(points: PackedVector3Array, target_distance: float) -> Vecto
 	tangent.y = 0.0
 	return tangent.normalized()
 
+func _find_start_grid_distance(points: PackedVector3Array) -> float:
+	var route_length := _route_length(points)
+	var best_distance := minf(20.0, maxf(0.0, route_length - 20.0))
+	var best_score := INF
+	var search_end := minf(route_length - 20.0, 600.0)
+	var distance := 20.0
+	while distance <= search_end:
+		var center := _sample_route(points, distance)
+		var forward := _route_tangent(points, distance)
+		var side := Vector3(-forward.z, 0.0, forward.x)
+		var front_left := _terrain_builder.mesh_height_for_local_position(center + forward * 1.325 - side * 0.7725)
+		var front_right := _terrain_builder.mesh_height_for_local_position(center + forward * 1.325 + side * 0.7725)
+		var rear_left := _terrain_builder.mesh_height_for_local_position(center - forward * 1.325 - side * 0.7725)
+		var rear_right := _terrain_builder.mesh_height_for_local_position(center - forward * 1.325 + side * 0.7725)
+		var lateral_variation := maxf(absf(front_left - front_right), absf(rear_left - rear_right))
+		var front_average := (front_left + front_right) * 0.5
+		var rear_average := (rear_left + rear_right) * 0.5
+		var center_height := _terrain_builder.mesh_height_for_local_position(center)
+		var longitudinal_curvature := absf((front_average + rear_average) * 0.5 - center_height)
+		var before_tangent := _route_tangent(points, maxf(0.0, distance - 8.0))
+		var after_tangent := _route_tangent(points, minf(route_length, distance + 8.0))
+		var turn_angle := acos(clampf(before_tangent.dot(after_tangent), -1.0, 1.0))
+		var score := lateral_variation * 2.0 + longitudinal_curvature * 2.0 + turn_angle * 0.5
+		if score < best_score:
+			best_score = score
+			best_distance = distance
+		distance += 5.0
+	return best_distance
+
+func _route_tangent_3d(points: PackedVector3Array, target_distance: float) -> Vector3:
+	var before := _sample_route(points, maxf(0.0, target_distance - 3.0))
+	var after := _sample_route(points, minf(_route_length(points), target_distance + 3.0))
+	return (after - before).normalized()
+
 func _format_time(seconds: float) -> String:
 	var minutes := int(seconds) / 60
 	var remainder := fmod(seconds, 60.0)
@@ -527,7 +565,6 @@ func _build_touch_controls() -> void:
 	_add_hold_button(root, "◀", "steer_left", Vector2(24, -112), Vector2(82, 82), false)
 	_add_hold_button(root, "▶", "steer_right", Vector2(116, -112), Vector2(82, 82), false)
 	_add_hold_button(root, "ГАЗ", "accelerate", Vector2(-112, -208), Vector2(94, 94), true)
-	_add_hold_button(root, "НАЗАД", "reverse", Vector2(-216, -208), Vector2(94, 82), true)
 	_add_hold_button(root, "ТОРМОЗ", "brake", Vector2(-216, -112), Vector2(94, 82), true)
 	_add_hold_button(root, "РУЧНИК", "handbrake", Vector2(-112, -104), Vector2(94, 72), true)
 	_add_restart_touch_button(root)
