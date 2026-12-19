@@ -29,6 +29,13 @@ func _run_checks() -> void:
 	if road_details.get_child_count() < 5:
 		_fail("Road shoulders and lane marking details were not generated.")
 		return
+	var collidable_verges := 0
+	for detail_child in road_details.get_children():
+		if detail_child is StaticBody3D and detail_child.get_child_count() > 0:
+			collidable_verges += 1
+	if collidable_verges < 4:
+		_fail("Both compacted shoulders and gravel verges must have physical collision.")
+		return
 	var centre_line := road_details.find_child("BrokenCentreLine", true, false) as MeshInstance3D
 	if centre_line == null or centre_line.mesh == null or centre_line.mesh.get_surface_count() == 0:
 		_fail("Broken centre lane marking was not generated.")
