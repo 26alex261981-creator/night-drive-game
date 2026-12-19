@@ -490,6 +490,9 @@ func _run_checks() -> void:
 	if subaru_player.torque_curve == null or subaru_player.gear_ratios.size() != 1 or subaru_player.automatic_transmission:
 		_fail("Subaru GEVP engine and continuous CVT profile were not configured.")
 		return
+	if not is_equal_approx(subaru_player._calculate_speed_limiter(170.0), 1.0) or not is_equal_approx(subaru_player._calculate_speed_limiter(184.0), 0.5) or not is_equal_approx(subaru_player._calculate_speed_limiter(190.0), 0.0):
+		_fail("Vehicle speed limiter must taper throttle smoothly to the 190 km/h road-car ceiling.")
+		return
 	var subaru_launch_ratio := subaru_player._calculate_cvt_ratio(0.0, 1.0)
 	var subaru_cruise_ratio := subaru_player._calculate_cvt_ratio(35.0, 0.5)
 	if not is_equal_approx(subaru_launch_ratio, subaru_player.cvt_ratio_max) or subaru_cruise_ratio >= subaru_launch_ratio or subaru_cruise_ratio < subaru_player.cvt_ratio_min:
