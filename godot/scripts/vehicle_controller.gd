@@ -158,6 +158,8 @@ func _physics_process(delta: float) -> void:
 	_update_audio(speed_kmh, throttle, is_skidding)
 
 func _build_chassis() -> void:
+	# Collision-only chassis. Production visuals come exclusively from the
+	# approved imported GLB; no hidden procedural body/cabin meshes are created.
 	var collision := CollisionShape3D.new()
 	collision.name = "ChassisCollision"
 	var shape := BoxShape3D.new()
@@ -165,33 +167,6 @@ func _build_chassis() -> void:
 	collision.shape = shape
 	collision.position.y = 0.62
 	add_child(collision)
-
-	var body := MeshInstance3D.new()
-	body.name = "BodyMesh"
-	var body_mesh := BoxMesh.new()
-	body_mesh.size = Vector3(1.82, 0.62, 4.45)
-	body.mesh = body_mesh
-	body.position.y = 0.62
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(0.012, 0.045, 0.19)
-	paint.metallic = 0.72
-	paint.roughness = 0.24
-	body.material_override = paint
-	add_child(body)
-
-	var cabin := MeshInstance3D.new()
-	cabin.name = "CabinMesh"
-	var cabin_mesh := BoxMesh.new()
-	cabin_mesh.size = Vector3(1.48, 0.58, 2.05)
-	cabin.mesh = cabin_mesh
-	cabin.position = Vector3(0.0, 1.18, 0.18)
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.035, 0.075, 0.10, 0.82)
-	glass.metallic = 0.25
-	glass.roughness = 0.16
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	cabin.material_override = glass
-	add_child(cabin)
 
 func _build_wheels() -> void:
 	_wheel_anchors = [
@@ -202,18 +177,11 @@ func _build_wheels() -> void:
 	]
 	for i in range(_wheel_anchors.size()):
 		var anchor: Vector3 = _wheel_anchors[i]
-		var wheel := MeshInstance3D.new()
-		wheel.name = "Wheel_%d" % i
-		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.34
-		mesh.bottom_radius = 0.34
-		mesh.height = 0.22
-		wheel.mesh = mesh
-		wheel.rotation.z = PI * 0.5
-		var rubber := StandardMaterial3D.new()
-		rubber.albedo_color = Color(0.025, 0.025, 0.028)
-		rubber.roughness = 0.95
-		wheel.material_override = rubber
+		# Invisible transform markers are used only to track the four physics
+		# contact points; imported GLB wheels remain part of the source assembly.
+		var wheel := Node3D.new()
+		wheel.name = "WheelContact_%d" % i
+		wheel.position = anchor
 		add_child(wheel)
 		_wheel_nodes.append(wheel)
 		if i >= 2:
@@ -489,10 +457,8 @@ func _attach_vehicle_model() -> void:
 		_model_wheels.clear()
 		print("Attached complete imported GLB vehicle assembly; source wheels are static.")
 
-	for node_name in ["BodyMesh", "CabinMesh"]:
-		var fallback := get_node_or_null(node_name) as Node3D
-		if fallback != null:
-			fallback.visible = false
+	# Contact markers are not renderable; all vehicle appearance is provided
+	# by the approved imported GLB.
 	for wheel in _wheel_nodes:
 		wheel.visible = false
 	if has_animated_wheel_rig:
