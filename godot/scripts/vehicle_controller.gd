@@ -1,7 +1,21 @@
 extends RigidBody3D
 class_name VehicleController
 
-@export var engine_force := 10500.0
+enum VehicleProfile { SUBARU_LEVORG, HONDA_CRZ }
+
+var vehicle_profile: VehicleProfile = VehicleProfile.SUBARU_LEVORG
+var _profile_configured := false
+const SUBARU_CVT_MIN_RATIO := 0.570
+const SUBARU_CVT_MAX_RATIO := 3.581
+const SUBARU_FINAL_DRIVE := 3.900
+const SUBARU_TIRE_RADIUS := 0.325
+const HONDA_CVT_MIN_RATIO := 0.421
+const HONDA_CVT_MAX_RATIO := 2.526
+const HONDA_FINAL_DRIVE := 5.274
+const HONDA_TIRE_RADIUS := 0.300
+const DRIVETRAIN_EFFICIENCY := 0.86
+
+@export var brake_force := 15000.0
 @export var brake_force := 15000.0
 @export var max_steer_angle := 0.48
 @export var high_speed_steer_angle := 0.19
@@ -49,8 +63,22 @@ var brake_lights_active := false
 var reverse_lights_active := false
 var reverse_gear_engaged := false
 
+func configure_vehicle(use_honda: bool) -> void:
+	vehicle_profile = VehicleProfile.HONDA_CRZ if use_honda else VehicleProfile.SUBARU_LEVORG
+	_profile_configured = true
+	if use_honda:
+		mass = 1170.0
+		front_weight_distribution = 0.60
+		max_speed_kmh = 190.0
+	else:
+		mass = 1550.0
+		front_weight_distribution = 0.56
+		max_speed_kmh = 190.0
+
+
 func _ready() -> void:
-	mass = 1450.0
+	if not _profile_configured:
+		configure_vehicle(false)
 	collision_layer = 2
 	collision_mask = 3
 	gravity_scale = 1.0
@@ -120,9 +148,10 @@ func _physics_process(delta: float) -> void:
 	var signed_speed_kmh := linear_velocity.dot(-global_transform.basis.z) * 3.6
 	_update_lighting_for_drive_state(braking_input, throttle, signed_speed_kmh)
 	var is_skidding := false
-	var drive := throttle if tire_forces_enabled else 0.0
-	if speed_kmh >= max_speed_kmh and drive > 0.0:
-		drive = 0.0
+	var drive_throttle := throttle if tire_forces_enabled else 0.0
+	if speed_kmh >= max_speed_kmh and drive_throttle > 0.0:
+		drive_throttle = 0.0
+	var total_drive_force := _calculate_cvt_drive_force(drive_throttle, speed_kmh)
 
 	# Anti-roll bars transfer load between the left and right wheel springs
 	# on each axle. They act only when both wheels on that axle are grounded.
@@ -181,7 +210,7 @@ func _physics_process(delta: float) -> void:
 		if i >= 2 and absf(lateral_speed) > 2.3 and speed_kmh > 18.0:
 			is_skidding = true
 		var lateral_force := -lateral_speed * mass * grip * 0.25
-		var longitudinal_force := drive * engine_force * 0.25
+		var longitudinal_force := total_drive_force * _get_driven_wheel_share(i)
 		if braking_input > 0.0 or (absf(throttle) < 0.05 and absf(longitudinal_speed) > 0.4):
 			var brake := brake_force * maxf(braking_input, 0.18)
 			longitudinal_force -= signf(longitudinal_speed) * minf(brake, absf(longitudinal_speed) * mass * 2.0) * (1.0 if braking_input > 0.0 else 0.35)
@@ -204,6 +233,47 @@ func _physics_process(delta: float) -> void:
 			var sliding := absf(lateral_speed) > 1.8 and speed_kmh > 12.0
 			smoke.emitting = handbrake and sliding
 	_update_audio(speed_kmh, throttle if tire_forces_enabled else 0.0, is_skidding)
+
+
+func _get_driven_wheel_share(wheel_index: int) -> float:
+	if vehicle_profile == VehicleProfile.HONDA_CRZ:
+		return 0.5 if wheel_index < 2 else 0.0
+	return 0.25
+
+
+func _calculate_cvt_drive_force(throttle: float, speed_kmh: float) -> float:
+	if absf(throttle) < 0.001:
+		return 0.0
+	var is_honda := vehicle_profile == VehicleProfile.HONDA_CRZ
+	var final_drive := HONDA_FINAL_DRIVE if is_honda else SUBARU_FINAL_DRIVE
+	var tire_radius := HONDA_TIRE_RADIUS if is_honda else SUBARU_TIRE_RADIUS
+	var minimum_ratio := HONDA_CVT_MIN_RATIO if is_honda else SUBARU_CVT_MIN_RATIO
+	var maximum_ratio := HONDA_CVT_MAX_RATIO if is_honda else SUBARU_CVT_MAX_RATIO
+	var target_rpm := lerpf(1500.0, 6000.0 if is_honda else 5400.0, clampf(absf(throttle), 0.0, 1.0))
+	var wheel_rpm := maxf(speed_kmh, 0.5) / 3.6 / (TAU * tire_radius) * 60.0
+	var cvt_ratio := clampf(target_rpm / maxf(wheel_rpm * final_drive, 1.0), minimum_ratio, maximum_ratio)
+	var engine_rpm := clampf(wheel_rpm * cvt_ratio * final_drive, 900.0, 6600.0 if is_honda else 5600.0)
+	var engine_torque := _get_engine_torque(engine_rpm, is_honda)
+	var maximum_power_kw := 99.0 if is_honda else 125.0
+	var power_limited_torque := maximum_power_kw * 9550.0 / maxf(engine_rpm, 1.0)
+	engine_torque = minf(engine_torque, power_limited_torque)
+	var wheel_force := engine_torque * cvt_ratio * final_drive * DRIVETRAIN_EFFICIENCY / tire_radius
+	return wheel_force * signf(throttle) * clampf(absf(throttle), 0.0, 1.0)
+
+
+func _get_engine_torque(engine_rpm: float, is_honda: bool) -> float:
+	if is_honda:
+		# Japanese ZF2 CVT combined engine/IMA system output: 172 Nm
+		# in the low-to-mid range. This already includes IMA contribution.
+		if engine_rpm <= 3000.0:
+			return 172.0
+		return lerpf(172.0, 143.0, clampf((engine_rpm - 3000.0) / 3600.0, 0.0, 1.0))
+	# VM4 1.6 DIT: 250 Nm plateau from 1,800 to 4,800 rpm.
+	if engine_rpm < 1800.0:
+		return lerpf(185.0, 250.0, clampf((engine_rpm - 900.0) / 900.0, 0.0, 1.0))
+	if engine_rpm <= 4800.0:
+		return 250.0
+	return lerpf(250.0, 213.0, clampf((engine_rpm - 4800.0) / 800.0, 0.0, 1.0))
 
 
 func _is_wheel_in_contact(distance: float) -> bool:
