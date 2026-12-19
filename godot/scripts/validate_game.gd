@@ -586,11 +586,12 @@ func _run_checks() -> void:
 			var t := float(sample_index) / 4.0
 			var sample_position: Vector3 = maximum_grade_before.lerp(maximum_grade_after, t)
 			var sample_height := terrain_diagnostic.height_for_local_position(sample_position) + float(terrain_diagnostic._base_height)
+			var raw_file_height := terrain_diagnostic.raw_file_height_for_local_position(sample_position) + float(terrain_diagnostic._base_height)
 			var mercator_x := 6378137.0 * deg_to_rad(route_origin.x) + sample_position.x / ground_scale
 			var mercator_y := 6378137.0 * log(tan(PI * 0.25 + deg_to_rad(route_origin.y) * 0.5)) - sample_position.z / ground_scale
 			var sample_lon := rad_to_deg(mercator_x / 6378137.0)
 			var sample_lat := rad_to_deg(2.0 * atan(exp(mercator_y / 6378137.0)) - PI * 0.5)
-			print("MAPZEN_ROUTE_SAMPLE %d gps=%.7f,%.7f elevation=%.2fm" % [sample_index + 1, sample_lat, sample_lon, sample_height])
+			print("MAPZEN_ROUTE_SAMPLE %d gps=%.7f,%.7f imported=%.2fm raw_png=%.2fm" % [sample_index + 1, sample_lat, sample_lon, sample_height, raw_file_height])
 	if maximum_route_grade > 0.35 or maximum_five_meter_rise > 1.75 or (minimum_curve_radius < 5.0 and minimum_curve_radius != INF):
 		_fail("Mapped Nakhodka route contains an abrupt elevation transition or an implausibly tight curve.")
 		return
