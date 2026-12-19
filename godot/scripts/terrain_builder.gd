@@ -260,11 +260,11 @@ static func _create_grass_ground_texture() -> Texture2D:
 			var broad_value := broad.get_noise_2d(float(x), float(y))
 			var fine_value := fine.get_noise_2d(float(x), float(y))
 			var fibre := 1.0 - smoothstep(0.025, 0.22, absf(sin(float(x) * 0.47 + sin(float(y) * 0.075) * 1.3)))
-			var variation := broad_value * 0.055 + fine_value * 0.035 - fibre * 0.075
+			var variation := broad_value * 0.072 + fine_value * 0.048 - fibre * 0.095
 			image.set_pixel(x, y, Color(
-				clampf(0.82 + variation * 0.72, 0.62, 0.94),
-				clampf(0.91 + variation, 0.69, 1.0),
-				clampf(0.72 + variation * 0.78, 0.52, 0.86),
+				clampf(0.82 + variation * 0.90, 0.58, 0.96),
+				clampf(0.91 + variation * 1.12, 0.64, 1.0),
+				clampf(0.72 + variation * 0.95, 0.48, 0.90),
 				1.0
 			))
 	image.generate_mipmaps()
