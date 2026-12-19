@@ -423,7 +423,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 ## These are deterministic, generated from the same offline DEM and kept clear of mapped buildings.
 static func _build_ground_cover(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, origin_lon: float, origin_lat: float) -> Dictionary:
 	if route_points.size() < 2:
-		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0, "ferns": 0, "deadwood": 0}
+		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0, "ferns": 0, "deadwood": 0, "stumps": 0}
 	var total := 0.0
 	for i in range(route_points.size() - 1):
 		total += Vector2(route_points[i + 1].x - route_points[i].x, route_points[i + 1].z - route_points[i].z).length()
@@ -481,6 +481,13 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	deadwood_multi.use_colors = true
 	deadwood_multi.mesh = _create_fallen_log_mesh()
 	var deadwood_transforms: Array[Transform3D] = []
+
+	# Sparse cut stumps add vertical remnants without individual scene nodes.
+	var stump_multi := MultiMesh.new()
+	stump_multi.transform_format = MultiMesh.TRANSFORM_3D
+	stump_multi.use_colors = true
+	stump_multi.mesh = _create_stump_mesh()
+	var stump_transforms: Array[Transform3D] = []
 
 	var rock_source := SphereMesh.new()
 	rock_source.radius = 1.0
@@ -572,6 +579,15 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 						log_position.y = terrain.height_for_local_position(log_position) + 0.16
 						var log_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(log_length, log_radius_scale, log_radius_scale))
 						deadwood_transforms.append(Transform3D(log_basis, log_position))
+				# Rare old stumps sit deeper in the forest, away from roads and buildings.
+				if rng.randf() < 0.035 * undergrowth_density:
+					var stump_position: Vector3 = point + side * float(sign_value) * rng.randf_range(22.0, 34.0)
+					if terrain.slope_for_local_position(stump_position) < 0.28 and not _is_near_building_footprint(stump_position, building_clearance, 7.0):
+						var stump_height := rng.randf_range(0.38, 0.82)
+						var stump_width := rng.randf_range(0.78, 1.28)
+						stump_position.y = terrain.height_for_local_position(stump_position)
+						var stump_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(stump_width, stump_height, stump_width))
+						stump_transforms.append(Transform3D(stump_basis, stump_position))
 				# Low-poly stone outcrops sit farther from the road and follow the DEM.
 				if fposmod(distance, 31.0) < 8.0 and rng.randf() < 0.48:
 					var rock_position: Vector3 = point + side * float(sign_value) * rng.randf_range(17.0, 29.0)
@@ -703,6 +719,24 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	deadwood.material_override = deadwood_material
 	parent.add_child(deadwood)
 
+	stump_multi.instance_count = stump_transforms.size()
+	for i in range(stump_transforms.size()):
+		stump_multi.set_instance_transform(i, stump_transforms[i])
+		var stump_tint := 0.76 + fposmod(float(i) * 0.41421356, 0.25)
+		stump_multi.set_instance_color(i, Color(stump_tint, 0.78 * stump_tint, 0.56 * stump_tint, 1.0))
+	var stumps := MultiMeshInstance3D.new()
+	stumps.name = "RoadsideTreeStumps"
+	stumps.multimesh = stump_multi
+	var stump_material := StandardMaterial3D.new()
+	stump_material.albedo_color = Color.WHITE
+	stump_material.albedo_texture = _create_detail_texture(3502, Color(0.10, 0.065, 0.035), Color(0.38, 0.25, 0.13), true)
+	stump_material.vertex_color_use_as_albedo = true
+	stump_material.uv1_triplanar = true
+	stump_material.uv1_scale = Vector3(0.8, 0.8, 0.8)
+	stump_material.roughness = 1.0
+	stumps.material_override = stump_material
+	parent.add_child(stumps)
+
 	rock_multi.instance_count = rock_transforms.size()
 	for i in range(rock_transforms.size()):
 		rock_multi.set_instance_transform(i, rock_transforms[i])
@@ -727,7 +761,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	parent.add_child(rocks)
 	if rock_collision_root.get_child_count() > 0:
 		parent.add_child(rock_collision_root)
-	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size(), "leaf_litter": leaf_litter_transforms.size(), "moss": moss_transforms.size(), "ferns": fern_transforms.size(), "deadwood": deadwood_transforms.size()}
+	return {"grass": grass_transforms.size(), "shrubs": shrub_transforms.size(), "rocks": rock_transforms.size(), "leaf_litter": leaf_litter_transforms.size(), "moss": moss_transforms.size(), "ferns": fern_transforms.size(), "deadwood": deadwood_transforms.size(), "stumps": stump_transforms.size()}
 
 
 static func _create_fallen_log_mesh() -> ArrayMesh:
@@ -770,6 +804,41 @@ static func _create_fallen_log_mesh() -> ArrayMesh:
 		surface.add_vertex(right_center)
 		surface.add_vertex(right_p0)
 		surface.add_vertex(right_p1)
+	surface.generate_normals()
+	return surface.commit() as ArrayMesh
+
+
+static func _create_stump_mesh() -> ArrayMesh:
+	# A short tapered trunk remnant with a lighter cut top.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const sides := 9
+	const radius_bottom := 0.13
+	const radius_top := 0.095
+	for segment in range(sides):
+		var a0 := float(segment) * TAU / float(sides)
+		var a1 := float(segment + 1) * TAU / float(sides)
+		var bottom0 := Vector3(cos(a0) * radius_bottom, 0.0, sin(a0) * radius_bottom)
+		var bottom1 := Vector3(cos(a1) * radius_bottom, 0.0, sin(a1) * radius_bottom)
+		var top0 := Vector3(cos(a0) * radius_top, 1.0, sin(a0) * radius_top)
+		var top1 := Vector3(cos(a1) * radius_top, 1.0, sin(a1) * radius_top)
+		surface.add_vertex(bottom0)
+		surface.add_vertex(top0)
+		surface.add_vertex(bottom1)
+		surface.add_vertex(bottom1)
+		surface.add_vertex(top0)
+		surface.add_vertex(top1)
+	var top_center := Vector3(0.0, 1.0, 0.0)
+	var cut_color := Color(0.72, 0.57, 0.36, 1.0)
+	for segment in range(sides):
+		var a0 := float(segment) * TAU / float(sides)
+		var a1 := float(segment + 1) * TAU / float(sides)
+		var p0 := Vector3(cos(a0) * radius_top, 1.0, sin(a0) * radius_top)
+		var p1 := Vector3(cos(a1) * radius_top, 1.0, sin(a1) * radius_top)
+		surface.set_color(cut_color)
+		surface.add_vertex(top_center)
+		surface.add_vertex(p0)
+		surface.add_vertex(p1)
 	surface.generate_normals()
 	return surface.commit() as ArrayMesh
 
