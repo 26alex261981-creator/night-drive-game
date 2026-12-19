@@ -115,9 +115,9 @@ func _build_chassis() -> void:
 	var collision := CollisionShape3D.new()
 	collision.name = "ChassisCollision"
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.82, 0.62, 4.45)
+	shape.size = Vector3(1.82, 0.50, 4.45)
 	collision.shape = shape
-	collision.position = Vector3(0.0, -0.16, 0.0)
+	collision.position = Vector3(0.0, -0.12, 0.0)
 	add_child(collision)
 
 func _make_wheel(node_name: String, position_local: Vector3) -> Wheel:
