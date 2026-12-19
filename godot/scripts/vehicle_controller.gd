@@ -22,6 +22,7 @@ var ai_steer := 0.0
 var ai_throttle := 0.0
 var ai_brake := 0.0
 var ai_handbrake := false
+var touch_actions: Dictionary = {}
 
 const WHEEL_X := 0.79
 const WHEEL_Z_FRONT := -1.38
@@ -59,14 +60,14 @@ func build_visual_rig() -> void:
 	_attach_vehicle_model()
 
 func _physics_process(delta: float) -> void:
-	var steer_input := ai_steer if ai_controlled else Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
+	var steer_input := ai_steer if ai_controlled else maxf(Input.get_action_strength("steer_right"), float(touch_actions.get("steer_right", 0.0))) - maxf(Input.get_action_strength("steer_left"), float(touch_actions.get("steer_left", 0.0)))
 	var speed_kmh := linear_velocity.length() * 3.6
 	var speed_steer_ratio := clampf(speed_kmh / maxf(steering_speed_reference_kmh, 1.0), 0.0, 1.0)
 	var speed_steer_limit := lerpf(max_steer_angle, high_speed_steer_angle, speed_steer_ratio)
 	_steer_angle = move_toward(_steer_angle, steer_input * speed_steer_limit, steering_response * delta)
-	var throttle := ai_throttle if ai_controlled else Input.get_action_strength("accelerate") - Input.get_action_strength("reverse")
-	var braking_input := ai_brake if ai_controlled else Input.get_action_strength("brake")
-	var handbrake := ai_handbrake if ai_controlled else Input.is_action_pressed("handbrake")
+	var throttle := ai_throttle if ai_controlled else maxf(Input.get_action_strength("accelerate"), float(touch_actions.get("accelerate", 0.0))) - maxf(Input.get_action_strength("reverse"), float(touch_actions.get("reverse", 0.0)))
+	var braking_input := ai_brake if ai_controlled else maxf(Input.get_action_strength("brake"), float(touch_actions.get("brake", 0.0)))
+	var handbrake := ai_handbrake if ai_controlled else (Input.is_action_pressed("handbrake") or float(touch_actions.get("handbrake", 0.0)) > 0.5)
 	var is_skidding := false
 	var drive := throttle
 	if speed_kmh >= max_speed_kmh and drive > 0.0:
