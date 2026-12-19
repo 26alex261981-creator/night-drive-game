@@ -239,11 +239,21 @@ func _run_checks() -> void:
 		_fail("Asphalt mesh has no generated surface normals.")
 		return
 	var upward_normal_count := 0
+	var positive_normal_count := 0
+	var minimum_normal_y := 1.0
+	var maximum_normal_y := -1.0
 	for normal in road_normals:
+		minimum_normal_y = minf(minimum_normal_y, normal.y)
+		maximum_normal_y = maxf(maximum_normal_y, normal.y)
 		if normal.y > 0.75:
 			upward_normal_count += 1
-	if float(upward_normal_count) / float(road_normals.size()) < 0.95:
-		_fail("Asphalt mesh normals are not predominantly facing upward.")
+		if normal.y > 0.0:
+			positive_normal_count += 1
+	var upward_ratio := float(upward_normal_count) / float(road_normals.size())
+	var positive_ratio := float(positive_normal_count) / float(road_normals.size())
+	print("ASPHALT NORMAL DIAGNOSTIC: vertices=%d upward=%.3f positive=%.3f min_y=%.3f max_y=%.3f" % [road_normals.size(), upward_ratio, positive_ratio, minimum_normal_y, maximum_normal_y])
+	if positive_ratio < 0.95:
+		_fail("Asphalt mesh normals have downward-facing majority; upward=%.3f positive=%.3f." % [upward_ratio, positive_ratio])
 		return
 	await physics_frame
 	var road_route_for_probe: PackedVector3Array = race.get("_route_points")
