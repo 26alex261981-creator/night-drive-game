@@ -765,7 +765,6 @@ func _run_checks() -> void:
 			ai_min_uprightness = minf(ai_min_uprightness, honda_rival.global_basis.y.dot(Vector3.UP))
 			for wheel in honda_rival.wheel_array:
 				ai_max_lateral_slip = maxf(ai_max_lateral_slip, absf(wheel.slip_vector.x))
-		var _keep_ai_progress := route_ai_driver.progress_distance
 	var ai_progress := route_ai_driver.progress_distance - ai_start_distance
 	var ai_final_contacts := honda_rival.get_wheel_contact_count()
 	var ai_final_uprightness := honda_rival.global_basis.y.dot(Vector3.UP)
