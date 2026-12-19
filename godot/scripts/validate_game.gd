@@ -255,6 +255,17 @@ func _run_checks() -> void:
 	if roadside_rocks == null or roadside_rocks.multimesh == null or roadside_rocks.multimesh.instance_count < 10:
 		_fail("Roadside low-poly rock outcrops were not generated.")
 		return
+	for scenery_item in [roadside_grass, roadside_shrubs, roadside_rocks]:
+		if not scenery_item.multimesh.use_colors:
+			_fail("Roadside vegetation and rocks must use per-instance color variation.")
+			return
+		var scenery_material := scenery_item.material_override as StandardMaterial3D
+		if scenery_material == null or not scenery_material.vertex_color_use_as_albedo:
+			_fail("Roadside scenery material must display its per-instance colors.")
+			return
+		if scenery_item.multimesh.instance_count > 1 and scenery_item.multimesh.get_instance_color(0).is_equal_approx(scenery_item.multimesh.get_instance_color(1)):
+			_fail("Roadside scenery instances must not all share one tint.")
+			return
 	if roadside_rock_collision == null or roadside_rock_collision.get_child_count() != roadside_rocks.multimesh.instance_count:
 		_fail("Roadside rock visuals must have matching static collision shapes.")
 		return
