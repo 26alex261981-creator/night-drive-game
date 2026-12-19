@@ -425,8 +425,11 @@ func _run_checks() -> void:
 		_fail("Honda visual model must be rotated 180 degrees to face the driving direction.")
 		return
 	var follow_camera := honda_player.get_node("FollowCamera") as Camera3D
-	if follow_camera.position.distance_to(Vector3(0.0, 1.9, 3.25)) > 0.01 or follow_camera.fov > 65.0 or follow_camera.far < 6000.0:
-		_fail("Follow camera must use the latest close framing.")
+	if not is_equal_approx(honda_player.suspension_rest_length, 0.20):
+		_fail("Wheel suspension must measure compression from the wheel anchor, with a 0.20 m rest length.")
+		return
+	if follow_camera.position.distance_to(Vector3(0.0, 2.0, 3.65)) > 0.01 or follow_camera.fov > 65.0 or follow_camera.far < 6000.0:
+		_fail("Follow camera must use the slightly wider vehicle framing.")
 		return
 	honda_player.touch_actions["steer_left"] = 1.0
 	if honda_player._get_player_steer_input() <= 0.0:
