@@ -149,8 +149,7 @@ func _show_vehicle_selection() -> void:
 	_selection_layer.layer = 10
 	add_child(_selection_layer)
 
-	# The approved coastal start artwork is stored as base64 JPEG so the
-	# offline Android build can decode it without network access or import sidecars.
+	# Load the uploaded splash PNG; the legacy base64 artwork remains a fallback.
 	var splash_texture := _load_splash_texture()
 	if splash_texture != null:
 		var splash := TextureRect.new()
