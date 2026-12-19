@@ -741,6 +741,7 @@ func _run_checks() -> void:
 	steering_test_vehicle.global_position = Vector3(-2.0, 0.0, 0.0)
 	steering_test_driver.progress_distance = 0.0
 	steering_test_driver._physics_process(1.0 / 60.0)
+	steering_test_driver.free()
 	if steering_test_vehicle.ai_steer >= 0.0:
 		_fail("AI must steer toward a route centerline to the vehicle's right.")
 		return
