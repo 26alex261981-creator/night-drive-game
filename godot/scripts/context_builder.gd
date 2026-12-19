@@ -28,9 +28,7 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 
 	var root := Node3D.new()
 	root.name = "MappedRoadContext"
-	var asphalt := StandardMaterial3D.new()
-	asphalt.albedo_color = Color(0.16, 0.17, 0.16)
-	asphalt.roughness = 1.0
+	var asphalt := RoadBuilder.create_asphalt_material()
 	var path_material := StandardMaterial3D.new()
 	path_material.albedo_color = Color(0.24, 0.22, 0.17)
 	path_material.roughness = 1.0
