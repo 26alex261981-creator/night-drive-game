@@ -50,10 +50,12 @@ func configure_vehicle(use_honda: bool) -> void:
 		front_torque_split = 1.0
 		front_tire_radius = 0.300
 		rear_tire_radius = 0.300
-		front_spring_length = 0.20
+		front_spring_length = 0.18
 		rear_spring_length = 0.20
-		front_damping_ratio = 0.75
-		rear_damping_ratio = 0.75
+		front_resting_ratio = 0.55
+		rear_resting_ratio = 0.55
+		front_damping_ratio = 0.50
+		rear_damping_ratio = 0.55
 	else:
 		vehicle_mass = 1550.0
 		front_weight_distribution = 0.56
@@ -70,19 +72,30 @@ func configure_vehicle(use_honda: bool) -> void:
 		front_torque_split = 0.5
 		front_tire_radius = 0.325
 		rear_tire_radius = 0.325
-		front_spring_length = 0.20
+		front_spring_length = 0.18
 		rear_spring_length = 0.20
-		front_damping_ratio = 0.82
-		rear_damping_ratio = 0.82
+		front_resting_ratio = 0.55
+		rear_resting_ratio = 0.55
+		front_damping_ratio = 0.50
+		rear_damping_ratio = 0.55
 	# The GEVP transmission is driven as a continuously variable ratio below.
 	automatic_transmission = false
 	current_gear = 1
 	requested_gear = 1
 	traction_control_max_slip = 8.0
 	enable_stability = true
+	steering_slip_assist = 0.30
+	countersteer_assist = 0.75
+	stability_yaw_strength = 2.0
+	stability_yaw_ground_multiplier = 4.0
 	stability_upright_spring = 1.0
 	stability_upright_damping = 1000.0
-	center_of_gravity_height_offset = -0.20
+	center_of_gravity_height_offset = -0.14
+	tire_stiffnesses = {"Road": 5.0, "Dirt": 0.5, "Grass": 0.5}
+	coefficient_of_friction = {"Road": 2.0, "Dirt": 1.4, "Grass": 1.0}
+	longitudinal_grip_ratio = {"Road": 0.55, "Dirt": 0.56, "Grass": 0.8}
+	coefficient_of_drag = 0.35
+	frontal_area = 2.0
 	linear_damp = 0.04
 	angular_damp = 1.4
 	continuous_cd = true
@@ -146,11 +159,13 @@ func _build_chassis() -> void:
 	collision.name = "ChassisCollision"
 	var shape := BoxShape3D.new()
 	if vehicle_profile == VehicleProfile.HONDA_CRZ:
-		shape.size = Vector3(1.74, 0.50, 4.08)
+		shape.size = Vector3(1.74, 0.70, 4.08)
 	else:
-		shape.size = Vector3(1.78, 0.50, 4.69)
+		shape.size = Vector3(1.78, 0.70, 4.69)
 	collision.shape = shape
-	collision.position = Vector3(0.0, -0.12, 0.0)
+	# Keep the chassis shell above the wheel hubs, matching the GEVP reference rig.
+	# A low box here would strike the road before the raycast tires and launch the car.
+	collision.position = Vector3(0.0, 0.27, 0.0)
 	add_child(collision)
 
 func _make_wheel(node_name: String, position_local: Vector3) -> Wheel:
