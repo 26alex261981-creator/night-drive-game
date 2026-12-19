@@ -231,19 +231,10 @@ func _run_checks() -> void:
 	print("SMOKE 10B: isolate GEVP vehicle physics on a flat collision test pad")
 	var flat_root := Node3D.new()
 	flat_root.name = "GEVPFlatPhysicsFixture"
-	flat_root.position = Vector3(10000.0, 0.0, 10000.0)
+	# Use the already validated fallback ground near the origin, avoiding any
+	# large-coordinate broadphase effects in this isolated vehicle test.
+	flat_root.position = Vector3(100.0, 0.0, 100.0)
 	test_root.add_child(flat_root)
-	var flat_ground := StaticBody3D.new()
-	flat_ground.name = "GEVPFlatGround"
-	flat_ground.collision_layer = 1
-	flat_ground.collision_mask = 3
-	var flat_ground_shape := CollisionShape3D.new()
-	var flat_ground_box := BoxShape3D.new()
-	flat_ground_box.size = Vector3(200.0, 1.0, 200.0)
-	flat_ground_shape.shape = flat_ground_box
-	flat_ground_shape.position.y = -0.5
-	flat_ground.add_child(flat_ground_shape)
-	flat_root.add_child(flat_ground)
 
 	var flat_honda := VehicleController.new()
 	flat_honda.name = "GEVPHondaFlatTest"
@@ -253,7 +244,16 @@ func _run_checks() -> void:
 	flat_root.add_child(flat_honda)
 	await create_timer(0.25).timeout
 	var flat_initial_contacts := flat_honda.get_wheel_contact_count()
-	print("GEVP FLAT INITIAL: contacts=%d/4 pos=%s up=%.3f." % [flat_initial_contacts, str(flat_honda.global_position), flat_honda.global_basis.y.dot(Vector3.UP)])
+	var flat_wheel_diagnostics: Array[String] = []
+	for wheel in flat_honda.wheel_array:
+		var query := PhysicsRayQueryParameters3D.create(wheel.global_position + Vector3.UP * 0.05, wheel.global_position + Vector3.DOWN * 2.0)
+		query.collision_mask = 1
+		query.exclude = [flat_honda.get_rid()]
+		var hit := flat_root.get_world_3d().direct_space_state.intersect_ray(query)
+		var hit_name := str(hit.collider.name) if not hit.is_empty() else "none"
+		var hit_distance := wheel.global_position.distance_to(hit.position) if not hit.is_empty() else -1.0
+		flat_wheel_diagnostics.append("%s ray=%s direct=%s distance=%.2f pos=%s" % [wheel.name, str(wheel.is_colliding()), hit_name, hit_distance, str(wheel.global_position)])
+	print("GEVP FLAT INITIAL: contacts=%d/4 pos=%s up=%.3f wheels=[%s]." % [flat_initial_contacts, str(flat_honda.global_position), flat_honda.global_basis.y.dot(Vector3.UP), "; ".join(flat_wheel_diagnostics)])
 	if flat_initial_contacts < 3:
 		_fail("GEVP reference controller cannot settle on a simple flat ground plane.")
 		return
