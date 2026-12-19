@@ -205,6 +205,9 @@ func _build_camera() -> void:
 	_camera.rotation_degrees = Vector3(-23.0, 0.0, 0.0)
 	_camera.current = true
 	_camera.fov = 64.0
+	# The canonical Nakhodka route is about 5.47 km; keep distant asphalt
+	# inside the camera frustum instead of clipping it at the default 4 km.
+	_camera.far = 6500.0
 	add_child(_camera)
 
 
