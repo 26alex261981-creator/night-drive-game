@@ -84,6 +84,39 @@ func height_for_local_position(local_position: Vector3) -> float:
 	var py := _origin_pixel.y - local_position.z * _pixel_scale
 	return _height_at_global_pixel(px, py) - _base_height
 
+## Samples the exact piecewise-triangle surface used by the rendered/collidable DEM mesh.
+## This keeps the road and vehicle spawn heights aligned with the coarse terrain mesh,
+## rather than with the higher-resolution raw DEM samples.
+func mesh_height_for_local_position(local_position: Vector3) -> float:
+	var px := clampf(_origin_pixel.x + local_position.x * _pixel_scale,
+		float(TILE_X_MIN * TILE_SIZE), float((TILE_X_MAX + 1) * TILE_SIZE - 1))
+	var py := clampf(_origin_pixel.y - local_position.z * _pixel_scale,
+		float(TILE_Y_MIN * TILE_SIZE), float((TILE_Y_MAX + 1) * TILE_SIZE - 1))
+	var start_x := float(TILE_X_MIN * TILE_SIZE)
+	var start_y := float(TILE_Y_MIN * TILE_SIZE)
+	var end_x := float((TILE_X_MAX + 1) * TILE_SIZE - 1)
+	var end_y := float((TILE_Y_MAX + 1) * TILE_SIZE - 1)
+	var columns := int(ceil((end_x - start_x) / float(PIXEL_STEP))) + 1
+	var rows := int(ceil((end_y - start_y) / float(PIXEL_STEP))) + 1
+	var column := clampi(floori((px - start_x) / float(PIXEL_STEP)), 0, columns - 2)
+	var row := clampi(floori((py - start_y) / float(PIXEL_STEP)), 0, rows - 2)
+	var x0 := start_x + float(column * PIXEL_STEP)
+	var x1 := minf(x0 + float(PIXEL_STEP), end_x)
+	var y0 := start_y + float(row * PIXEL_STEP)
+	var y1 := minf(y0 + float(PIXEL_STEP), end_y)
+	var fx := clampf((px - x0) / maxf(x1 - x0, 0.001), 0.0, 1.0)
+	var fy := clampf((py - y0) / maxf(y1 - y0, 0.001), 0.0, 1.0)
+	var h00 := _height_at_global_pixel(x0, y0)
+	var h10 := _height_at_global_pixel(x1, y0)
+	var h01 := _height_at_global_pixel(x0, y1)
+	var h11 := _height_at_global_pixel(x1, y1)
+	var height := 0.0
+	if fx + fy <= 1.0:
+		height = h00 + fy * (h01 - h00) + fx * (h10 - h00)
+	else:
+		height = h11 + (1.0 - fy) * (h10 - h11) + (1.0 - fx) * (h01 - h11)
+	return height - _base_height
+
 ## Returns local ground gradient magnitude (rise/run) from central DEM samples.
 ## Used by scenery placement to keep trees off exposed, very steep terrain.
 func slope_for_local_position(local_position: Vector3, sample_radius: float = 3.0) -> float:
