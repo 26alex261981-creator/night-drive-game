@@ -136,6 +136,7 @@ func _physics_process(delta: float) -> void:
 		wheel_compressions.append(compression)
 
 	var tire_forces_enabled := _can_apply_tire_forces(contact_count)
+	var drive_forces_enabled := _can_apply_drive_forces(wheel_contact_flags)
 	var steer_input := ai_steer if ai_controlled else _get_player_steer_input()
 	var speed_steer_ratio := clampf(speed_kmh / maxf(steering_speed_reference_kmh, 1.0), 0.0, 1.0)
 	var speed_steer_limit := lerpf(max_steer_angle, high_speed_steer_angle, speed_steer_ratio)
@@ -148,7 +149,7 @@ func _physics_process(delta: float) -> void:
 	var signed_speed_kmh := linear_velocity.dot(-global_transform.basis.z) * 3.6
 	_update_lighting_for_drive_state(braking_input, throttle, signed_speed_kmh)
 	var is_skidding := false
-	var drive_throttle := throttle if tire_forces_enabled else 0.0
+	var drive_throttle := throttle if drive_forces_enabled else 0.0
 	if speed_kmh >= max_speed_kmh and drive_throttle > 0.0:
 		drive_throttle = 0.0
 	var total_drive_force := _calculate_cvt_drive_force(drive_throttle, speed_kmh)
@@ -190,7 +191,7 @@ func _physics_process(delta: float) -> void:
 
 		# Do not apply steering, propulsion, braking or lateral tire forces if
 		# fewer than three wheels have contact. Suspension remains active.
-		if not tire_forces_enabled:
+		if not tire_forces_enabled and not drive_forces_enabled:
 			wheel_node.global_position = hit_position + global_transform.basis.y * 0.34
 			if _model_wheels.size() == 4:
 				_model_wheels[i].global_position = wheel_node.global_position
@@ -209,7 +210,7 @@ func _physics_process(delta: float) -> void:
 		var grip := handbrake_grip if handbrake and i >= 2 else tire_grip
 		if i >= 2 and absf(lateral_speed) > 2.3 and speed_kmh > 18.0:
 			is_skidding = true
-		var lateral_force := -lateral_speed * mass * grip * 0.25
+		var lateral_force := -lateral_speed * mass * grip * 0.25 if tire_forces_enabled else 0.0
 		var longitudinal_force := total_drive_force * _get_driven_wheel_share(i)
 		if braking_input > 0.0 or (absf(throttle) < 0.05 and absf(longitudinal_speed) > 0.4):
 			var brake := brake_force * maxf(braking_input, 0.18)
@@ -232,13 +233,21 @@ func _physics_process(delta: float) -> void:
 			smoke.global_position = wheel_node.global_position
 			var sliding := absf(lateral_speed) > 1.8 and speed_kmh > 12.0
 			smoke.emitting = handbrake and sliding
-	_update_audio(speed_kmh, throttle if tire_forces_enabled else 0.0, is_skidding)
+	_update_audio(speed_kmh, throttle if drive_forces_enabled else 0.0, is_skidding)
 
 
 func _get_driven_wheel_share(wheel_index: int) -> float:
 	if vehicle_profile == VehicleProfile.HONDA_CRZ:
 		return 0.5 if wheel_index < 2 else 0.0
 	return 0.25
+
+
+func _can_apply_drive_forces(contact_flags: Array[bool]) -> bool:
+	var driven_contacts := 0
+	for wheel_index in range(contact_flags.size()):
+		if contact_flags[wheel_index] and _get_driven_wheel_share(wheel_index) > 0.0:
+			driven_contacts += 1
+	return driven_contacts >= 2
 
 
 func _calculate_cvt_drive_force(throttle: float, speed_kmh: float) -> float:
