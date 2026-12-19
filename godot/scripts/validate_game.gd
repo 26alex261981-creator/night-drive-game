@@ -492,6 +492,12 @@ func _run_checks() -> void:
 		return
 	steering_test_vehicle.queue_free()
 
+	await create_timer(0.25).timeout
+	var initial_wheel_contacts := honda_player.get_wheel_contact_count()
+	print("GEVP INITIAL CONTACT: %d/4 wheels at start grid; position=%s." % [initial_wheel_contacts, str(honda_player.global_position)])
+	if initial_wheel_contacts < 3:
+		_fail("GEVP vehicle must settle onto at least three road wheels before throttle is applied.")
+		return
 	var player_start := honda_player.global_position
 	honda_player.touch_actions["accelerate"] = 1.0
 	await create_timer(2.5).timeout
