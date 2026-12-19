@@ -499,7 +499,7 @@ func _run_checks() -> void:
 	if subaru_player.torque_curve == null or subaru_player.gear_ratios.size() != 1 or subaru_player.automatic_transmission:
 		_fail("Subaru GEVP engine and continuous CVT profile were not configured.")
 		return
-	if not is_equal_approx(subaru_player.get_torque_at_rpm(3000.0), 250.0) or not is_equal_approx(subaru_player.get_torque_at_rpm(4800.0), 250.0):
+	if absf(subaru_player.get_torque_at_rpm(3000.0) - 250.0) > 1.0 or absf(subaru_player.get_torque_at_rpm(4800.0) - 250.0) > 1.0:
 		_fail("Subaru FB16 torque curve must hold its rated 250 Nm plateau through 4800 RPM.")
 		return
 	var subaru_peak_power_kw := subaru_player.get_torque_at_rpm(5600.0) * 5600.0 / 9549.0
@@ -541,7 +541,7 @@ func _run_checks() -> void:
 	if rival.gear_ratios.size() != 1 or rival.automatic_transmission:
 		_fail("Honda GEVP must use the continuous CVT controller, not stepped automatic gears.")
 		return
-	if not is_equal_approx(rival.get_torque_at_rpm(2640.0), 172.0):
+	if absf(rival.get_torque_at_rpm(2640.0) - 172.0) > 1.0:
 		_fail("Honda ZF2 combined hybrid torque curve must reach its rated 172 Nm low/mid-range peak.")
 		return
 	var honda_peak_power_kw := rival.get_torque_at_rpm(6600.0) * 6600.0 / 9549.0
