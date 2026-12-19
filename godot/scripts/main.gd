@@ -521,6 +521,22 @@ func _route_tangent(points: PackedVector3Array, target_distance: float) -> Vecto
 	tangent.y = 0.0
 	return tangent.normalized()
 
+func _is_start_slot_clear(center: Vector3, forward: Vector3, lane_offset: float) -> bool:
+	var side := Vector3(-forward.z, 0.0, forward.x)
+	var car_position := center + side * lane_offset
+	var query := PhysicsShapeQueryParameters3D.new()
+	var clearance_shape := BoxShape3D.new()
+	clearance_shape.size = Vector3(1.95, 1.0, 4.85)
+	query.shape = clearance_shape
+	query.transform = Transform3D(
+		Basis.looking_at(forward, Vector3.UP),
+		car_position + Vector3.UP * (0.40 + 0.42)
+	)
+	query.collision_mask = 1
+	query.margin = 0.02
+	var overlaps := get_world_3d().direct_space_state.intersect_shape(query, 16)
+	return overlaps.is_empty()
+
 func _find_start_grid_distance(points: PackedVector3Array) -> float:
 	var route_length := _route_length(points)
 	var best_distance := minf(20.0, maxf(0.0, route_length - 20.0))
@@ -530,6 +546,9 @@ func _find_start_grid_distance(points: PackedVector3Array) -> float:
 	while distance <= search_end:
 		var center := _sample_route(points, distance)
 		var forward := _route_tangent(points, distance)
+		if not _is_start_slot_clear(center, forward, -1.25) or not _is_start_slot_clear(center, forward, 1.25):
+			distance += 5.0
+			continue
 		var side := Vector3(-forward.z, 0.0, forward.x)
 		var min_height := INF
 		var max_height := -INF
