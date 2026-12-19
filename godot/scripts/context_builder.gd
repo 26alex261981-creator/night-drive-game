@@ -449,11 +449,11 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 						var collision_points := PackedVector3Array()
 						for vertex in rock_vertices:
 							collision_points.append(Basis(Vector3.UP, rock_rotation) * Vector3(vertex.x * scale_x, vertex.y * scale_y, vertex.z * scale_z))
-					collision_shape.points = collision_points
-					var collision := CollisionShape3D.new()
-					collision.shape = collision_shape
-					collision.position = rock_center
-					rock_collision_root.add_child(collision)
+						collision_shape.points = collision_points
+						var collision := CollisionShape3D.new()
+						collision.shape = collision_shape
+						collision.position = rock_center
+						rock_collision_root.add_child(collision)
 		distance += 7.5
 
 	grass_multi.instance_count = grass_transforms.size()
