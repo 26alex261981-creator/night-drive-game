@@ -47,6 +47,7 @@ func configure_vehicle(use_honda: bool) -> void:
 		cvt_ratio_max = 2.526
 		cvt_target_rpm_cruise = 2600.0
 		cvt_target_rpm_full_throttle = 6000.0
+		motor_drag = 0.0015
 		gear_ratios = [cvt_ratio_max]
 		front_torque_split = 1.0
 		front_tire_radius = 0.300
@@ -69,6 +70,7 @@ func configure_vehicle(use_honda: bool) -> void:
 		cvt_ratio_max = 3.581
 		cvt_target_rpm_cruise = 2200.0
 		cvt_target_rpm_full_throttle = 4800.0
+		motor_drag = 0.0010
 		gear_ratios = [cvt_ratio_max]
 		front_torque_split = 0.5
 		front_tire_radius = 0.325
@@ -129,8 +131,8 @@ func _build_torque_curve() -> void:
 		curve.add_point(Vector2(0.0, 0.74))
 		curve.add_point(Vector2(0.15, 0.90))
 		curve.add_point(Vector2(0.40, 1.0))
-		curve.add_point(Vector2(0.72, 0.90))
-		curve.add_point(Vector2(1.0, 0.83))
+		curve.add_point(Vector2(0.72, 0.95))
+		curve.add_point(Vector2(1.0, 0.89))
 	else:
 		curve.add_point(Vector2(0.0, 0.55))
 		curve.add_point(Vector2(0.30, 1.0))
