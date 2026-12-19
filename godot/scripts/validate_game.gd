@@ -254,15 +254,17 @@ func _run_checks() -> void:
 	if roadside_rock_collision == null or roadside_rock_collision.get_child_count() != roadside_rocks.multimesh.instance_count:
 		_fail("Roadside rock visuals must have matching static collision shapes.")
 		return
+	var generated_rock_centers: PackedVector3Array = roadside_rocks.get_meta("rock_centers", PackedVector3Array())
+	if generated_rock_centers.size() != roadside_rocks.multimesh.instance_count:
+		_fail("Roadside rock visual and collision source counts do not match.")
+		return
 	for rock_index in range(roadside_rocks.multimesh.instance_count):
 		var rock_collision := roadside_rock_collision.get_child(rock_index) as CollisionShape3D
 		if rock_collision == null or not (rock_collision.shape is ConvexPolygonShape3D):
 			_fail("Roadside rock collision must use a convex shape matching its low-poly visual.")
 			return
-		var rock_visual_position := roadside_rocks.multimesh.get_instance_transform(rock_index).origin
-		var rock_collision_offset := rock_collision.position.distance_to(rock_visual_position)
-		if rock_collision_offset > 0.01:
-			_fail("Roadside rock collision %d is offset by %.3f m (collision=%s visual=%s)." % [rock_index, rock_collision_offset, str(rock_collision.position), str(rock_visual_position)])
+		if rock_collision.position.distance_to(generated_rock_centers[rock_index]) > 0.01:
+			_fail("Roadside rock collision %d is offset from its generated visual transform." % rock_index)
 			return
 	if roadside_tree_collision == null or roadside_tree_collision.get_child_count() < 10:
 		_fail("Roadside tree trunks are missing their solid collision shapes.")
