@@ -5,7 +5,7 @@ const SHOULDER_WIDTH := 1.25
 const MARKING_Y := 0.035
 const SHOULDER_Y := 0.012
 
-static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material) -> MeshInstance3D:
+static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.35) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "RoadSurface"
 	if points.size() < 2:
@@ -15,30 +15,47 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half_width := road_width * 0.5
 
+	# Subdivide long route segments so the asphalt follows the same DEM surface
+	# used by the terrain collider instead of bridging over bends and elevation changes.
 	for i in range(points.size() - 1):
-		var tangent := _segment_tangent(points, i)
-		if tangent.length_squared() < 0.0001:
-			continue
-		var side := Vector3(-tangent.z, 0.0, tangent.x)
-		var a := points[i] + Vector3.UP * surface_y
-		var b := points[i + 1] + Vector3.UP * surface_y
-		_append_quad(surface,
-			a - side * half_width,
-			a + side * half_width,
-			b - side * half_width,
-			b + side * half_width,
-			false)
+		var horizontal_length := Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z).length()
+		var subdivisions := maxi(1, int(ceil(horizontal_length / 4.0)))
+		for step in range(subdivisions):
+			var t0 := float(step) / float(subdivisions)
+			var t1 := float(step + 1) / float(subdivisions)
+			var a := points[i].lerp(points[i + 1], t0)
+			var b := points[i].lerp(points[i + 1], t1)
+			var tangent := b - a
+			tangent.y = 0.0
+			if tangent.length_squared() < 0.0001:
+				continue
+			tangent = tangent.normalized()
+			var side := Vector3(-tangent.z, 0.0, tangent.x)
+			var a_left := a - side * half_width
+			var a_right := a + side * half_width
+			var b_left := b - side * half_width
+			var b_right := b + side * half_width
+			if terrain != null:
+				a_left.y = terrain.mesh_height_for_local_position(a_left) + terrain_clearance + surface_y
+				a_right.y = terrain.mesh_height_for_local_position(a_right) + terrain_clearance + surface_y
+				b_left.y = terrain.mesh_height_for_local_position(b_left) + terrain_clearance + surface_y
+				b_right.y = terrain.mesh_height_for_local_position(b_right) + terrain_clearance + surface_y
+			else:
+				a_left.y += surface_y
+				a_right.y += surface_y
+				b_left.y += surface_y
+				b_right.y += surface_y
+			_append_quad(surface, a_left, a_right, b_left, b_right, false)
 
 	surface.generate_normals()
 	instance.mesh = surface.commit()
 	instance.material_override = material
 	return instance
 
-
 ## Adds shoulders, continuous edge lines, a broken centre line and simple roadside
 ## delineator posts. The details share the canonical route points and remain visual-only;
 ## the main road and DEM continue to provide collision.
-static func add_road_details(points: PackedVector3Array, road_width: float, parent: Node, terrain: TerrainBuilder = null) -> Node3D:
+static func add_road_details(points: PackedVector3Array, road_width: float, parent: Node, terrain: TerrainBuilder = null, road_clearance: float = 0.35) -> Node3D:
 	var root := Node3D.new()
 	root.name = "RoadDetails"
 	parent.add_child(root)
@@ -59,10 +76,10 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	marking_material.roughness = 0.88
 
 	# The inner shoulder is compacted dark material; the outer 0.4 m blends into gravel.
-	_add_offset_strip(points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width)
-	_add_offset_strip(points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain, half_width)
-	_add_offset_strip(points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain, half_width)
-	_add_offset_strip(points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width)
+	_add_offset_strip(points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance)
+	_add_offset_strip(points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain, half_width, road_clearance)
+	_add_offset_strip(points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain, half_width, road_clearance)
+	_add_offset_strip(points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance)
 
 	# Narrow solid edge lines, set slightly in from the asphalt edge.
 	_add_offset_strip(points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false)
@@ -101,7 +118,7 @@ static func _append_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector
 		surface.add_vertex(c)
 
 
-static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0) -> void:
+static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(points.size() - 1):
@@ -119,12 +136,12 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 			var edge_offset := maxf(road_edge_offset, 0.0)
 			var inner_fraction := clampf((absf(inner_offset) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
 			var outer_fraction := clampf((absf(outer_offset) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
-			var inner_drop := lerpf(0.10, 0.025, inner_fraction)
-			var outer_drop := lerpf(0.10, 0.025, outer_fraction)
-			var inner_height := terrain.height_for_local_position(a_inner) + inner_drop
-			var outer_height := terrain.height_for_local_position(a_outer) + outer_drop
-			var b_inner_height := terrain.height_for_local_position(b_inner) + inner_drop
-			var b_outer_height := terrain.height_for_local_position(b_outer) + outer_drop
+			var inner_drop := lerpf(maxf(road_clearance - 0.08, 0.04), 0.025, inner_fraction)
+			var outer_drop := lerpf(maxf(road_clearance - 0.08, 0.04), 0.025, outer_fraction)
+			var inner_height := terrain.mesh_height_for_local_position(a_inner) + inner_drop
+			var outer_height := terrain.mesh_height_for_local_position(a_outer) + outer_drop
+			var b_inner_height := terrain.mesh_height_for_local_position(b_inner) + inner_drop
+			var b_outer_height := terrain.mesh_height_for_local_position(b_outer) + outer_drop
 			a_inner.y = inner_height
 			a_outer.y = outer_height
 			b_inner.y = b_inner_height
