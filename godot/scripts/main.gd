@@ -44,7 +44,7 @@ func _ready() -> void:
 		return
 
 	for i in range(route_points.size()):
-		route_points[i].y = terrain_builder.mesh_height_for_local_position(route_points[i]) + 0.368
+		route_points[i].y = terrain_builder.mesh_height_for_local_position(route_points[i]) + 0.468
 	_route_points = route_points
 
 	var asphalt := StandardMaterial3D.new()
@@ -52,11 +52,11 @@ func _ready() -> void:
 	asphalt.roughness = 0.94
 	asphalt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var road := RoadBuilder.build_road(route_points, ROAD_WIDTH, 0.018, asphalt, terrain_builder, 0.35)
+	var road := RoadBuilder.build_road(route_points, ROAD_WIDTH, 0.018, asphalt, terrain_builder, 0.45)
 	road.name = "CanonicalRoadCenterline"
 	add_child(road)
 	RoadBuilder.add_mesh_collision(road, self)
-	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder, 0.35)
+	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder, 0.45)
 
 	var context_result := NakhodkaContextBuilder.build_context(
 		float(route_data.x), float(route_data.y), terrain_builder, self, route_points
@@ -201,9 +201,9 @@ func _show_vehicle_selection() -> void:
 	var levorg_button := Button.new()
 	levorg_button.name = "SelectSubaruButton"
 	levorg_button.text = "SUBARU LEVORG VM4 2014\nВЫБРАТЬ АВТОМОБИЛЬ"
-	levorg_button.anchor_left = 0.055
+	levorg_button.anchor_left = 0.525
 	levorg_button.anchor_top = 0.855
-	levorg_button.anchor_right = 0.475
+	levorg_button.anchor_right = 0.945
 	levorg_button.anchor_bottom = 0.975
 	levorg_button.offset_left = 0.0
 	levorg_button.offset_top = 0.0
@@ -219,9 +219,9 @@ func _show_vehicle_selection() -> void:
 	var honda_button := Button.new()
 	honda_button.name = "SelectHondaButton"
 	honda_button.text = "HONDA CR-Z 2013\nВЫБРАТЬ АВТОМОБИЛЬ"
-	honda_button.anchor_left = 0.525
+	honda_button.anchor_left = 0.055
 	honda_button.anchor_top = 0.855
-	honda_button.anchor_right = 0.945
+	honda_button.anchor_right = 0.475
 	honda_button.anchor_bottom = 0.975
 	honda_button.offset_left = 0.0
 	honda_button.offset_top = 0.0
