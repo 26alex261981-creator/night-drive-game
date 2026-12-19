@@ -233,6 +233,9 @@ func _run_checks() -> void:
 	flat_honda.name = "GEVPHondaFlatTest"
 	flat_honda.configure_vehicle(true)
 	flat_honda.enable_camera = false
+	flat_honda.linear_velocity = Vector3.ZERO
+	flat_honda.angular_velocity = Vector3.ZERO
+	flat_honda.sleeping = false
 	# The vehicle is a direct child of the identity test root, matching the live race scene.
 	flat_honda.transform = Transform3D(Basis.IDENTITY, Vector3(100.0, flat_honda.get_static_ride_height(), 100.0))
 	test_root.add_child(flat_honda)
@@ -247,7 +250,7 @@ func _run_checks() -> void:
 		var hit_name := str(hit.collider.name) if not hit.is_empty() else "none"
 		var hit_distance := wheel.global_position.distance_to(hit.position) if not hit.is_empty() else -1.0
 		flat_wheel_diagnostics.append("%s ray=%s direct=%s distance=%.2f pos=%s" % [wheel.name, str(wheel.is_colliding()), hit_name, hit_distance, str(wheel.global_position)])
-	print("GEVP FLAT INITIAL: contacts=%d/4 pos=%s up=%.3f wheels=[%s]." % [flat_initial_contacts, str(flat_honda.global_position), flat_honda.global_basis.y.dot(Vector3.UP), "; ".join(flat_wheel_diagnostics)])
+	print("GEVP FLAT INITIAL: contacts=%d/4 pos=%s velocity=%s angular=%s up=%.3f throttle_in=%.2f throttle=%.2f mass=%.1f wheels=[%s]." % [flat_initial_contacts, str(flat_honda.global_position), str(flat_honda.linear_velocity), str(flat_honda.angular_velocity), flat_honda.global_basis.y.dot(Vector3.UP), flat_honda.throttle_input, flat_honda.throttle_amount, flat_honda.mass, "; ".join(flat_wheel_diagnostics)])
 	if flat_initial_contacts < 3:
 		_fail("GEVP reference controller cannot settle on a simple flat ground plane.")
 		return
