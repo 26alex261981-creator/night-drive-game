@@ -96,9 +96,13 @@ func _run_checks() -> void:
 	if car._model_root.find_child("license_plate_rear_GOST_1", true, false) == null:
 		_fail("Subaru GLB rear registration plate mesh is missing.")
 		return
-	if (car.get_node("BodyMesh") as Node3D).visible or (car.get_node("CabinMesh") as Node3D).visible:
-		_fail("Procedural fallback body remained visible under the Subaru GLB.")
+	if car.get_node_or_null("BodyMesh") != null or car.get_node_or_null("CabinMesh") != null:
+		_fail("Legacy procedural body/cabin meshes must not be generated in the production controller.")
 		return
+	for wheel_marker in car._wheel_nodes:
+		if wheel_marker is MeshInstance3D:
+			_fail("Physics wheel contact markers must not create hidden procedural wheel visuals.")
+			return
 	if car.get_node_or_null("FollowCamera") == null or car.get_node_or_null("ChassisCollision") == null:
 		_fail("Subaru controller lost its camera or physics chassis.")
 		return
