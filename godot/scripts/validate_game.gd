@@ -534,6 +534,9 @@ func _run_checks() -> void:
 	# can spike where the route crosses a coarse DEM triangle; retain the strict
 	# 5 m rise limit, but judge drivability grade over a 20 m baseline.
 	var route_length: float = race.call("_route_length", live_route)
+	if absf(route_length - 5472.93) > 25.0:
+		_fail("Runtime route length must match the 5,472.93 m canonical ground-distance report; got %.1f m." % route_length)
+		return
 	var maximum_route_grade := 0.0
 	var maximum_grade_distance := 0.0
 	var maximum_grade_before := Vector3.ZERO
