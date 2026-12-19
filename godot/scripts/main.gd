@@ -64,7 +64,7 @@ func _ready() -> void:
 	if not context_result.get("ok", false):
 		push_warning("Local map context unavailable: " + str(context_result.get("error", "unknown error")))
 	else:
-		print("Loaded local mapped context: %d road/path segments, %d building footprints and %d roadside trees." % [int(context_result.get("segments", 0)), int(context_result.get("buildings", 0)), int(context_result.get("vegetation", 0))])
+		print("Loaded local mapped context: %d road/path segments, %d buildings, %d trees, %d grass tufts and %d collidable rock outcrops." % [int(context_result.get("segments", 0)), int(context_result.get("buildings", 0)), int(context_result.get("vegetation", 0)), int(context_result.get("grass", 0)), int(context_result.get("rocks", 0))])
 
 	_show_vehicle_selection()
 	print("Loaded canonical route: %d vertices. DEM elevation range: %.1f–%.1f m." % [
