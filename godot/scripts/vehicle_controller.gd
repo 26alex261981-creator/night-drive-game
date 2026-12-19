@@ -157,6 +157,11 @@ func _make_wheel(node_name: String, position_local: Vector3) -> Wheel:
 	var wheel := Wheel.new()
 	wheel.name = node_name
 	wheel.position = position_local
+	wheel.enabled = true
+	wheel.collision_mask = 1
+	wheel.collide_with_bodies = true
+	wheel.collide_with_areas = false
+	wheel.exclude_parent = true
 	var wheel_visual := Node3D.new()
 	wheel_visual.name = "WheelVisualPivot"
 	wheel.add_child(wheel_visual)
