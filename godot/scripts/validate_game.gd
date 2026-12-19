@@ -298,6 +298,9 @@ func _run_checks() -> void:
 		return
 	flat_honda.queue_free()
 	await process_frame
+	var honda_bump_ok := await _run_bump_recovery_test(test_root, true, 250.0)
+	if not honda_bump_ok:
+		return
 
 	var flat_subaru := VehicleController.new()
 	flat_subaru.name = "GEVPSubaruFlatTest"
@@ -354,6 +357,9 @@ func _run_checks() -> void:
 		return
 	flat_subaru.queue_free()
 	await process_frame
+	var subaru_bump_ok := await _run_bump_recovery_test(test_root, false, 300.0)
+	if not subaru_bump_ok:
+		return
 
 	print("SMOKE 11: instantiate the actual Nakhodka race scene with bundled route and DEM")
 	var race_scene := load("res://scenes/main.tscn") as PackedScene
@@ -699,6 +705,62 @@ func _run_checks() -> void:
 	print("GEVP RACE SCENE OK: four raycast wheels, calculated springs/dampers, ABS/TCS/stability, Honda FWD, Subaru AWD, imported GLBs and mobile touch input.")
 	print("GAME SMOKE TEST OK: road/terrain checks, offline world, both production vehicle profiles and GEVP physics initialized.")
 	quit(0)
+
+func _run_bump_recovery_test(parent: Node3D, use_honda: bool, test_x: float) -> bool:
+	var bump := StaticBody3D.new()
+	bump.name = "GEVP_Bump_Test_Obstacle"
+	var bump_shape := CollisionShape3D.new()
+	var bump_box := BoxShape3D.new()
+	bump_box.size = Vector3(8.0, 0.20, 1.5)
+	bump_shape.shape = bump_box
+	bump.add_child(bump_shape)
+	bump.position = Vector3(test_x, 0.10, 100.0)
+	parent.add_child(bump)
+
+	var vehicle := VehicleController.new()
+	vehicle.name = "GEVP_Honda_Bump_Test" if use_honda else "GEVP_Subaru_Bump_Test"
+	vehicle.configure_vehicle(use_honda)
+	vehicle.enable_camera = false
+	vehicle.linear_velocity = Vector3.ZERO
+	vehicle.angular_velocity = Vector3.ZERO
+	vehicle.sleeping = false
+	vehicle.transform = Transform3D(Basis.IDENTITY, Vector3(test_x, vehicle.get_static_ride_height(), 115.0))
+	parent.add_child(vehicle)
+	await create_timer(0.25).timeout
+
+	if vehicle.get_wheel_contact_count() != 4:
+		_fail("GEVP bump test vehicle did not settle on all four wheels before the obstacle.")
+		vehicle.queue_free()
+		bump.queue_free()
+		return false
+
+	var minimum_contacts := 4
+	var minimum_uprightness := 1.0
+	var start_position := vehicle.global_position
+	vehicle.touch_actions["accelerate"] = 1.0
+	for frame_index in range(420):
+		await physics_frame
+		minimum_contacts = mini(minimum_contacts, vehicle.get_wheel_contact_count())
+		minimum_uprightness = minf(minimum_uprightness, vehicle.global_basis.y.dot(Vector3.UP))
+	vehicle.touch_actions["accelerate"] = 0.0
+	for frame_index in range(90):
+		await physics_frame
+		minimum_contacts = mini(minimum_contacts, vehicle.get_wheel_contact_count())
+		minimum_uprightness = minf(minimum_uprightness, vehicle.global_basis.y.dot(Vector3.UP))
+
+	var travelled := start_position.distance_to(vehicle.global_position)
+	var final_contacts := vehicle.get_wheel_contact_count()
+	var final_uprightness := vehicle.global_basis.y.dot(Vector3.UP)
+	print("GEVP %s BUMP RECOVERY: travel=%.1fm min_contacts=%d/4 final_contacts=%d/4 min_upright=%.3f final_upright=%.3f." % ["HONDA" if use_honda else "SUBARU", travelled, minimum_contacts, final_contacts, minimum_uprightness, final_uprightness])
+	vehicle.queue_free()
+	bump.queue_free()
+	await process_frame
+
+	if travelled < 8.0 or minimum_contacts < 2 or final_contacts != 4 or minimum_uprightness < 0.82 or final_uprightness < 0.92:
+		_fail("GEVP vehicle failed the low-bump traversal and suspension recovery envelope.")
+		return false
+	return true
+
 
 func _fail(message: String) -> void:
 	push_error("GAME SMOKE TEST FAILED: " + message)
