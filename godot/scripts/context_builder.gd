@@ -310,15 +310,19 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 					if _is_near_building_footprint(position, building_clearance, 5.0):
 						continue
 					position.y = terrain.height_for_local_position(position)
-					var trunk_height := rng.randf_range(2.4, 3.8)
-					var crown_scale := rng.randf_range(2.1, 3.5)
+					# A weighted age profile creates young understorey trees, a broad
+					# middle canopy, and occasional mature trees instead of uniform sizing.
+					var age_roll := rng.randf()
+					var growth_scale := rng.randf_range(0.72, 0.88) if age_roll < 0.18 else (rng.randf_range(1.12, 1.30) if age_roll > 0.82 else rng.randf_range(0.90, 1.10))
+					var trunk_height := rng.randf_range(2.4, 3.8) * growth_scale
+					var crown_scale := rng.randf_range(2.1, 3.5) * growth_scale
 					var angle := rng.randf_range(0.0, TAU)
-					var scale_xz := rng.randf_range(0.78, 1.18)
+					var scale_xz := rng.randf_range(0.78, 1.18) * growth_scale
 					var trunk_basis := Basis(Vector3.UP, angle).scaled(Vector3(scale_xz, trunk_height / 2.8, scale_xz))
 					var crown_basis := Basis(Vector3.UP, angle).scaled(Vector3(crown_scale, crown_scale * rng.randf_range(0.82, 1.18), crown_scale))
 					trunk_transforms.append(Transform3D(trunk_basis, position + Vector3.UP * (trunk_height * 0.5)))
 					if rng.randf() < 0.34:
-						var pine_scale := rng.randf_range(0.85, 1.25)
+						var pine_scale := rng.randf_range(0.85, 1.25) * growth_scale
 						var pine_basis := Basis(Vector3.UP, angle).scaled(Vector3(pine_scale, pine_scale, pine_scale))
 						pine_transforms.append(Transform3D(pine_basis, position + Vector3.UP * (trunk_height + 1.0)))
 					else:
