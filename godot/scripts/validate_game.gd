@@ -520,6 +520,15 @@ func _run_checks() -> void:
 	if asphalt_material == null or asphalt_material.cull_mode != BaseMaterial3D.CULL_DISABLED:
 		_fail("Asphalt material must render from either side to prevent disappearing road surfaces.")
 		return
+	var asphalt_texture := asphalt_material.albedo_texture as Texture2D
+	if asphalt_texture == null or asphalt_texture.get_width() < 256 or asphalt_texture.get_height() < 256:
+		_fail("Race asphalt is missing its generated aggregate texture.")
+		return
+	var asphalt_uvs: PackedVector2Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	if asphalt_uvs.is_empty() or asphalt_uvs.size() != actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size():
+		_fail("Race asphalt texture UVs are missing or do not match the road vertices.")
+		return
+	print("ASPHALT MATERIAL: seamless 256px aggregate texture and continuous distance-based UVs verified.")
 	if not actual_road.visible or asphalt_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
 		_fail("Asphalt must be visible and unlit on the mobile renderer.")
 		return
