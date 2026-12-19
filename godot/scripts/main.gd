@@ -1,7 +1,7 @@
 extends Node3D
 
 const ROUTE_PATH := "res://tracks/nakhodka/route.geojson"
-const SPLASH_IMAGE_PATH := "res://assets/ui/nakhodka_loading_splash.png"
+const SPLASH_IMAGE_PATH := "res://assets/ui/nakhodka_loading_splash.jpg.b64"
 const ROAD_WIDTH := 5.0
 const LEVORG_MODEL: PackedScene = preload("res://scenes/vehicles/levorg_vm4_glb.tscn")
 const HONDA_MODEL: PackedScene = preload("res://scenes/vehicles/honda_crz_zf2_glb.tscn")
@@ -120,34 +120,77 @@ func _show_world_data_error(message: String) -> void:
 	label.add_theme_font_size_override("font_size", 22)
 	layer.add_child(label)
 
+func _load_splash_texture() -> Texture2D:
+	if not FileAccess.file_exists(SPLASH_IMAGE_PATH):
+		push_warning("Splash artwork is missing; using the built-in menu background.")
+		return null
+	var encoded := FileAccess.get_file_as_string(SPLASH_IMAGE_PATH).strip_edges()
+	if encoded.is_empty():
+		push_warning("Splash artwork file is empty.")
+		return null
+	var image := Image.new()
+	var decode_error := image.load_jpg_from_buffer(Marshalls.base64_to_raw(encoded))
+	if decode_error != OK:
+		push_warning("Splash artwork could not be decoded: %s" % error_string(decode_error))
+		return null
+	return ImageTexture.create_from_image(image)
+
 func _show_vehicle_selection() -> void:
 	_selection_layer = CanvasLayer.new()
 	_selection_layer.name = "VehicleSelection"
 	_selection_layer.layer = 10
 	add_child(_selection_layer)
 
-	# The splash art fills the screen; the car-selection controls remain usable
-	# as a compact translucent overlay near the bottom.
-	if ResourceLoader.exists(SPLASH_IMAGE_PATH):
+	# The approved coastal start artwork is stored as base64 JPEG so the
+	# offline Android build can decode it without network access or import sidecars.
+	var splash_texture := _load_splash_texture()
+	if splash_texture != null:
 		var splash := TextureRect.new()
 		splash.name = "NakhodkaSplashBackground"
-		splash.texture = load(SPLASH_IMAGE_PATH) as Texture2D
+		splash.texture = splash_texture
 		splash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		splash.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		splash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_selection_layer.add_child(splash)
 
 	var shade := ColorRect.new()
-	shade.color = Color(0.008, 0.018, 0.035, 0.28)
+	shade.color = Color(0.008, 0.018, 0.035, 0.18)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_selection_layer.add_child(shade)
+
+	var header := PanelContainer.new()
+	header.name = "NakhodkaSplashTitle"
+	header.anchor_left = 0.0
+	header.anchor_top = 0.0
+	header.anchor_right = 1.0
+	header.anchor_bottom = 0.20
+	var header_style := StyleBoxFlat.new()
+	header_style.bg_color = Color(0.008, 0.018, 0.035, 0.76)
+	header_style.corner_radius_bottom_left = 14
+	header_style.corner_radius_bottom_right = 14
+	header.add_theme_stylebox_override("panel", header_style)
+	_selection_layer.add_child(header)
+	var header_layout := VBoxContainer.new()
+	header_layout.alignment = BoxContainer.ALIGNMENT_CENTER
+	header_layout.add_theme_constant_override("separation", 2)
+	header.add_child(header_layout)
+	var game_title := Label.new()
+	game_title.text = "NAKHODKA ROAD RACE"
+	game_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	game_title.add_theme_font_size_override("font_size", 30)
+	header_layout.add_child(game_title)
+	var game_subtitle := Label.new()
+	game_subtitle.text = "РЕАЛЬНЫЕ ДОРОГИ НАХОДКИ • ДВЕ МАШИНЫ • ОДНА ГОНКА"
+	game_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	game_subtitle.add_theme_font_size_override("font_size", 12)
+	header_layout.add_child(game_subtitle)
 
 	var panel := PanelContainer.new()
 	panel.name = "VehicleSelectionPanel"
 	panel.anchor_left = 0.12
-	panel.anchor_top = 0.70
+	panel.anchor_top = 0.73
 	panel.anchor_right = 0.88
-	panel.anchor_bottom = 0.98
+	panel.anchor_bottom = 0.99
 	panel.offset_left = 0.0
 	panel.offset_top = 0.0
 	panel.offset_right = 0.0
@@ -162,17 +205,18 @@ func _show_vehicle_selection() -> void:
 	_selection_layer.add_child(panel)
 
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 8)
+	layout.add_theme_constant_override("separation", 5)
 	panel.add_child(layout)
 	var title := Label.new()
 	title.text = "ВЫБЕРИ СВОЙ АВТОМОБИЛЬ"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_font_size_override("font_size", 18)
 	layout.add_child(title)
 	var hint := Label.new()
 	hint.text = "Вторая машина автоматически станет соперником"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 11)
 	layout.add_child(hint)
 
 	var buttons := HBoxContainer.new()
@@ -181,17 +225,17 @@ func _show_vehicle_selection() -> void:
 	var levorg_button := Button.new()
 	levorg_button.name = "SelectSubaruButton"
 	levorg_button.text = "SUBARU LEVORG VM4 2014"
-	levorg_button.custom_minimum_size = Vector2(0, 58)
+	levorg_button.custom_minimum_size = Vector2(0, 46)
 	levorg_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	levorg_button.add_theme_font_size_override("font_size", 18)
+	levorg_button.add_theme_font_size_override("font_size", 15)
 	levorg_button.pressed.connect(_start_race.bind(false))
 	buttons.add_child(levorg_button)
 	var honda_button := Button.new()
 	honda_button.name = "SelectHondaButton"
 	honda_button.text = "HONDA CR-Z 2013"
-	honda_button.custom_minimum_size = Vector2(0, 58)
+	honda_button.custom_minimum_size = Vector2(0, 46)
 	honda_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	honda_button.add_theme_font_size_override("font_size", 18)
+	honda_button.add_theme_font_size_override("font_size", 15)
 	honda_button.pressed.connect(_start_race.bind(true))
 	buttons.add_child(honda_button)
 	levorg_button.grab_focus()

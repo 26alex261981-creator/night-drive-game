@@ -3,7 +3,7 @@ name: Godot project validation
 
 on:
   push:
-    branches: [work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass]
+    branches: [work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, release/clean-start-screen-and-gameplay]
     paths:
       - "godot/**"
       - ".github/workflows/godot-check.yml"

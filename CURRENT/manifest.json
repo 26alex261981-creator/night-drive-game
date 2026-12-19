@@ -1,50 +1,59 @@
 {
-  "schema_version": 1,
-  "updated": "2026-12-18",
-  "policy": "Only VERIFIED entries with matching commit_sha and sha256 may be treated as current.",
-  "projects": {
-    "game": {
-      "status": "VERIFIED_BASELINE",
-      "repository": "26alex261981-creator/night-drive-game",
-      "branch": "work/dec18-baseline",
-      "project_path": "godot/",
-      "last_verified_build": {
-        "workflow": "Godot Android APK",
-        "run_number": 144,
-        "run_id": "50279098041",
-        "commit_sha": "480a826731c0290bd5f82657d1912e9d57f0e661",
-        "physical_device_test": "NOT_CONFIRMED"
-      },
-      "note": "The current branch HEAD may be newer than the last verified APK commit. Never claim build #144 was built from a later HEAD."
+  "schema_version": 2,
+  "updated": "2026-12-19",
+  "repository": "26alex261981-creator/night-drive-game",
+  "active_branch": "release/clean-start-screen-and-gameplay",
+  "base_branch": "work/dec18-baseline",
+  "project_path": "godot/",
+  "main_scene": "godot/scenes/main.tscn",
+  "engine": "Godot 4.8",
+  "status": "INTEGRATION_IN_PROGRESS",
+  "last_verified_build": null,
+  "physical_device_test": "NOT_CONFIRMED",
+  "vehicles": {
+    "status": "INTEGRATED_CANDIDATE",
+    "subaru": {
+      "path": "godot/assets/vehicles/subaru_levorg_vm4_2014_E8H.glb",
+      "vehicle": "Subaru Levorg VM4 2014",
+      "color": "E8H Galaxy Blue Metallic",
+      "registration": "Р490ОК 125"
     },
-    "vehicles": {
-      "status": "BLOCKED_MISSING_VERIFIED_ASSETS",
-      "repository": "26alex261981-creator/night-drive-game",
-      "branch": "work/vehicle-models",
-      "assets": {
-        "subaru_levorg_vm4_2014": {
-          "status": "CANDIDATE_NOT_AVAILABLE",
-          "path": null,
-          "commit_sha": null,
-          "sha256": null,
-          "notes": "Previously discussed GLB exports are not currently present in the accessible repository/library. Do not substitute an older or guessed file."
-        },
-        "honda_crz_2013": {
-          "status": "CANDIDATE_NOT_AVAILABLE",
-          "path": null,
-          "commit_sha": null,
-          "sha256": null,
-          "notes": "Final B584P version and agreed plate/geometry must be recovered and verified before integration."
-        }
-      }
+    "honda": {
+      "path": "godot/assets/vehicles/honda_crz_zf2_2013_B584P.glb",
+      "vehicle": "Honda CR-Z ZF2 2013",
+      "color": "B584P Deep Sapphire Blue Pearl II",
+      "registration": "Т717СЕ 125"
     }
   },
+  "splash": {
+    "path": "godot/assets/ui/nakhodka_loading_splash.jpg.b64",
+    "format": "base64-encoded JPEG",
+    "offline": true
+  },
+  "gameplay": {
+    "reverse_drive": "enabled",
+    "reverse_lamp_illumination": "disabled",
+    "brake_lamps": "red brake sections enabled"
+  },
+  "route": {
+    "path": "godot/tracks/nakhodka/route.geojson",
+    "anchor_count": 41,
+    "vertex_count": 178,
+    "distance_m": 5472.93,
+    "mean_step_m": 30.92,
+    "max_step_m": 146.78,
+    "max_anchor_offset_m": 9.807,
+    "rdp_applied": false,
+    "interpolation_used": false
+  },
+  "archive": [
+    "godot/archive/legacy-procedural/"
+  ],
   "release_gate": [
-    "correct branch and commit verified",
-    "asset opens and imports",
-    "dimensions/orientation/materials/visual details checked",
-    "SHA-256 recorded",
-    "manifest updated only after checks",
-    "Godot integration and Android build revalidated after vehicle asset import"
+    "Godot 4.8 import and headless validation succeed on the exact active HEAD",
+    "smoke tests confirm splash asset decode, both GLB models, plates, braking, reverse movement and reverse lamps staying dark",
+    "Android APK export succeeds on the same commit SHA",
+    "APK installed and checked on a physical Android device",
+    "visual confirmation of road, camera, car scale and rear brake lamps"
   ]
 }
