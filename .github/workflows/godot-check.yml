@@ -31,6 +31,9 @@ jobs:
         run: godot --headless --path godot --script res://scripts/validate_offline_environment.gd
       - name: Validate canonical route data
         run: godot --headless --path godot --script res://scripts/validate_route.gd
+      - name: Cross-check steep route segment against Copernicus GLO-30
+        continue-on-error: true
+        run: python3 tools/check_nakhodka_dem_crosscheck.py
       - name: Smoke-test road collision, fallback ground, and vehicle rig
         if: always()
         run: timeout 90s godot --headless --path godot --script res://scripts/validate_game.gd
