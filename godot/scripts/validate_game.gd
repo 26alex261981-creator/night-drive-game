@@ -234,6 +234,24 @@ func _run_checks() -> void:
 		return
 	if race.get_node_or_null("DEM_Terrain_15_Offline") == null:
 		_fail("Actual race scene did not build bundled offline DEM terrain.")
+	var roadside_grass := race.get_node_or_null("RoadsideGrassTufts") as MultiMeshInstance3D
+	var roadside_rocks := race.get_node_or_null("RoadsideRockOutcrops") as MultiMeshInstance3D
+	var roadside_rock_collision := race.get_node_or_null("RoadsideRock_Collision") as StaticBody3D
+	var roadside_tree_collision := race.get_node_or_null("RoadsideTreeTrunk_Collision") as StaticBody3D
+	if roadside_grass == null or roadside_grass.multimesh == null or roadside_grass.multimesh.instance_count < 100:
+		_fail("Roadside ground cover did not generate enough instanced grass tufts.")
+	if roadside_rocks == null or roadside_rocks.multimesh == null or roadside_rocks.multimesh.instance_count < 10:
+		_fail("Roadside low-poly rock outcrops were not generated.")
+	if roadside_rock_collision == null or roadside_rock_collision.get_child_count() != roadside_rocks.multimesh.instance_count:
+		_fail("Roadside rock visuals must have matching static collision shapes.")
+	if roadside_tree_collision == null or roadside_tree_collision.get_child_count() < 10:
+		_fail("Roadside tree trunks are missing their solid collision shapes.")
+	print("SCENERY CHECK: grass=%d rocks=%d tree_colliders=%d rock_colliders=%d" % [
+		roadside_grass.multimesh.instance_count,
+		roadside_rocks.multimesh.instance_count,
+		roadside_tree_collision.get_child_count(),
+		roadside_rock_collision.get_child_count()
+	])
 		return
 	var selection_layer := race.get_node_or_null("VehicleSelection")
 	if selection_layer == null:
