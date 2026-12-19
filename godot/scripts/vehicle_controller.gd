@@ -367,5 +367,8 @@ func _apply_lighting_state(brake_pressed: bool, reverse_selected: bool) -> void:
 			material.set_shader_parameter("brake_level", 12.0 if brake_pressed else 0.0)
 			material.set_shader_parameter("reverse_level", 0.0)
 
+func get_static_ride_height() -> float:
+	return front_tire_radius + (front_spring_length * front_resting_ratio)
+
 func get_speed_kmh() -> float:
 	return linear_velocity.length() * 3.6
