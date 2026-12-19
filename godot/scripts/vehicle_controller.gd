@@ -45,6 +45,7 @@ var _tail_lamp_shader_materials: Array[ShaderMaterial] = []
 var running_lights_on := true
 var brake_lights_active := false
 var reverse_lights_active := false
+var reverse_gear_engaged := false
 
 func _ready() -> void:
 	mass = 1450.0
@@ -307,8 +308,10 @@ func _update_audio(speed_kmh: float, throttle: float, is_skidding: bool) -> void
 
 
 
-func _update_lighting_for_drive_state(braking_input: float, _throttle: float, _signed_speed_kmh: float) -> void:
-	# Reverse-lamp behavior is intentionally disabled; only red brake lamps are used.
+func _update_lighting_for_drive_state(braking_input: float, throttle: float, _signed_speed_kmh: float) -> void:
+	# Negative drive input remains the playable reverse gear. It must never
+	# illuminate the white reverse-lamp sections of the imported rear lights.
+	reverse_gear_engaged = throttle < -0.05
 	_apply_lighting_state(braking_input > 0.05, false)
 
 func set_running_lights_enabled(enabled: bool) -> void:
