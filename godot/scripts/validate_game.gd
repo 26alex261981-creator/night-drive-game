@@ -231,6 +231,20 @@ func _run_checks() -> void:
 	if race.get_node_or_null("DEM_Terrain_15_Offline") == null:
 		_fail("Actual race scene did not build bundled offline DEM terrain.")
 		return
+	var selection_layer := race.get_node_or_null("VehicleSelection")
+	if selection_layer == null:
+		_fail("Actual race scene did not display the start/vehicle-selection screen.")
+		return
+	var splash_node := selection_layer.get_node_or_null("NakhodkaSplashBackground") as TextureRect
+	if splash_node == null or splash_node.texture == null:
+		_fail("Bundled coastal splash artwork did not decode into a texture.")
+		return
+	if splash_node.texture.get_width() != 320 or splash_node.texture.get_height() != 180:
+		_fail("Splash artwork dimensions do not match the packaged image.")
+		return
+	if selection_layer.get_node_or_null("NakhodkaSplashTitle") == null or selection_layer.get_node_or_null("VehicleSelectionPanel") == null:
+		_fail("Splash title or vehicle-selection panel is missing.")
+		return
 	var terrain_sampler := race.get("_terrain_builder") as TerrainBuilder
 	var actual_road := race.get_node_or_null("CanonicalRoadCenterline") as MeshInstance3D
 	if terrain_sampler == null or actual_road == null or actual_road.mesh == null:
