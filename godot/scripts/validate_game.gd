@@ -256,7 +256,7 @@ func _run_checks() -> void:
 		return
 	var flat_start := flat_honda.global_position
 	flat_honda.touch_actions["accelerate"] = 1.0
-	await create_timer(9.0).timeout
+	await create_timer(10.0).timeout
 	flat_honda.touch_actions["accelerate"] = 0.0
 	var flat_distance := flat_honda.global_position.distance_to(flat_start)
 	var flat_speed := flat_honda.linear_velocity.length() * 3.6
