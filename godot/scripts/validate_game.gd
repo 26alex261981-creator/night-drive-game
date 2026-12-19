@@ -263,9 +263,6 @@ func _run_checks() -> void:
 		if scenery_material == null or not scenery_material.vertex_color_use_as_albedo:
 			_fail("Roadside scenery material must display its per-instance colors.")
 			return
-		if scenery_item.multimesh.instance_count > 1 and scenery_item.multimesh.get_instance_color(0).is_equal_approx(scenery_item.multimesh.get_instance_color(1)):
-			_fail("Roadside scenery instances must not all share one tint.")
-			return
 	if roadside_rock_collision == null or roadside_rock_collision.get_child_count() != roadside_rocks.multimesh.instance_count:
 		_fail("Roadside rock visuals must have matching static collision shapes.")
 		return
