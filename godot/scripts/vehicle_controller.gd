@@ -9,6 +9,7 @@ var cvt_ratio_min := 0.570
 var cvt_ratio_max := 3.581
 var cvt_target_rpm_cruise := 2200.0
 var cvt_target_rpm_full_throttle := 4800.0
+var max_speed_kmh := 190.0
 var vehicle_model_scene: PackedScene
 @export var model_yaw_offset := 0.0
 @export var enable_camera := true
@@ -81,6 +82,8 @@ func configure_vehicle(use_honda: bool) -> void:
 		rear_resting_ratio = 0.55
 		front_damping_ratio = 0.50
 		rear_damping_ratio = 0.55
+	# Preserve the previous game design's realistic road-car speed ceiling.
+	max_speed_kmh = 190.0
 	# The GEVP transmission is driven as a continuously variable ratio below.
 	automatic_transmission = false
 	current_gear = 1
@@ -108,6 +111,9 @@ func configure_vehicle(use_honda: bool) -> void:
 	collision_layer = 2
 	collision_mask = 3
 	_build_torque_curve()
+
+func _calculate_speed_limiter(speed_kmh: float) -> float:
+	return clampf((max_speed_kmh - speed_kmh) / 12.0, 0.0, 1.0)
 
 func _calculate_cvt_ratio(forward_speed_mps: float, throttle: float) -> float:
 	var target_rpm := lerpf(cvt_target_rpm_cruise, cvt_target_rpm_full_throttle, pow(clampf(throttle, 0.0, 1.0), 0.65))
@@ -195,13 +201,13 @@ func _build_chassis() -> void:
 	collision.name = "ChassisCollision"
 	var shape := BoxShape3D.new()
 	if vehicle_profile == VehicleProfile.HONDA_CRZ:
-		shape.size = Vector3(1.74, 0.70, 4.08)
+		shape.size = Vector3(1.74, 1.10, 4.08)
 	else:
-		shape.size = Vector3(1.78, 0.70, 4.69)
+		shape.size = Vector3(1.78, 1.10, 4.69)
 	collision.shape = shape
 	# Keep the chassis shell above the wheel hubs, matching the GEVP reference rig.
 	# A low box here would strike the road before the raycast tires and launch the car.
-	collision.position = Vector3(0.0, 0.27, 0.0)
+	collision.position = Vector3(0.0, 0.47, 0.0)
 	add_child(collision)
 
 func _make_wheel(node_name: String, position_local: Vector3) -> Wheel:
@@ -401,10 +407,11 @@ func _physics_process(delta: float) -> void:
 		brake = maxf(Input.get_action_strength("brake"), float(touch_actions.get("brake", 0.0)))
 		handbrake = maxf(Input.get_action_strength("handbrake"), float(touch_actions.get("handbrake", 0.0)))
 	steering_input = clampf(steer, -1.0, 1.0)
-	throttle_input = clampf(throttle, 0.0, 1.0)
+	var forward_speed_kmh := absf(linear_velocity.dot(-global_basis.z)) * 3.6
+	throttle_input = clampf(throttle, 0.0, 1.0) * _calculate_speed_limiter(forward_speed_kmh)
 	brake_input = clampf(brake, 0.0, 1.0)
 	handbrake_input = clampf(handbrake, 0.0, 1.0)
-	_update_lighting_for_drive_state(brake_input, throttle_input, linear_velocity.dot(-global_basis.z) * 3.6)
+	_update_lighting_for_drive_state(brake_input, throttle_input, forward_speed_kmh)
 	super._physics_process(delta)
 
 func _update_lighting_for_drive_state(braking_input: float, throttle: float, _signed_speed_kmh: float) -> void:
