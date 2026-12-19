@@ -269,6 +269,9 @@ func _start_race(choose_honda: bool) -> void:
 		_selection_layer.queue_free()
 	_selection_layer = null
 	var start_distance := _find_start_grid_distance(_route_points)
+	if start_distance < 0.0:
+		push_error("Race start cancelled because no collision-free grid was found.")
+		return
 	var start_position := _sample_route(_route_points, start_distance)
 	var start_next := _sample_route(_route_points, minf(_route_length(_route_points), start_distance + 5.0))
 	print("Selected stable start grid at %.1f m along route." % start_distance)
@@ -539,9 +542,10 @@ func _is_start_slot_clear(center: Vector3, forward: Vector3, lane_offset: float)
 
 func _find_start_grid_distance(points: PackedVector3Array) -> float:
 	var route_length := _route_length(points)
-	var best_distance := minf(20.0, maxf(0.0, route_length - 20.0))
+	var best_distance := -1.0
 	var best_score := INF
-	var search_end := minf(route_length - 20.0, 600.0)
+	var found_clear_candidate := false
+	var search_end := minf(route_length - 20.0, 1500.0)
 	var distance := 20.0
 	while distance <= search_end:
 		var center := _sample_route(points, distance)
@@ -549,6 +553,7 @@ func _find_start_grid_distance(points: PackedVector3Array) -> float:
 		if not _is_start_slot_clear(center, forward, -1.25) or not _is_start_slot_clear(center, forward, 1.25):
 			distance += 5.0
 			continue
+		found_clear_candidate = true
 		var side := Vector3(-forward.z, 0.0, forward.x)
 		var min_height := INF
 		var max_height := -INF
