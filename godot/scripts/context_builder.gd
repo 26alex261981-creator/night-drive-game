@@ -1363,7 +1363,7 @@ static func _sample_route_distance(points: PackedVector3Array, cumulative: Packe
 	var low := 1
 	var high := cumulative.size() - 1
 	while low < high:
-		var middle := (low + high) / 2
+		var middle := int((low + high) / 2)
 		if cumulative[middle] < distance:
 			low = middle + 1
 		else:
