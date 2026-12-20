@@ -217,6 +217,7 @@ func _run_checks() -> void:
 		_fail("Honda GLB front registration plate mesh is missing.")
 		return
 	var honda_lighting_car := VehicleController.new()
+	honda_lighting_car.configure_vehicle(true)
 	honda_lighting_car.vehicle_model_scene = honda_scene
 	honda_lighting_car.enable_camera = false
 	test_root.add_child(honda_lighting_car)
