@@ -652,6 +652,9 @@ func _restart_at_checkpoint() -> void:
 	_player.linear_velocity = Vector3.ZERO
 	_player.angular_velocity = Vector3.ZERO
 	_player.sleeping = false
+	# Recovery moves the rigid body discontinuously; refresh wheel raycasts and
+	# damper history at the destination before the next physics integration.
+	_player.reset_suspension_after_teleport()
 
 func _route_length(points: PackedVector3Array) -> float:
 	# Race distance is measured along the map plane, not in 3D space.
