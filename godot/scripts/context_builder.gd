@@ -1288,8 +1288,11 @@ static func _combine_transformed_mesh(source_mesh: Mesh, transforms: Array[Trans
 	return combined.commit()
 
 
-static func _load_building_clearance_polygons(origin_lon: float, origin_lat: float) -> Array[PackedVector2Array]:
-	var result: Array[PackedVector2Array] = []
+static func _load_building_clearance_polygons(origin_lon: float, origin_lat: float) -> Array[Dictionary]:
+	# Cache each footprint's 2D bounds with its polygon. Most roadside candidates
+	# are nowhere near buildings, so reject them with four scalar comparisons
+	# before invoking point-in-polygon or segment-distance geometry.
+	var result: Array[Dictionary] = []
 	var file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
 	if file == null:
 		return result
@@ -1304,18 +1307,29 @@ static func _load_building_clearance_polygons(origin_lon: float, origin_lat: flo
 		if rings.is_empty():
 			continue
 		var polygon := PackedVector2Array()
+		var minimum := Vector2(INF, INF)
+		var maximum := Vector2(-INF, -INF)
 		for coordinate in rings[0]:
 			if coordinate is Array and coordinate.size() >= 2:
 				var local := _geo_to_local(float(coordinate[0]), float(coordinate[1]), origin_lon, origin_lat)
-				polygon.append(Vector2(local.x, local.z))
+				var point := Vector2(local.x, local.z)
+				polygon.append(point)
+				minimum.x = minf(minimum.x, point.x)
+				minimum.y = minf(minimum.y, point.y)
+				maximum.x = maxf(maximum.x, point.x)
+				maximum.y = maxf(maximum.y, point.y)
 		if polygon.size() >= 4:
-			result.append(polygon)
+			result.append({"polygon": polygon, "bounds": Rect2(minimum, maximum - minimum)})
 	return result
 
 
-static func _is_near_building_footprint(position: Vector3, polygons: Array[PackedVector2Array], clearance: float) -> bool:
+static func _is_near_building_footprint(position: Vector3, footprints: Array[Dictionary], clearance: float) -> bool:
 	var point := Vector2(position.x, position.z)
-	for polygon in polygons:
+	for footprint in footprints:
+		var bounds: Rect2 = footprint["bounds"]
+		if not bounds.grow(clearance).has_point(point):
+			continue
+		var polygon: PackedVector2Array = footprint["polygon"]
 		if Geometry2D.is_point_in_polygon(point, polygon):
 			return true
 		for i in range(polygon.size() - 1):
