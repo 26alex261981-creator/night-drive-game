@@ -903,6 +903,35 @@ func _run_checks() -> void:
 	if initial_wheel_contacts < 3:
 		_fail("GEVP vehicle must settle onto at least three road wheels before throttle is applied.")
 		return
+
+	# Move the player away from the course, invoke the in-game recovery action,
+	# and verify it returns to the DEM-aligned road centerline.
+	honda_player.global_position += Vector3(35.0, 12.0, 35.0)
+	await physics_frame
+	race.call("_restart_at_checkpoint")
+	await physics_frame
+	var recovered_distance := INF
+	for route_point_index in range(race.get("_route_points").size() - 1):
+		var route_a: Vector3 = race.get("_route_points")[route_point_index]
+		var route_b: Vector3 = race.get("_route_points")[route_point_index + 1]
+		var route_segment := Vector2(route_b.x - route_a.x, route_b.z - route_a.z)
+		var route_segment_length_squared := route_segment.length_squared()
+		if route_segment_length_squared < 0.001:
+			continue
+		var recovered_xz := Vector2(honda_player.global_position.x, honda_player.global_position.z)
+		var route_a_xz := Vector2(route_a.x, route_a.z)
+		var route_t := clampf((recovered_xz - route_a_xz).dot(route_segment) / route_segment_length_squared, 0.0, 1.0)
+		var nearest_xz := route_a_xz + route_segment * route_t
+		recovered_distance = minf(recovered_distance, recovered_xz.distance_to(nearest_xz))
+	if recovered_distance > 0.20:
+		_fail("Vehicle recovery did not return the car to the road centerline (%.2f m lateral error)." % recovered_distance)
+		return
+	var recovered_ground := race.get("_terrain_builder").mesh_height_for_local_position(honda_player.global_position)
+	var expected_recovery_y := recovered_ground + honda_player.get_static_ride_height() + 0.10
+	if absf(honda_player.global_position.y - expected_recovery_y) > 0.08:
+		_fail("Vehicle recovery did not restore the car to the DEM road height.")
+		return
+
 	var player_start := honda_player.global_position
 	honda_player.touch_actions["accelerate"] = 1.0
 	await create_timer(2.5).timeout
