@@ -477,8 +477,8 @@ func _run_checks() -> void:
 		_fail("Grass/stone terrain shader must blend detailed textures with a slope mask.")
 		return
 	var roadside_rock_texture := TerrainBuilder.create_stone_texture()
-	if roadside_rock_texture == null or roadside_rock_texture.get_width() != 128 or roadside_rock_texture.get_height() != 128:
-		_fail("Roadside rock material must have a lightweight procedural mineral texture.")
+	if roadside_rock_texture == null or roadside_rock_texture.get_width() != 512 or roadside_rock_texture.get_height() != 512:
+		_fail("Roadside rock material must have a high-resolution procedural mineral texture.")
 		return
 	var roadside_grass := race.get_node_or_null("RoadsideGrassTufts") as MultiMeshInstance3D
 	var roadside_shrubs := race.get_node_or_null("RoadsideShrubClusters") as MultiMeshInstance3D
@@ -559,7 +559,7 @@ func _run_checks() -> void:
 		_fail("Asphalt material must render from either side to prevent disappearing road surfaces.")
 		return
 	var asphalt_texture := asphalt_material.albedo_texture as Texture2D
-	if asphalt_texture == null or asphalt_texture.get_width() < 256 or asphalt_texture.get_height() < 256:
+	if asphalt_texture == null or asphalt_texture.get_width() < 512 or asphalt_texture.get_height() < 512:
 		_fail("Race asphalt is missing its generated aggregate texture.")
 		return
 	var asphalt_image := asphalt_texture.get_image()
@@ -586,8 +586,8 @@ func _run_checks() -> void:
 		_fail("Race asphalt texture UVs are missing or do not match the road vertices.")
 		return
 	print("ASPHALT MATERIAL: seamless aggregate, subtle hairline cracks, continuous UVs and three road-marking runs verified.")
-	if not actual_road.visible or asphalt_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
-		_fail("Asphalt must be visible and unlit on the mobile renderer.")
+	if not actual_road.visible or asphalt_material.shading_mode != BaseMaterial3D.SHADING_MODE_PER_PIXEL or not asphalt_material.normal_enabled or asphalt_material.normal_texture == null:
+		_fail("Asphalt must use lit PBR shading and a generated surface normal map on the mobile renderer.")
 		return
 	var road_arrays := actual_road.mesh.surface_get_arrays(0)
 	var road_normals: PackedVector3Array = road_arrays[Mesh.ARRAY_NORMAL]
