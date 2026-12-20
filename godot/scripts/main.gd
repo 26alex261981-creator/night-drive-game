@@ -347,6 +347,9 @@ func _add_start_grid_markings(start: Vector3, forward: Vector3, side: Vector3) -
 	accent.albedo_color = Color(1.0, 0.66, 0.12)
 	accent.roughness = 0.8
 	accent.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color(0.035, 0.04, 0.045)
+	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var basis := Basis.looking_at(forward, Vector3.UP)
 	var road_level := start
 	if _terrain_builder != null:
@@ -361,8 +364,49 @@ func _add_start_grid_markings(start: Vector3, forward: Vector3, side: Vector3) -
 		_add_start_marking_box("Grid_%d_Right" % slot_index, center + side * 1.03, basis, Vector3(0.10, 0.035, 6.8), line_material)
 		_add_start_marking_box("Grid_%d_Front" % slot_index, center + forward * 3.35, basis, Vector3(2.06, 0.035, 0.10), line_material)
 		_add_start_marking_box("Grid_%d_Back" % slot_index, center - forward * 3.35, basis, Vector3(2.06, 0.035, 0.10), line_material)
-	_add_start_marking_box("Start_Line", road_level + forward * 4.35 + Vector3.UP * 0.025, basis, Vector3(4.8, 0.035, 0.28), paint)
-	_add_start_marking_box("Start_Grid_Accent", road_level - forward * 4.0 + Vector3.UP * 0.026, basis, Vector3(4.8, 0.035, 0.10), accent)
+
+	# A black/white checker stripe makes the start unmistakable and follows
+	# the DEM cross-slope tile by tile instead of hovering as one flat slab.
+	var tile_count := 10
+	var tile_width := (ROAD_WIDTH + 0.2) / float(tile_count)
+	for tile_index in range(tile_count):
+		var lateral := -ROAD_WIDTH * 0.5 - 0.1 + tile_width * (float(tile_index) + 0.5)
+		var tile_position := road_level + side * lateral + forward * 4.35
+		if _terrain_builder != null:
+			tile_position.y = _terrain_builder.mesh_height_for_local_position(tile_position) + 0.035
+		_add_start_marking_box("Start_Checker_%02d" % tile_index, tile_position, basis,
+			Vector3(tile_width, 0.035, 0.42), paint if tile_index % 2 == 0 else black)
+	var accent_position := road_level - forward * 4.0
+	if _terrain_builder != null:
+		accent_position.y = _terrain_builder.mesh_height_for_local_position(accent_position) + 0.035
+	_add_start_marking_box("Start_Grid_Accent", accent_position, basis, Vector3(4.8, 0.035, 0.10), accent)
+
+	# Lightweight visual gantry: posts sit outside the driving lane and the
+	# overhead sign is high enough for both approved car models to pass under.
+	var gantry_material := StandardMaterial3D.new()
+	gantry_material.albedo_color = Color(0.95, 0.66, 0.12)
+	gantry_material.roughness = 0.72
+	var post_offset := ROAD_WIDTH * 0.5 + 0.72
+	for post_index in range(2):
+		var lateral := -post_offset if post_index == 0 else post_offset
+		var post_base := road_level + side * lateral
+		if _terrain_builder != null:
+			post_base.y = _terrain_builder.mesh_height_for_local_position(post_base) + 0.055
+		_add_start_marking_box("Start_Gantry_Post_%d" % post_index,
+			post_base + forward * 4.35 + Vector3.UP * 1.75, basis,
+			Vector3(0.22, 3.5, 0.22), gantry_material)
+	var top_position := road_level + forward * 4.35 + Vector3.UP * 3.48
+	_add_start_marking_box("Start_Gantry_Top", top_position, basis,
+		Vector3(ROAD_WIDTH + 1.65, 0.24, 0.24), gantry_material)
+	var start_label := Label3D.new()
+	start_label.name = "Start_Label"
+	start_label.text = "СТАРТ"
+	start_label.font_size = 72
+	start_label.modulate = Color(1.0, 0.88, 0.42)
+	start_label.outline_size = 12
+	start_label.position = road_level + forward * 4.35 + Vector3.UP * 4.15
+	start_label.rotation = Vector3(0.0, atan2(forward.x, forward.z), 0.0)
+	add_child(start_label)
 
 func _add_start_marking_box(node_name: String, position: Vector3, basis: Basis, size: Vector3, material: Material) -> void:
 	var marking := MeshInstance3D.new()
