@@ -212,7 +212,11 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 		mesh_instance.mesh = surface.commit()
 		var material := StandardMaterial3D.new()
 		material.vertex_color_use_as_albedo = true
-		material.albedo_texture = _create_detail_texture(3501, Color(0.76, 0.73, 0.67), Color(1.0, 0.98, 0.92), false)
+		var facade_texture := _create_detail_texture(3501, Color(0.76, 0.73, 0.67), Color(1.0, 0.98, 0.92), false)
+		material.albedo_texture = facade_texture
+		material.normal_enabled = true
+		material.normal_texture = _create_normal_map_from_texture(facade_texture, 0.85)
+		material.normal_scale = 0.42
 		material.uv1_triplanar = true
 		material.uv1_scale = Vector3(0.62, 0.62, 0.62)
 		material.roughness = 0.96
@@ -295,8 +299,8 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	var crown_source := SphereMesh.new()
 	crown_source.radius = 1.0
 	crown_source.height = 2.0
-	crown_source.radial_segments = 10
-	crown_source.rings = 6
+	crown_source.radial_segments = 16
+	crown_source.rings = 10
 	# Bake several overlapping lobes into one shared broadleaf crown mesh.
 	var crown_mesh := _create_broadleaf_canopy_mesh(crown_source)
 	# Three overlapping foliage tiers give conifers a layered, branch-like silhouette.
@@ -374,7 +378,11 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	trunks.set_meta("tree_ground_positions", tree_ground_positions)
 	var bark := StandardMaterial3D.new()
 	bark.albedo_color = Color.WHITE
-	bark.albedo_texture = _create_detail_texture(3101, Color(0.12, 0.075, 0.045), Color(0.42, 0.29, 0.17), true)
+	var bark_texture := _create_detail_texture(3101, Color(0.12, 0.075, 0.045), Color(0.42, 0.29, 0.17), true)
+	bark.albedo_texture = bark_texture
+	bark.normal_enabled = true
+	bark.normal_texture = _create_normal_map_from_texture(bark_texture, 1.8)
+	bark.normal_scale = 0.72
 	bark.roughness = 1.0
 	# Triplanar projection avoids stretched bark UVs on scaled trunks.
 	bark.uv1_triplanar = true
@@ -397,8 +405,12 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		canopy_group.mesh = _combine_transformed_mesh(crown_mesh, group_transforms)
 		var leaves := StandardMaterial3D.new()
 		leaves.albedo_color = Color.WHITE
-		leaves.albedo_texture = _create_detail_texture(3200 + tint_index,
+		var leaf_texture := _create_detail_texture(3200 + tint_index,
 			canopy_palette[tint_index].darkened(0.30), canopy_palette[tint_index].lightened(0.48), false)
+		leaves.albedo_texture = leaf_texture
+		leaves.normal_enabled = true
+		leaves.normal_texture = _create_normal_map_from_texture(leaf_texture, 0.9)
+		leaves.normal_scale = 0.28
 		leaves.roughness = 1.0
 		# The baked multi-lobe canopy has no reliable UV unwrap; project leaf detail in 3D.
 		leaves.uv1_triplanar = true
@@ -420,8 +432,12 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		pine_group.mesh = _combine_transformed_mesh(pine_mesh, pine_group_transforms)
 		var pine_material := StandardMaterial3D.new()
 		pine_material.albedo_color = Color.WHITE
-		pine_material.albedo_texture = _create_detail_texture(3300 + tint_index,
+		var pine_texture := _create_detail_texture(3300 + tint_index,
 			pine_palette[tint_index].darkened(0.28), pine_palette[tint_index].lightened(0.42), false)
+		pine_material.albedo_texture = pine_texture
+		pine_material.normal_enabled = true
+		pine_material.normal_texture = _create_normal_map_from_texture(pine_texture, 0.85)
+		pine_material.normal_scale = 0.24
 		pine_material.roughness = 1.0
 		# Keep foliage grain consistent across all three overlapping conifer tiers.
 		pine_material.uv1_triplanar = true
@@ -463,8 +479,8 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	var shrub_source := SphereMesh.new()
 	shrub_source.radius = 1.0
 	shrub_source.height = 1.25
-	shrub_source.radial_segments = 9
-	shrub_source.rings = 5
+	shrub_source.radial_segments = 12
+	shrub_source.rings = 8
 	var shrub_mesh := _create_shrub_cluster_mesh(shrub_source)
 	var shrub_multi := MultiMesh.new()
 	shrub_multi.transform_format = MultiMesh.TRANSFORM_3D
@@ -1022,8 +1038,8 @@ static func _create_layered_conifer_mesh() -> ArrayMesh:
 	source.top_radius = 0.0
 	source.bottom_radius = 1.0
 	source.height = 1.0
-	source.radial_segments = 10
-	source.rings = 2
+	source.radial_segments = 16
+	source.rings = 4
 	var arrays := source.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
@@ -1115,7 +1131,7 @@ static func _create_irregular_rock_mesh(source: Mesh) -> ArrayMesh:
 ## Small deterministic, tileable-style detail maps add natural colour variation without
 ## extra draw calls or large imported texture assets. Mipmaps keep them stable on mobile.
 static func _create_detail_texture(seed_value: int, dark_color: Color, light_color: Color, bark_pattern: bool) -> Texture2D:
-	const texture_size := 256
+	const texture_size := 512
 	var broad_noise := FastNoiseLite.new()
 	broad_noise.seed = seed_value
 	broad_noise.frequency = 0.035 if not bark_pattern else 0.045
@@ -1145,6 +1161,18 @@ static func _create_detail_texture(seed_value: int, dark_color: Color, light_col
 			image.set_pixel(x, y, dark_color.lerp(light_color, amount))
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
+
+
+static func _create_normal_map_from_texture(source: Texture2D, strength: float) -> Texture2D:
+	if source == null:
+		return null
+	var source_image := source.get_image()
+	if source_image == null or source_image.is_empty():
+		return null
+	var normal_image := source_image.duplicate()
+	normal_image.bump_map_to_normal_map(strength)
+	normal_image.generate_mipmaps()
+	return ImageTexture.create_from_image(normal_image)
 
 static func _combine_transformed_mesh(source_mesh: Mesh, transforms: Array[Transform3D]) -> ArrayMesh:
 	var combined := SurfaceTool.new()
