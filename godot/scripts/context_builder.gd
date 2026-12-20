@@ -254,6 +254,23 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 							sill_center + along * (half_w + 0.10) - outward * 0.045,
 							sill_center - along * (half_w + 0.10) + outward * 0.045,
 							sill_center + along * (half_w + 0.10) + outward * 0.045, frame_color)
+							# Apartment blocks get shallow balconies, slabs and railings on upper floors.
+							if kind == "apartments" and floor_index > 0 and window_index % 2 == 0:
+								var balcony_center: Vector3 = window_center + Vector3.UP * -0.78 + outward * 0.34
+								var balcony_half := minf(0.78, spacing * 0.34)
+								_add_colored_quad(surface,
+									balcony_center - along * balcony_half - outward * 0.30,
+									balcony_center + along * balcony_half - outward * 0.30,
+									balcony_center - along * balcony_half + outward * 0.34,
+									balcony_center + along * balcony_half + outward * 0.34, Color(0.48, 0.49, 0.46))
+								var rail_base: Vector3 = balcony_center + Vector3.UP * 0.12 + outward * 0.30
+								var rail_top: Vector3 = rail_base + Vector3.UP * 0.72
+								_add_colored_quad(surface, rail_base - along * balcony_half, rail_base + along * balcony_half,
+									rail_top - along * balcony_half, rail_top + along * balcony_half, Color(0.22, 0.25, 0.25))
+								for rail_post in range(5):
+									var post_center: Vector3 = rail_base - along * balcony_half + along * (float(rail_post) / 4.0 * balcony_half * 2.0)
+									_add_colored_quad(surface, post_center - along * 0.018, post_center + along * 0.018,
+										post_center + Vector3.UP * 0.72 - along * 0.018, post_center + Vector3.UP * 0.72 + along * 0.018, Color(0.28, 0.30, 0.30))
 				# Ground-floor entrance with a visible lintel and dark recessed opening.
 				if i == 0 and edge_length >= 2.2:
 					var door_width := minf(1.05, edge_length * 0.24)
@@ -274,23 +291,7 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 						door_center + along * (door_width * 0.5 - 0.04) + outward * 0.035 - Vector3.UP * 0.10,
 						door_center + along * (door_width * 0.5 - 0.10) + outward * 0.035 + Vector3.UP * 0.02,
 						door_center + along * (door_width * 0.5 - 0.04) + outward * 0.035 + Vector3.UP * 0.02, Color(0.82, 0.67, 0.34))
-						# Apartment blocks get shallow balconies, slabs and railings on upper floors.
-						if kind == "apartments" and floor_index > 0 and window_index % 2 == 0:
-							var balcony_center: Vector3 = window_center + Vector3.UP * -0.78 + outward * 0.34
-							var balcony_half := minf(0.78, spacing * 0.34)
-							_add_colored_quad(surface,
-								balcony_center - along * balcony_half - outward * 0.30,
-								balcony_center + along * balcony_half - outward * 0.30,
-								balcony_center - along * balcony_half + outward * 0.34,
-								balcony_center + along * balcony_half + outward * 0.34, Color(0.48, 0.49, 0.46))
-							var rail_base: Vector3 = balcony_center + Vector3.UP * 0.12 + outward * 0.30
-							var rail_top: Vector3 = rail_base + Vector3.UP * 0.72
-							_add_colored_quad(surface, rail_base - along * balcony_half, rail_base + along * balcony_half,
-								rail_top - along * balcony_half, rail_top + along * balcony_half, Color(0.22, 0.25, 0.25))
-							for rail_post in range(5):
-								var post_center: Vector3 = rail_base - along * balcony_half + along * (float(rail_post) / 4.0 * balcony_half * 2.0)
-								_add_colored_quad(surface, post_center - along * 0.018, post_center + along * 0.018,
-									post_center + Vector3.UP * 0.72 - along * 0.018, post_center + Vector3.UP * 0.72 + along * 0.018, Color(0.28, 0.30, 0.30))
+
 		built += 1
 
 	if built > 0:
