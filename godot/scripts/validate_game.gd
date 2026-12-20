@@ -761,7 +761,7 @@ func _run_checks() -> void:
 			shoulder_shape_type = shoulder_shape.shape.get_class() if shoulder_shape.shape != null else "null"
 			if shoulder_shape.shape is ConcavePolygonShape3D:
 				shoulder_face_count = (shoulder_shape.shape as ConcavePolygonShape3D).get_faces().size()
-		var shoulder_surface_diagnostics: Array[String] = []
+		var shoulder_surface_diagnostics := PackedStringArray()
 		for surface_index in range(shoulder_mesh.mesh.get_surface_count()):
 			var surface_arrays := shoulder_mesh.mesh.surface_get_arrays(surface_index)
 			var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
