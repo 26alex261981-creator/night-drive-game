@@ -204,7 +204,6 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 							window_center - along * half_w + Vector3.UP * half_h,
 							window_center + along * half_w + Vector3.UP * half_h, Color(0.13, 0.22, 0.27))
 						# Recessed-looking mullion, sill and lintel give windows real depth.
-						var frame_depth := outward * 0.075
 						var frame_color := Color(0.72, 0.69, 0.61) if pitched_roof else Color(0.72, 0.74, 0.72)
 						var sill_y := window_center.y - half_h - 0.07
 						var lintel_y := window_center.y + half_h + 0.07
