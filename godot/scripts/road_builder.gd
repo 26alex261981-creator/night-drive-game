@@ -11,9 +11,9 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	if points.size() < 2:
 		return instance
 
-	# Build one continuous cross-section sequence instead of independent quads
-	# per source segment. The old per-segment tangent caused small lateral jumps
-	# at every route vertex; those cracks could also split the road collision mesh.
+	# Build a continuous route strip with narrow cross-road sections. Sampling
+	# the DEM at each section prevents the asphalt from bridging across a
+	# transverse terrain ridge between its two outer edges.
 	var total_length := _total_length(points)
 	if total_length < 0.05:
 		return instance
@@ -41,14 +41,11 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		var t := clampf((distance - source_start_distance) / maxf(source_segment_length, 0.0001), 0.0, 1.0)
 		centers[sample_index] = points[source_segment].lerp(points[source_segment + 1], t)
 
-	var left_edge := PackedVector3Array()
-	var right_edge := PackedVector3Array()
-	left_edge.resize(sample_count + 1)
-	right_edge.resize(sample_count + 1)
+	const CROSS_SECTION_SEGMENTS := 12 # 0.5 m across a 6 m carriageway.
+	var cross_sections: Array[PackedVector3Array] = []
+	cross_sections.resize(sample_count + 1)
 	var half_width := road_width * 0.5
 	for i in range(sample_count + 1):
-		# Central differences over neighbouring resampled points smooth the
-		# cross-section direction through bends and keep adjacent quads connected.
 		var before := centers[maxi(i - 1, 0)]
 		var after := centers[mini(i + 1, sample_count)]
 		var tangent := after - before
@@ -57,35 +54,32 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 			tangent = Vector3.FORWARD
 		tangent = tangent.normalized()
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
-		var left := centers[i] - side * half_width
-		var right := centers[i] + side * half_width
-		if terrain != null:
-			left.y = terrain.mesh_height_for_local_position(left) + terrain_clearance + surface_y
-			right.y = terrain.mesh_height_for_local_position(right) + terrain_clearance + surface_y
-			# Both edges follow the exact rendered DEM surface. Do not flatten by
-			# lifting the low edge: that creates visible floating asphalt on slopes.
-		else:
-			left.y += surface_y
-			right.y += surface_y
-		left_edge[i] = left
-		right_edge[i] = right
+		var section := PackedVector3Array()
+		section.resize(CROSS_SECTION_SEGMENTS + 1)
+		for lateral_index in range(CROSS_SECTION_SEGMENTS + 1):
+			var fraction := float(lateral_index) / float(CROSS_SECTION_SEGMENTS)
+			var point := centers[i] + side * lerpf(-half_width, half_width, fraction)
+			if terrain != null:
+				point.y = terrain.mesh_height_for_local_position(point) + terrain_clearance + surface_y
+			else:
+				point.y += surface_y
+			section[lateral_index] = point
+		cross_sections[i] = section
 
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(sample_count):
-		var a := left_edge[i]
-		var b := right_edge[i]
-		var c := left_edge[i + 1]
-		var d := right_edge[i + 1]
-		# UVs follow road distance so the aggregate size stays consistent through bends.
 		var u0 := float(i) * sample_step / 4.0
 		var u1 := float(i + 1) * sample_step / 4.0
-		var v_left := 0.0
-		var v_right := road_width / 4.0
-		# Curved strips can twist a quad slightly around a sharp bend. Orient
-		# each triangle independently so every asphalt face points upward.
-		_append_upward_triangle(surface, a, c, b, Vector2(u0, v_left), Vector2(u1, v_left), Vector2(u0, v_right))
-		_append_upward_triangle(surface, b, c, d, Vector2(u0, v_right), Vector2(u1, v_left), Vector2(u1, v_right))
+		for lateral_index in range(CROSS_SECTION_SEGMENTS):
+			var a := cross_sections[i][lateral_index]
+			var b := cross_sections[i][lateral_index + 1]
+			var c := cross_sections[i + 1][lateral_index]
+			var d := cross_sections[i + 1][lateral_index + 1]
+			var v0 := float(lateral_index) * road_width / float(CROSS_SECTION_SEGMENTS) / 4.0
+			var v1 := float(lateral_index + 1) * road_width / float(CROSS_SECTION_SEGMENTS) / 4.0
+			_append_upward_triangle(surface, a, c, b, Vector2(u0, v0), Vector2(u1, v0), Vector2(u0, v1))
+			_append_upward_triangle(surface, b, c, d, Vector2(u0, v1), Vector2(u1, v0), Vector2(u1, v1))
 	instance.mesh = surface.commit()
 	instance.material_override = material
 	return instance
