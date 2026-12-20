@@ -304,26 +304,31 @@ static func create_stone_texture() -> Texture2D:
 static func _create_grass_ground_texture() -> Texture2D:
 	# Small seamless procedural texture: subdued grass fibres and natural mottling.
 	# 128x128 keeps memory and import cost negligible; triplanar mapping avoids UV seams.
-	const texture_size := 128
+	const texture_size := 256
 	var image := Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
 	var broad := FastNoiseLite.new()
 	broad.seed = 61241
 	broad.frequency = 0.035
-	broad.fractal_octaves = 2
+	broad.fractal_octaves = 3
 	var fine := FastNoiseLite.new()
 	fine.seed = 61242
 	fine.frequency = 0.19
 	fine.fractal_octaves = 2
+	var micro := FastNoiseLite.new()
+	micro.seed = 61243
+	micro.frequency = 0.57
+	micro.fractal_octaves = 2
 	for y in range(texture_size):
 		for x in range(texture_size):
 			var broad_value := broad.get_noise_2d(float(x), float(y))
 			var fine_value := fine.get_noise_2d(float(x), float(y))
-			var fibre := 1.0 - smoothstep(0.025, 0.22, absf(sin(float(x) * 0.47 + sin(float(y) * 0.075) * 1.3)))
-			var variation := broad_value * 0.072 + fine_value * 0.048 - fibre * 0.095
+			var micro_value := micro.get_noise_2d(float(x), float(y))
+			var fibre := 1.0 - smoothstep(0.02, 0.20, absf(sin(float(x) * 0.47 + sin(float(y) * 0.075) * 1.3)))
+			var variation := broad_value * 0.082 + fine_value * 0.062 + micro_value * 0.028 - fibre * 0.115
 			image.set_pixel(x, y, Color(
-				clampf(0.82 + variation * 0.90, 0.58, 0.96),
-				clampf(0.91 + variation * 1.12, 0.64, 1.0),
-				clampf(0.72 + variation * 0.95, 0.48, 0.90),
+				clampf(0.80 + variation * 0.92, 0.54, 0.98),
+				clampf(0.89 + variation * 1.14, 0.60, 1.0),
+				clampf(0.69 + variation * 0.98, 0.44, 0.92),
 				1.0
 			))
 	image.generate_mipmaps()
