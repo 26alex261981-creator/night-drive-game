@@ -434,9 +434,45 @@ static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node) -> S
 	var body := StaticBody3D.new()
 	body.name = mesh_instance.name + "_Collision"
 	var shape := CollisionShape3D.new()
-	var trimesh := mesh_instance.mesh.create_trimesh_shape() as ConcavePolygonShape3D
-	if trimesh != null:
-		trimesh.backface_collision = true
+	var trimesh: ConcavePolygonShape3D = null
+	if mesh_instance.mesh != null:
+		trimesh = mesh_instance.mesh.create_trimesh_shape() as ConcavePolygonShape3D
+		# Godot can return null for procedurally generated surfaces when its
+		# automatic trimesh conversion rejects the surface. Rebuild the face
+		# list directly from the triangle arrays as a deterministic fallback.
+		if trimesh == null:
+			var faces := PackedVector3Array()
+			for surface_index in range(mesh_instance.mesh.get_surface_count()):
+				if mesh_instance.mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
+					continue
+				var arrays := mesh_instance.mesh.surface_get_arrays(surface_index)
+				var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+				if indices.is_empty():
+					for vertex_index in range(0, vertices.size() - 2, 3):
+						var a: Vector3 = vertices[vertex_index]
+						var b: Vector3 = vertices[vertex_index + 1]
+						var c: Vector3 = vertices[vertex_index + 2]
+						if (b - a).cross(c - a).length_squared() > 0.00000001:
+							faces.append(a)
+							faces.append(b)
+							faces.append(c)
+				else:
+					for index_offset in range(0, indices.size() - 2, 3):
+						var a: Vector3 = vertices[indices[index_offset]]
+						var b: Vector3 = vertices[indices[index_offset + 1]]
+						var c: Vector3 = vertices[indices[index_offset + 2]]
+						if (b - a).cross(c - a).length_squared() > 0.00000001:
+							faces.append(a)
+							faces.append(b)
+							faces.append(c)
+			if faces.size() >= 3:
+				trimesh = ConcavePolygonShape3D.new()
+				trimesh.set_faces(faces)
+		if trimesh != null:
+			trimesh.backface_collision = true
+		else:
+			push_error("ROAD COLLISION: failed to build trimesh for %s (surfaces=%d)." % [mesh_instance.name, mesh_instance.mesh.get_surface_count()])
 	shape.shape = trimesh
 	body.collision_layer = 1
 	body.collision_mask = 3
