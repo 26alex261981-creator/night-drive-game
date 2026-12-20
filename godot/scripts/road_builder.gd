@@ -247,12 +247,26 @@ static func _append_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector
 		surface.add_vertex(c)
 
 
+static func _sample_offset_strip_vertex(point: Vector3, offset: float, y_offset: float, terrain: TerrainBuilder, road_edge_offset: float, road_clearance: float, follow_road_surface: bool) -> Vector3:
+	var result := point
+	if terrain == null:
+		result.y += y_offset
+	elif follow_road_surface:
+		result.y = terrain.mesh_height_for_local_position(result) + road_clearance + y_offset
+	else:
+		var edge_offset := maxf(road_edge_offset, 0.0)
+		var fraction := clampf((absf(offset) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
+		var drop := lerpf(maxf(road_clearance - 0.08, 0.04), 0.025, fraction)
+		result.y = terrain.mesh_height_for_local_position(result) + drop
+	return result
+
+
 static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35, create_collision: bool = false, follow_road_surface: bool = false, strip_name: String = "") -> MeshInstance3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# Collidable shoulders are tessellated more finely in both directions.
-	# Their corner heights alone are not enough: a long/wide triangle can cross
-	# a DEM facet boundary and float above or cut below the rendered terrain.
+	# Fine cells are further split at their center and edge midpoints. Sampling
+	# these additional vertices limits interpolation error where a cell crosses
+	# one of the DEM's piecewise-triangle facet boundaries.
 	var longitudinal_step := 0.25 if create_collision else 0.5
 	var cross_section_subdivisions := 2 if create_collision else 1
 	for i in range(points.size() - 1):
@@ -274,35 +288,35 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 				var cross_t1 := float(cross_index + 1) / float(cross_section_subdivisions)
 				var offset_inner := lerpf(inner_offset, outer_offset, cross_t0)
 				var offset_outer := lerpf(inner_offset, outer_offset, cross_t1)
+				var mid_offset := (offset_inner + offset_outer) * 0.5
 				var a_inner := a + side * offset_inner
 				var a_outer := a + side * offset_outer
 				var b_inner := b + side * offset_inner
 				var b_outer := b + side * offset_outer
-				if terrain != null:
-					if follow_road_surface:
-						# Paint must sit just above the asphalt, not below it where it
-						# disappears into the road mesh or flickers with z-fighting.
-						var marking_clearance := road_clearance + y_offset
-						a_inner.y = terrain.mesh_height_for_local_position(a_inner) + marking_clearance
-						a_outer.y = terrain.mesh_height_for_local_position(a_outer) + marking_clearance
-						b_inner.y = terrain.mesh_height_for_local_position(b_inner) + marking_clearance
-						b_outer.y = terrain.mesh_height_for_local_position(b_outer) + marking_clearance
-					else:
-						var edge_offset := maxf(road_edge_offset, 0.0)
-						var inner_fraction := clampf((absf(offset_inner) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
-						var outer_fraction := clampf((absf(offset_outer) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
-						var inner_drop := lerpf(maxf(road_clearance - 0.08, 0.04), 0.025, inner_fraction)
-						var outer_drop := lerpf(maxf(road_clearance - 0.08, 0.04), 0.025, outer_fraction)
-						a_inner.y = terrain.mesh_height_for_local_position(a_inner) + inner_drop
-						a_outer.y = terrain.mesh_height_for_local_position(a_outer) + outer_drop
-						b_inner.y = terrain.mesh_height_for_local_position(b_inner) + inner_drop
-						b_outer.y = terrain.mesh_height_for_local_position(b_outer) + outer_drop
-				else:
-					a_inner.y += y_offset
-					a_outer.y += y_offset
-					b_inner.y += y_offset
-					b_outer.y += y_offset
-				_append_quad(surface, a_inner, a_outer, b_inner, b_outer, reverse)
+				var a_mid := a + side * mid_offset
+				var b_mid := b + side * mid_offset
+				var t_mid := (t0 + t1) * 0.5
+				var longitudinal_mid := segment_start.lerp(segment_end, t_mid)
+				var center := longitudinal_mid + side * mid_offset
+				var a_inner_mid := segment_start.lerp(segment_end, t0) + side * offset_inner
+				var a_outer_mid := segment_start.lerp(segment_end, t0) + side * offset_outer
+				var b_inner_mid := segment_start.lerp(segment_end, t1) + side * offset_inner
+				var b_outer_mid := segment_start.lerp(segment_end, t1) + side * offset_outer
+				a_inner = _sample_offset_strip_vertex(a_inner, offset_inner, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+				a_outer = _sample_offset_strip_vertex(a_outer, offset_outer, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+				b_inner = _sample_offset_strip_vertex(b_inner, offset_inner, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+				b_outer = _sample_offset_strip_vertex(b_outer, offset_outer, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+				a_mid = _sample_offset_strip_vertex(a_mid, mid_offset, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+				b_mid = _sample_offset_strip_vertex(b_mid, mid_offset, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+				a_inner_mid = _sample_offset_strip_vertex(a_inner_mid, offset_inner, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+				a_outer_mid = _sample_offset_strip_vertex(a_outer_mid, offset_outer, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+				b_inner_mid = _sample_offset_strip_vertex(b_inner_mid, offset_inner, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+				b_outer_mid = _sample_offset_strip_vertex(b_outer_mid, offset_outer, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+				center = _sample_offset_strip_vertex(center, mid_offset, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+				_append_quad(surface, a_inner, a_mid, a_inner_mid, center, reverse)
+				_append_quad(surface, a_mid, a_outer, center, a_outer_mid, reverse)
+				_append_quad(surface, a_inner_mid, center, b_inner, b_mid, reverse)
+				_append_quad(surface, center, a_outer_mid, b_mid, b_outer, reverse)
 	surface.generate_normals()
 	var mesh_instance := MeshInstance3D.new()
 	mesh_instance.name = strip_name if not strip_name.is_empty() else "RoadDetailStrip"
