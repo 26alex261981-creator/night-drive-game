@@ -49,7 +49,7 @@ func _run_checks() -> void:
 		_fail("Combined roadside tree mesh has no geometry.")
 		return
 	var tree_ground_positions: PackedVector3Array = trees.get_meta("tree_ground_positions", PackedVector3Array())
-	var clearance_polygons := NakhodkaContextBuilder._load_building_clearance_polygons(132.851921, 42.782296)
+	var clearance_polygons: Dictionary = context.get("building_clearance", {})
 	for tree_position in tree_ground_positions:
 		if terrain.slope_for_local_position(tree_position) > 0.63:
 			_fail("A roadside tree was placed on a steep DEM slope.")
