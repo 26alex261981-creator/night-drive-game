@@ -616,8 +616,33 @@ func _restart_at_checkpoint() -> void:
 			nearest_distance_squared = distance_squared
 			nearest_distance = accumulated_distance + segment_length * t
 		accumulated_distance += segment_length
-	var recovery_point := _sample_route(_route_points, nearest_distance)
-	var recovery_forward := _route_tangent(_route_points, nearest_distance)
+	# Try the nearest route point first, then nearby alternatives in both
+	# directions. Avoid recovering inside a roadside object or another car.
+	var total_route_distance := _route_length(_route_points)
+	var safe_recovery_distance := -1.0
+	for step_index in range(8):
+		var offset := float(step_index) * 5.0
+		var candidate_distances: Array[float] = [nearest_distance]
+		if step_index > 0:
+			candidate_distances = [
+				clampf(nearest_distance - offset, 0.0, total_route_distance),
+				clampf(nearest_distance + offset, 0.0, total_route_distance)
+			]
+		for candidate_distance in candidate_distances:
+			var candidate_point := _sample_route(_route_points, candidate_distance)
+			var candidate_forward := _route_tangent(_route_points, candidate_distance)
+			if candidate_forward.length_squared() < 0.5:
+				continue
+			if _is_start_slot_clear(candidate_point, candidate_forward, 0.0, _player):
+				safe_recovery_distance = candidate_distance
+				break
+		if safe_recovery_distance >= 0.0:
+			break
+	if safe_recovery_distance < 0.0:
+		push_warning("No collision-free road segment was found for vehicle recovery; keeping the current position.")
+		return
+	var recovery_point := _sample_route(_route_points, safe_recovery_distance)
+	var recovery_forward := _route_tangent(_route_points, safe_recovery_distance)
 	recovery_point.y = _terrain_builder.mesh_height_for_local_position(recovery_point) + _player.get_static_ride_height() + 0.10
 	_player.global_transform = Transform3D(Basis.looking_at(recovery_forward, Vector3.UP), recovery_point)
 	_player.linear_velocity = Vector3.ZERO
@@ -653,7 +678,7 @@ func _route_tangent(points: PackedVector3Array, target_distance: float) -> Vecto
 	tangent.y = 0.0
 	return tangent.normalized()
 
-func _is_start_slot_clear(center: Vector3, forward: Vector3, lane_offset: float) -> bool:
+func _is_start_slot_clear(center: Vector3, forward: Vector3, lane_offset: float, exclude_body: CollisionObject3D = null) -> bool:
 	var side := Vector3(-forward.z, 0.0, forward.x)
 	var car_position := center + side * lane_offset
 	var query := PhysicsShapeQueryParameters3D.new()
@@ -666,6 +691,8 @@ func _is_start_slot_clear(center: Vector3, forward: Vector3, lane_offset: float)
 	)
 	query.collision_mask = 1
 	query.margin = 0.02
+	if exclude_body != null and is_instance_valid(exclude_body):
+		query.exclude = [exclude_body.get_rid()]
 	var overlaps := get_world_3d().direct_space_state.intersect_shape(query, 16)
 	return overlaps.is_empty()
 
