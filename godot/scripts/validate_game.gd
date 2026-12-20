@@ -1048,7 +1048,7 @@ func _run_checks() -> void:
 		_fail("Vehicle recovery test could not access the terrain sampler.")
 		return
 	var recovered_ground: float = recovery_terrain.mesh_height_for_local_position(recovery_first_frame_position)
-	var expected_recovery_y: float = recovered_ground + honda_player.get_static_ride_height() + 0.10
+	var expected_recovery_y: float = recovered_ground + honda_player.get_static_ride_height() + 0.01
 	var recovery_height_error := recovery_first_frame_position.y - expected_recovery_y
 	print("GEVP RECOVERY TEST FIRST FRAME: lateral=%.3fm y=%.3f expected_y=%.3f height_error=%+.3fm velocity=%s speed=%.2fkm/h angular=%s upright=%.3f contacts=%d/4." % [recovered_distance, recovery_first_frame_position.y, expected_recovery_y, recovery_height_error, str(recovery_first_frame_velocity), recovery_first_frame_velocity.length() * 3.6, str(recovery_first_frame_angular), recovery_first_frame_upright, recovery_first_frame_contacts])
 	if recovered_distance > 0.20:
@@ -1062,8 +1062,17 @@ func _run_checks() -> void:
 	var recovery_second_frame_velocity := honda_player.linear_velocity
 	var recovery_second_frame_contacts := honda_player.get_wheel_contact_count()
 	var recovery_second_ground := recovery_terrain.mesh_height_for_local_position(recovery_second_frame_position)
-	var recovery_second_expected_y := recovery_second_ground + honda_player.get_static_ride_height() + 0.10
+	var recovery_second_expected_y := recovery_second_ground + honda_player.get_static_ride_height() + 0.01
 	print("GEVP RECOVERY TEST SECOND FRAME: position=%s y_error=%+.3fm speed=%.2fkm/h angular=%s upright=%.3f contacts=%d/4." % [str(recovery_second_frame_position), recovery_second_frame_position.y - recovery_second_expected_y, recovery_second_frame_velocity.length() * 3.6, str(honda_player.angular_velocity), honda_player.global_basis.y.dot(Vector3.UP), recovery_second_frame_contacts])
+	var recovery_wheel_diagnostics: Array[String] = []
+	for wheel in honda_player.wheel_array:
+		var wheel_hit_name := str(wheel.get_collider().name) if wheel.is_colliding() and wheel.get_collider() != null else "none"
+		var wheel_hit_distance := wheel.global_position.distance_to(wheel.get_collision_point()) if wheel.is_colliding() else -1.0
+		recovery_wheel_diagnostics.append("%s hit=%s distance=%.3fm spring=%.3fm hub=%s" % [wheel.name, wheel_hit_name, wheel_hit_distance, wheel.spring_current_length, str(wheel.global_position)])
+	print("GEVP RECOVERY WHEELS: [%s]." % "; ".join(recovery_wheel_diagnostics))
+	if recovery_second_frame_contacts < 4:
+		_fail("Vehicle recovery must settle all four GEVP wheel raycasts onto the road; got %d/4." % recovery_second_frame_contacts)
+		return
 	print("GEVP RECOVERY TEST RESULT: PASS; first_frame_lateral=%.3fm first_frame_height_error=%+.3fm." % [recovered_distance, recovery_height_error])
 
 	var player_start := honda_player.global_position
