@@ -37,6 +37,10 @@ var _grade_smoothing_segment_lengths := PackedFloat32Array()
 var _grade_smoothing_distances := PackedFloat32Array()
 var _grade_smoothing_corrections := PackedFloat32Array()
 var _grade_smoothing_ready := false
+var _grade_smoothing_min_x := INF
+var _grade_smoothing_max_x := -INF
+var _grade_smoothing_min_z := INF
+var _grade_smoothing_max_z := -INF
 
 func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route_points: PackedVector3Array = PackedVector3Array()) -> Dictionary:
 	_tiles.clear()
@@ -371,6 +375,10 @@ func _configure_cement_plant_grade_smoothing(route_points: PackedVector3Array) -
 	_grade_smoothing_distances.clear()
 	_grade_smoothing_corrections.clear()
 	_grade_smoothing_ready = false
+	_grade_smoothing_min_x = INF
+	_grade_smoothing_max_x = -INF
+	_grade_smoothing_min_z = INF
+	_grade_smoothing_max_z = -INF
 	if route_points.size() < 2:
 		return
 
@@ -387,6 +395,10 @@ func _configure_cement_plant_grade_smoothing(route_points: PackedVector3Array) -
 			_grade_smoothing_segment_ends.append(b)
 			_grade_smoothing_segment_distances.append(route_distance)
 			_grade_smoothing_segment_lengths.append(segment_length)
+			_grade_smoothing_min_x = minf(_grade_smoothing_min_x, minf(a.x, b.x) - GRADE_SMOOTHING_LATERAL_FADE_M)
+			_grade_smoothing_max_x = maxf(_grade_smoothing_max_x, maxf(a.x, b.x) + GRADE_SMOOTHING_LATERAL_FADE_M)
+			_grade_smoothing_min_z = minf(_grade_smoothing_min_z, minf(a.z, b.z) - GRADE_SMOOTHING_LATERAL_FADE_M)
+			_grade_smoothing_max_z = maxf(_grade_smoothing_max_z, maxf(a.z, b.z) + GRADE_SMOOTHING_LATERAL_FADE_M)
 		route_distance = segment_end_distance
 
 	if _grade_smoothing_segment_starts.is_empty():
@@ -447,6 +459,10 @@ func _sample_horizontal_route(points: PackedVector3Array, target_distance: float
 
 func _grade_correction_for_local_position(local_position: Vector3) -> float:
 	if not _grade_smoothing_ready or _grade_smoothing_distances.is_empty() or _grade_smoothing_segment_starts.is_empty():
+		return 0.0
+	# The correction is strictly local to a short road section. Most DEM vertices
+	# are far outside this bounding box, so skip the segment search entirely.
+	if local_position.x < _grade_smoothing_min_x or local_position.x > _grade_smoothing_max_x or local_position.z < _grade_smoothing_min_z or local_position.z > _grade_smoothing_max_z:
 		return 0.0
 	var nearest_distance := INF
 	var nearest_route_distance := -1.0
