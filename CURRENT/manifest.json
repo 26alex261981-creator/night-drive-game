@@ -16,7 +16,8 @@
     },
     "integration_base_branch": "fix/reverse-audio-rideheight-controls",
     "active_work_branch": "feature/road-grounding-environment-textures",
-    "active_work_commit_sha": "706db644efc66838a297880f0e5cb69c746d32dc",
+    "last_code_change_sha": "706db644efc66838a297880f0e5cb69c746d32dc",
+    "head_resolution_rule": "Resolve the current branch HEAD directly from GitHub at the start of every session; documentation commits may advance HEAD without changing game code.",
     "pull_request": 15,
     "main_branch_policy": "DO_NOT_MODIFY_WITHOUT_EXPLICIT_APPROVAL",
     "old_branches_policy": "Historical only; never use as source without explicit file/history comparison"
