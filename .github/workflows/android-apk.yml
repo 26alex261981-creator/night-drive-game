@@ -2,7 +2,7 @@ name: Godot Android APK
 
 on:
   push:
-    branches: [experiment/easy-vehicle-physics, fix/camera-physics-collisions, work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, release/clean-start-screen-and-gameplay]
+    branches: [experiment/easy-vehicle-physics, fix/reverse-audio-rideheight-controls, fix/mobile-back-and-vehicle-ride-height, fix/camera-physics-collisions, work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, release/clean-start-screen-and-gameplay]
     paths:
       - "godot/**"
       - ".github/workflows/android-apk.yml"
@@ -253,7 +253,7 @@ jobs:
 
       - name: Publish APK on GitHub Releases
         uses: softprops/action-gh-release@v2
-        if: github.ref == 'refs/heads/work/dec18-baseline' || github.ref == 'refs/heads/godot-dev' || github.ref == 'refs/heads/fix/camera-physics-collisions'
+        if: github.ref == 'refs/heads/fix/reverse-audio-rideheight-controls' || github.ref == 'refs/heads/work/dec18-baseline' || github.ref == 'refs/heads/godot-dev' || github.ref == 'refs/heads/fix/camera-physics-collisions'
         with:
           tag_name: android-latest
           name: NakhodkaRoadRace Android APK

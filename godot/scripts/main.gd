@@ -47,11 +47,7 @@ func _ready() -> void:
 		route_points[i].y = terrain_builder.mesh_height_for_local_position(route_points[i]) + 0.468
 	_route_points = route_points
 
-	var asphalt := StandardMaterial3D.new()
-	asphalt.albedo_color = Color(0.12, 0.13, 0.14)
-	asphalt.roughness = 0.94
-	asphalt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var asphalt := RoadBuilder.create_asphalt_material()
 	var road := RoadBuilder.build_road(route_points, ROAD_WIDTH, 0.018, asphalt, terrain_builder, 0.45)
 	road.name = "CanonicalRoadCenterline"
 	add_child(road)
@@ -99,6 +95,13 @@ func _setup_environment() -> void:
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	# A very light distance haze separates the far forest from the road without
+	# washing out nearby cars, roadside details or the playable driving area.
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.62, 0.70, 0.72)
+	environment.fog_density = 0.00055
+	environment.fog_sky_affect = 0.22
+	environment.fog_aerial_perspective = 0.18
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	world.environment = environment
 	add_child(world)
@@ -634,7 +637,9 @@ func _build_touch_controls() -> void:
 	_add_hold_button(root, "ГАЗ", "accelerate", Vector2(-112, -208), Vector2(94, 94), true)
 	_add_hold_button(root, "ТОРМОЗ", "brake", Vector2(-216, -112), Vector2(94, 82), true)
 	_add_hold_button(root, "РУЧНИК", "handbrake", Vector2(-112, -104), Vector2(94, 72), true)
+	_add_hold_button(root, "ЗАДНИЙ ХОД", "reverse", Vector2(-216, -208), Vector2(94, 82), true)
 	_add_restart_touch_button(root)
+	_add_back_touch_button(root)
 
 func _add_restart_touch_button(root: Control) -> void:
 	var button := Button.new()
@@ -652,6 +657,37 @@ func _add_restart_touch_button(root: Control) -> void:
 	button.modulate = Color(1.0, 1.0, 1.0, 0.78)
 	button.pressed.connect(_restart_at_checkpoint)
 	root.add_child(button)
+
+
+func _add_back_touch_button(root: Control) -> void:
+	# Keep the menu action in the upper-left corner, away from throttle/brake.
+	var button := Button.new()
+	button.name = "BackToVehicleSelection"
+	button.text = "МЕНЮ"
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(92, 48)
+	button.size = Vector2(92, 48)
+	button.anchor_left = 0.0
+	button.anchor_right = 0.0
+	button.offset_left = 24
+	button.offset_right = 116
+	button.offset_top = 24
+	button.offset_bottom = 72
+	button.add_theme_font_size_override("font_size", 16)
+	button.modulate = Color(1.0, 1.0, 1.0, 0.82)
+	button.pressed.connect(_return_to_vehicle_selection)
+	root.add_child(button)
+
+func _return_to_vehicle_selection() -> void:
+	# Reload the main scene to safely release the race HUD, vehicles, AI and
+	# checkpoint nodes, then rebuild the existing vehicle-selection screen.
+	get_tree().reload_current_scene()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and _race_setup_complete:
+		_return_to_vehicle_selection()
+		get_viewport().set_input_as_handled()
+
 
 func _add_hold_button(root: Control, caption: String, action: String, offset: Vector2, button_size: Vector2, right_side: bool) -> void:
 	var button := Button.new()

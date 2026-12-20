@@ -77,6 +77,30 @@ func _run_checks() -> void:
 		_fail("Guardrail support posts were not generated.")
 		return
 
+	# Curved asphalt must be one connected strip: neighbouring cross-sections
+	# share exact edge vertices, with no cracks at source-route bends.
+	var continuous_road := RoadBuilder.build_road(curved_points, 6.0, 0.12, material)
+	if continuous_road.mesh == null or continuous_road.mesh.get_surface_count() == 0:
+		_fail("Continuous curved road mesh was not generated.")
+		return
+	var continuous_arrays := continuous_road.mesh.surface_get_arrays(0)
+	var continuous_vertices: PackedVector3Array = continuous_arrays[Mesh.ARRAY_VERTEX]
+	if continuous_vertices.size() < 12 or continuous_vertices.size() % 6 != 0:
+		_fail("Curved road mesh has an invalid triangle sequence.")
+		return
+	var road_quad_count := int(continuous_vertices.size() / 6)
+	for quad_index in range(road_quad_count - 1):
+		var vertex_offset := quad_index * 6
+		var next_offset := (quad_index + 1) * 6
+		if not continuous_vertices[vertex_offset + 1].is_equal_approx(continuous_vertices[next_offset]):
+			_fail("Curved road left edge has a gap between adjacent quads.")
+			return
+		if not continuous_vertices[vertex_offset + 5].is_equal_approx(continuous_vertices[next_offset + 2]):
+			_fail("Curved road right edge has a gap between adjacent quads.")
+			return
+	continuous_road.free()
+	print("ROAD CONTINUITY: %d connected curved asphalt quads; shared edges verified." % road_quad_count)
+
 	var road_shape := road_collision.get_child(0) as CollisionShape3D
 	if road_shape == null or road_shape.shape == null or not (road_shape.shape is ConcavePolygonShape3D):
 		_fail("Road mesh collision was not generated.")
@@ -122,6 +146,23 @@ func _run_checks() -> void:
 	if car._wheel_nodes.size() != 4:
 		_fail("Subaru controller must retain four independent physics wheel probes.")
 		return
+	if car._engine_audio_player == null or not car._engine_audio_player.playing:
+		_fail("Subaru recorded engine audio did not initialize.")
+		return
+	if not (car._engine_audio_player.stream is AudioStreamOggVorbis) or car._engine_audio_player.stream.resource_path != "res://audio/engines/subaru_levorg_engine_loop.ogg" or not car._engine_audio_player.stream.loop:
+		_fail("Subaru controller must play its own looping recorded engine sound.")
+		return
+	car._reverse_requested = true
+	car.process_transmission()
+	if car.current_gear != -1 or car.get_gear_ratio(car.current_gear) >= 0.0:
+		_fail("Subaru reverse request did not select a negative reverse gear ratio.")
+		return
+	car._reverse_requested = false
+	car.process_transmission()
+	if car.current_gear != 1 or car.get_gear_ratio(car.current_gear) <= 0.0:
+		_fail("Subaru forward CVT did not restore after reverse was released.")
+		return
+	print("VEHICLE AUDIO/REVERSE: Subaru generator active; reverse and forward ratios verified; visual offset=%.3fm" % car._model_root.position.y)
 	if car._tail_lamp_shader_materials.is_empty():
 		_fail("Subaru original rear lamp shader was not initialized.")
 		return
@@ -176,11 +217,18 @@ func _run_checks() -> void:
 		_fail("Honda GLB front registration plate mesh is missing.")
 		return
 	var honda_lighting_car := VehicleController.new()
+	honda_lighting_car.configure_vehicle(true)
 	honda_lighting_car.vehicle_model_scene = honda_scene
 	honda_lighting_car.enable_camera = false
 	test_root.add_child(honda_lighting_car)
 	if honda_lighting_car._tail_lamp_materials.is_empty() or honda_lighting_car._tail_lamp_shader_materials.is_empty():
 		_fail("Honda original rear red/clear lamp materials were not initialized.")
+		return
+	if honda_lighting_car._engine_audio_player == null or not honda_lighting_car._engine_audio_player.playing:
+		_fail("Honda recorded engine audio did not initialize.")
+		return
+	if not (honda_lighting_car._engine_audio_player.stream is AudioStreamOggVorbis) or honda_lighting_car._engine_audio_player.stream.resource_path != "res://audio/engines/honda_crz_engine_loop.ogg" or not honda_lighting_car._engine_audio_player.stream.loop:
+		_fail("Honda controller must play its own looping recorded engine sound.")
 		return
 	honda_lighting_car._update_lighting_for_drive_state(0.0, 0.0, 0.0)
 	if honda_lighting_car.brake_lights_active or honda_lighting_car.reverse_lights_active:
@@ -400,8 +448,38 @@ func _run_checks() -> void:
 	if race.get_node_or_null("CanonicalRoadCenterline_Collision") == null:
 		_fail("Actual race scene did not build road collision.")
 		return
-	if race.get_node_or_null("DEM_Terrain_15_Offline") == null:
+	var terrain_surface := race.get_node_or_null("DEM_Terrain_15_Offline") as MeshInstance3D
+	if terrain_surface == null:
 		_fail("Actual race scene did not build bundled offline DEM terrain.")
+		return
+	var terrain_material := terrain_surface.material_override as ShaderMaterial
+	if terrain_material == null or terrain_material.shader == null:
+		_fail("DEM terrain must use the grass/stone triplanar blend shader.")
+		return
+	var grass_texture := terrain_material.get_shader_parameter("grass_texture") as Texture2D
+	var stone_texture := terrain_material.get_shader_parameter("stone_texture") as Texture2D
+	if grass_texture == null or grass_texture.get_width() != 128 or grass_texture.get_height() != 128:
+		_fail("DEM terrain must use the lightweight 128x128 procedural grass texture.")
+		return
+	if stone_texture == null or stone_texture.get_width() != 128 or stone_texture.get_height() != 128:
+		_fail("DEM terrain must use the lightweight 128x128 procedural exposed-stone texture.")
+		return
+	var grass_image := grass_texture.get_image()
+	var grass_minimum := 1.0
+	var grass_maximum := 0.0
+	for grass_y in range(grass_image.get_height()):
+		for grass_x in range(grass_image.get_width()):
+			var grass_pixel := grass_image.get_pixel(grass_x, grass_y)
+			var grass_luminance := (grass_pixel.r + grass_pixel.g + grass_pixel.b) / 3.0
+			grass_minimum = minf(grass_minimum, grass_luminance)
+			grass_maximum = maxf(grass_maximum, grass_luminance)
+	if grass_maximum - grass_minimum < 0.035 or not terrain_material.shader.code.contains("triplanar_sample") or not terrain_material.shader.code.contains("COLOR.a"):
+		_fail("Grass/stone terrain shader must blend detailed textures with a slope mask.")
+		return
+	var roadside_rock_texture := TerrainBuilder.create_stone_texture()
+	if roadside_rock_texture == null or roadside_rock_texture.get_width() != 128 or roadside_rock_texture.get_height() != 128:
+		_fail("Roadside rock material must have a lightweight procedural mineral texture.")
+		return
 	var roadside_grass := race.get_node_or_null("RoadsideGrassTufts") as MultiMeshInstance3D
 	var roadside_shrubs := race.get_node_or_null("RoadsideShrubClusters") as MultiMeshInstance3D
 	var roadside_rocks := race.get_node_or_null("RoadsideRockOutcrops") as MultiMeshInstance3D
@@ -415,6 +493,10 @@ func _run_checks() -> void:
 		return
 	if roadside_rocks == null or roadside_rocks.multimesh == null or roadside_rocks.multimesh.instance_count < 10:
 		_fail("Roadside low-poly rock outcrops were not generated.")
+		return
+	var roadside_rock_material := roadside_rocks.material_override as StandardMaterial3D
+	if roadside_rock_material == null or roadside_rock_material.albedo_texture == null or not roadside_rock_material.uv1_triplanar:
+		_fail("Roadside rock outcrops must use the shared procedural stone texture with triplanar mapping.")
 		return
 	for scenery_item in [roadside_grass, roadside_shrubs, roadside_rocks]:
 		if not scenery_item.multimesh.use_colors:
@@ -476,6 +558,34 @@ func _run_checks() -> void:
 	if asphalt_material == null or asphalt_material.cull_mode != BaseMaterial3D.CULL_DISABLED:
 		_fail("Asphalt material must render from either side to prevent disappearing road surfaces.")
 		return
+	var asphalt_texture := asphalt_material.albedo_texture as Texture2D
+	if asphalt_texture == null or asphalt_texture.get_width() < 256 or asphalt_texture.get_height() < 256:
+		_fail("Race asphalt is missing its generated aggregate texture.")
+		return
+	var asphalt_image := asphalt_texture.get_image()
+	var crack_pixel_count := 0
+	for pixel_y in range(asphalt_image.get_height()):
+		for pixel_x in range(asphalt_image.get_width()):
+			if asphalt_image.get_pixel(pixel_x, pixel_y).r < 0.10:
+				crack_pixel_count += 1
+	if crack_pixel_count < 8:
+		_fail("Race asphalt texture has no visible fine crack detail.")
+		return
+	var race_road_details := race.get_node_or_null("RoadDetails") as Node3D
+	if race_road_details == null:
+		_fail("Race road markings container is missing.")
+		return
+	var race_centre_line := race_road_details.find_child("BrokenCentreLine", true, false) as MeshInstance3D
+	var race_left_edge_line := race_road_details.find_child("LeftSolidEdgeLine", true, false) as MeshInstance3D
+	var race_right_edge_line := race_road_details.find_child("RightSolidEdgeLine", true, false) as MeshInstance3D
+	if race_centre_line == null or race_centre_line.mesh == null or race_left_edge_line == null or race_left_edge_line.mesh == null or race_right_edge_line == null or race_right_edge_line.mesh == null:
+		_fail("Broken centre line and both solid road-edge markings must be present.")
+		return
+	var asphalt_uvs: PackedVector2Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	if asphalt_uvs.is_empty() or asphalt_uvs.size() != actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size():
+		_fail("Race asphalt texture UVs are missing or do not match the road vertices.")
+		return
+	print("ASPHALT MATERIAL: seamless aggregate, subtle hairline cracks, continuous UVs and three road-marking runs verified.")
 	if not actual_road.visible or asphalt_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
 		_fail("Asphalt must be visible and unlit on the mobile renderer.")
 		return
@@ -498,8 +608,8 @@ func _run_checks() -> void:
 	var upward_ratio := float(upward_normal_count) / float(road_normals.size())
 	var positive_ratio := float(positive_normal_count) / float(road_normals.size())
 	print("ASPHALT NORMAL DIAGNOSTIC: vertices=%d upward=%.3f positive=%.3f min_y=%.3f max_y=%.3f" % [road_normals.size(), upward_ratio, positive_ratio, minimum_normal_y, maximum_normal_y])
-	if positive_ratio < 0.95:
-		_fail("Asphalt mesh normals have downward-facing majority; upward=%.3f positive=%.3f." % [upward_ratio, positive_ratio])
+	if positive_ratio < 0.999 or minimum_normal_y <= 0.0:
+		_fail("Asphalt mesh contains folded or downward-facing triangles; upward=%.3f positive=%.3f min_normal_y=%.3f." % [upward_ratio, positive_ratio, minimum_normal_y])
 		return
 	await physics_frame
 	var road_route_for_probe: PackedVector3Array = race.get("_route_points")
@@ -522,6 +632,23 @@ func _run_checks() -> void:
 	if minimum_road_clearance < 0.30:
 		_fail("Asphalt mesh intersects the DEM terrain; minimum clearance %.3f m." % minimum_road_clearance)
 		return
+	# The mapped roadside vegetation must use generated detail textures, not
+	# the old single-colour primitive-only materials.
+	var tree_trunks := race.get_node_or_null("RoadsideTreeTrunks") as MeshInstance3D
+	var tree_canopy := race.get_node_or_null("RoadsideForestCanopies_0") as MeshInstance3D
+	var conifer_canopy := race.get_node_or_null("RoadsideConifers_0") as MeshInstance3D
+	var shrub_clusters := race.get_node_or_null("RoadsideShrubClusters") as MultiMeshInstance3D
+	if tree_trunks == null or tree_canopy == null or conifer_canopy == null or shrub_clusters == null:
+		_fail("Detailed roadside tree, conifer and shrub meshes were not generated.")
+		return
+	var bark_material := tree_trunks.material_override as StandardMaterial3D
+	var leaf_material := tree_canopy.material_override as StandardMaterial3D
+	var pine_material := conifer_canopy.material_override as StandardMaterial3D
+	var shrub_material := shrub_clusters.material_override as StandardMaterial3D
+	if bark_material == null or bark_material.albedo_texture == null or leaf_material == null or leaf_material.albedo_texture == null or pine_material == null or pine_material.albedo_texture == null or shrub_material == null or shrub_material.albedo_texture == null:
+		_fail("Procedural bark, leaf, conifer and shrub detail textures failed to initialize.")
+		return
+	print("FOLIAGE TEXTURES: bark, deciduous leaves, conifers and shrubs have generated detail maps.")
 	if race.get_node_or_null("VehicleSelection") == null:
 		_fail("Actual race scene did not show the vehicle selection screen.")
 		return
@@ -817,6 +944,14 @@ func _run_checks() -> void:
 
 	print("GEVP RACE SCENE OK: four raycast wheels, calculated springs/dampers, ABS/TCS/stability, Honda FWD, Subaru AWD, imported GLBs and mobile touch input.")
 	print("GAME SMOKE TEST OK: road/terrain checks, offline world, both production vehicle profiles and GEVP physics initialized.")
+	# Stop every vehicle generator before releasing the fixture tree. Some test
+	# vehicles are retained by race-scene references until the root is released.
+	for vehicle_node in root.find_children("*", "VehicleController", true, false):
+		vehicle_node.call("_release_engine_audio")
+	# Explicitly release every fixture and instantiated race node before SceneTree shutdown.
+	test_root.free()
+	# Let AudioServer finish releasing stopped generator playbacks before ObjectDB cleanup.
+	await create_timer(0.2).timeout
 	quit(0)
 
 func _run_bump_recovery_test(parent: Node3D, use_honda: bool, test_x: float) -> bool:

@@ -19,6 +19,9 @@ var ai_throttle := 0.0
 var ai_brake := 0.0
 var ai_handbrake := false
 var touch_actions: Dictionary = {}
+var _reverse_requested := false
+var _engine_audio_player: AudioStreamPlayer3D
+var _engine_audio_smoothed_rpm := 0.0
 
 var _camera: Camera3D
 var _model_root: Node3D
@@ -90,6 +93,7 @@ func configure_vehicle(use_honda: bool) -> void:
 	# Preserve the previous game design's realistic road-car speed ceiling.
 	max_speed_kmh = 190.0
 	# The GEVP transmission is driven as a continuously variable ratio below.
+	reverse_ratio = 2.8
 	automatic_transmission = false
 	current_gear = 1
 	requested_gear = 1
@@ -128,13 +132,16 @@ func _calculate_cvt_ratio(forward_speed_mps: float, throttle: float) -> float:
 	return clampf(target_rpm / (wheel_rpm * final_drive), cvt_ratio_min, cvt_ratio_max)
 
 func process_transmission() -> void:
-	# Keep one forward ratio and continuously vary it to hold the target engine RPM.
-	# Reverse is intentionally not implemented in this game.
+	# A single continuously-variable forward ratio plus the GEVP reverse ratio.
 	if gear_ratios.is_empty():
 		gear_ratios.append(cvt_ratio_max)
-	current_gear = 1
-	requested_gear = 1
 	gear_ratios[0] = _calculate_cvt_ratio(absf(local_velocity.z), throttle_amount)
+	if _reverse_requested:
+		current_gear = -1
+		requested_gear = -1
+	else:
+		current_gear = 1
+		requested_gear = 1
 
 func _build_torque_curve() -> void:
 	var curve := Curve.new()
@@ -157,6 +164,16 @@ func _build_torque_curve() -> void:
 		curve.add_point(Vector2(1.0, 0.78))
 	torque_curve = curve
 
+func _release_engine_audio() -> void:
+	# Release the vehicle-specific recorded engine stream when the car is removed.
+	if is_instance_valid(_engine_audio_player):
+		_engine_audio_player.stop()
+		_engine_audio_player.stream = null
+	_engine_audio_player = null
+
+func _exit_tree() -> void:
+	_release_engine_audio()
+
 func _ready() -> void:
 	if not _profile_configured:
 		configure_vehicle(false)
@@ -176,6 +193,7 @@ func _ready() -> void:
 	# rates, axle coupling, differential and brake distribution.
 	super._ready()
 	_seed_initial_suspension_state()
+	_setup_engine_audio()
 
 func _seed_initial_suspension_state() -> bool:
 	# GEVP's default Wheel.previous_compression is zero. If the car spawns already
@@ -259,7 +277,9 @@ func _attach_vehicle_model() -> void:
 		return
 	_model_root = Node3D.new()
 	_model_root.name = "VehicleModel"
-	_model_root.position.y = -0.35
+	# Align the lowest point of the imported model (including its visible tires)
+	# with the actual static tire contact height. This corrects GLB origin differences
+	# without moving the GEVP chassis, raycasts, springs or collision geometry.
 	_model_root.rotation.y = model_yaw_offset
 	add_child(_model_root)
 	var instance := vehicle_model_scene.instantiate()
@@ -267,6 +287,27 @@ func _attach_vehicle_model() -> void:
 		_model_root.add_child(instance)
 		_model_body = instance
 		_setup_vehicle_lighting(instance)
+		var combined_bounds := AABB()
+		var has_bounds := false
+		for mesh_node in instance.find_children("*", "MeshInstance3D", true, false):
+			var mesh_instance := mesh_node as MeshInstance3D
+			if mesh_instance == null or mesh_instance.mesh == null:
+				continue
+			var relative_transform := _model_root.global_transform.affine_inverse() * mesh_instance.global_transform
+			var mesh_bounds: AABB = mesh_instance.get_aabb()
+			for corner_index in range(8):
+				var corner := relative_transform * mesh_bounds.get_endpoint(corner_index)
+				if not has_bounds:
+					combined_bounds = AABB(corner, Vector3.ZERO)
+					has_bounds = true
+				else:
+					combined_bounds = combined_bounds.expand(corner)
+		if has_bounds:
+			_model_root.position.y = -get_static_ride_height() - combined_bounds.position.y + 0.015
+			print("VEHICLE VISUAL ALIGN: %s bounds_min_y=%.3f target_min_y=%.3f model_offset_y=%.3f" % [instance.name, combined_bounds.position.y, -get_static_ride_height(), _model_root.position.y])
+		else:
+			_model_root.position.y = -0.05
+			push_warning("Vehicle visual bounds unavailable; using fallback model offset.")
 		print("GEVP: attached imported vehicle model: ", instance.name)
 
 func _setup_vehicle_lighting(candidate: Node3D) -> void:
@@ -405,6 +446,7 @@ func _physics_process(delta: float) -> void:
 	var throttle := 0.0
 	var brake := 0.0
 	var handbrake := 0.0
+	var reverse_strength := 0.0
 	if ai_controlled:
 		steer = ai_steer
 		throttle = ai_throttle
@@ -415,13 +457,53 @@ func _physics_process(delta: float) -> void:
 		throttle = maxf(Input.get_action_strength("accelerate"), float(touch_actions.get("accelerate", 0.0)))
 		brake = maxf(Input.get_action_strength("brake"), float(touch_actions.get("brake", 0.0)))
 		handbrake = maxf(Input.get_action_strength("handbrake"), float(touch_actions.get("handbrake", 0.0)))
+		reverse_strength = maxf(Input.get_action_strength("reverse"), float(touch_actions.get("reverse", 0.0)))
 	steering_input = clampf(steer, -1.0, 1.0)
-	var forward_speed_kmh := absf(linear_velocity.dot(-global_basis.z)) * 3.6
+	var signed_forward_speed := linear_velocity.dot(-global_basis.z)
+	# Holding reverse first brakes a car that is still moving forward. Reverse
+	# engages only below walking speed, avoiding an abrupt drivetrain direction swap.
+	_reverse_requested = not ai_controlled and reverse_strength > 0.05 and signed_forward_speed <= 1.2
+	if reverse_strength > 0.05:
+		if signed_forward_speed > 1.2:
+			throttle = 0.0
+			brake = maxf(brake, reverse_strength)
+		else:
+			throttle = reverse_strength
+	var forward_speed_kmh := absf(signed_forward_speed) * 3.6
 	throttle_input = clampf(throttle, 0.0, 1.0) * _calculate_speed_limiter(forward_speed_kmh)
 	brake_input = clampf(brake, 0.0, 1.0)
 	handbrake_input = clampf(handbrake, 0.0, 1.0)
 	_update_lighting_for_drive_state(brake_input, throttle_input, forward_speed_kmh)
 	super._physics_process(delta)
+
+func _setup_engine_audio() -> void:
+	var engine_path := "res://audio/engines/honda_crz_engine_loop.ogg" if vehicle_profile == VehicleProfile.HONDA_CRZ else "res://audio/engines/subaru_levorg_engine_loop.ogg"
+	if not ResourceLoader.exists(engine_path):
+		push_warning("Vehicle-specific engine recording is missing: " + engine_path)
+		return
+	var engine_stream := load(engine_path) as AudioStreamOggVorbis
+	if engine_stream == null:
+		push_warning("Vehicle-specific engine recording could not be loaded: " + engine_path)
+		return
+	engine_stream.loop = true
+	_engine_audio_player = AudioStreamPlayer3D.new()
+	_engine_audio_player.name = "RecordedEngineAudio"
+	_engine_audio_player.stream = engine_stream
+	_engine_audio_player.volume_db = -7.0 if not ai_controlled else -13.0
+	_engine_audio_player.unit_size = 12.0
+	_engine_audio_player.max_distance = 180.0
+	_engine_audio_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(_engine_audio_player)
+	_engine_audio_player.play()
+	_engine_audio_smoothed_rpm = idle_rpm
+	print("RECORDED ENGINE AUDIO READY: %s (%s)" % [name, "Honda CR-Z" if vehicle_profile == VehicleProfile.HONDA_CRZ else "Subaru Levorg"])
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(_engine_audio_player):
+		return
+	_engine_audio_smoothed_rpm = lerpf(_engine_audio_smoothed_rpm, maxf(motor_rpm, idle_rpm), 0.12)
+	var rpm_factor := clampf((_engine_audio_smoothed_rpm - idle_rpm) / maxf(max_rpm - idle_rpm, 1.0), 0.0, 1.0)
+	_engine_audio_player.pitch_scale = lerpf(0.82, 1.55, rpm_factor)
 
 func _update_lighting_for_drive_state(braking_input: float, throttle: float, _signed_speed_kmh: float) -> void:
 	# Negative drive input remains the playable reverse gear. It must never
