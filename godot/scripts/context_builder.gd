@@ -19,6 +19,9 @@ const ROAD_WIDTHS := {
 }
 
 static func build_context(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node, route_points: PackedVector3Array) -> Dictionary:
+	var context_started := Time.get_ticks_msec()
+	var stage_started := context_started
+	print("OFFLINE CONTEXT: starting OSM road layer build")
 	var file := FileAccess.open(CONTEXT_PATH, FileAccess.READ)
 	if file == null:
 		return {"ok": false, "error": "Не найден локальный слой дорог: " + CONTEXT_PATH}
@@ -73,10 +76,19 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 		built += 1
 
 	parent.add_child(root)
+	print("OFFLINE CONTEXT: mapped roads complete: %d segments in %.2fs" % [built, float(Time.get_ticks_msec() - stage_started) / 1000.0])
+	stage_started = Time.get_ticks_msec()
 	var building_count := _build_buildings(origin_lon, origin_lat, terrain, parent)
+	print("OFFLINE CONTEXT: buildings complete: %d in %.2fs" % [building_count, float(Time.get_ticks_msec() - stage_started) / 1000.0])
+	stage_started = Time.get_ticks_msec()
 	var building_clearance := _load_building_clearance_polygons(origin_lon, origin_lat)
+	print("OFFLINE CONTEXT: building clearance index complete in %.2fs" % (float(Time.get_ticks_msec() - stage_started) / 1000.0))
+	stage_started = Time.get_ticks_msec()
 	var vegetation_count := _build_roadside_vegetation(route_points, terrain, parent, building_clearance)
+	print("OFFLINE CONTEXT: roadside trees complete: %d in %.2fs" % [vegetation_count, float(Time.get_ticks_msec() - stage_started) / 1000.0])
+	stage_started = Time.get_ticks_msec()
 	var ground_cover := _build_ground_cover(route_points, terrain, parent, building_clearance)
+	print("OFFLINE CONTEXT: ground cover complete in %.2fs; total context %.2fs" % [float(Time.get_ticks_msec() - stage_started) / 1000.0, float(Time.get_ticks_msec() - context_started) / 1000.0])
 	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "shrubs": ground_cover.shrubs, "rocks": ground_cover.rocks, "leaf_litter": ground_cover.leaf_litter, "moss": ground_cover.moss, "ferns": ground_cover.ferns, "deadwood": ground_cover.deadwood, "stumps": ground_cover.stumps, "building_clearance": building_clearance, "root": root}
 
 static func _build_buildings(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node) -> int:
