@@ -275,7 +275,7 @@ void fragment() {
 
 static func create_stone_texture() -> Texture2D:
 	# Layered mineral grain, fine fractures and restrained warm/cool stone variation.
-	const texture_size := 128
+	const texture_size := 512
 	var broad := FastNoiseLite.new()
 	broad.seed = 73191
 	broad.frequency = 0.038
@@ -302,9 +302,9 @@ static func create_stone_texture() -> Texture2D:
 
 
 static func _create_grass_ground_texture() -> Texture2D:
-	# Small seamless procedural texture: subdued grass fibres and natural mottling.
-	# 128x128 keeps memory and import cost negligible; triplanar mapping avoids UV seams.
-	const texture_size := 256
+	# Higher-resolution procedural ground texture: grass fibres and natural mottling.
+	# Mipmaps and triplanar mapping keep detail stable on mobile and avoid UV seams.
+	const texture_size := 512
 	var image := Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
 	var broad := FastNoiseLite.new()
 	broad.seed = 61241
