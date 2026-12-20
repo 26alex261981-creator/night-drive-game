@@ -5,7 +5,7 @@ const SHOULDER_WIDTH := 1.25
 const MARKING_Y := 0.010
 const SHOULDER_Y := 0.012
 
-static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24) -> MeshInstance3D:
+static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "RoadSurface"
 	if points.size() < 2:
@@ -17,8 +17,22 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	var total_length := _total_length(points)
 	if total_length < 0.05:
 		return instance
-	var sample_count := maxi(1, int(ceil(total_length / maxf(longitudinal_sample_spacing, 0.1))))
-	var sample_step := total_length / float(sample_count)
+	# Refine the diagnosed DEM-triangle transition locally instead of lifting asphalt.
+	var sample_distances := PackedFloat32Array()
+	var distance := 0.0
+	sample_distances.append(0.0)
+	while distance < total_length - 0.0001:
+		var step := maxf(longitudinal_sample_spacing, 0.1)
+		if distance < refined_range_start_m and distance + step > refined_range_start_m:
+			step = refined_range_start_m - distance
+		elif distance >= refined_range_start_m and distance < refined_range_end_m:
+			step = maxf(refined_longitudinal_spacing, 0.05)
+			if distance + step > refined_range_end_m:
+				step = refined_range_end_m - distance
+		distance = minf(distance + step, total_length)
+		if distance > sample_distances[sample_distances.size() - 1] + 0.0001:
+			sample_distances.append(distance)
+	var sample_count := sample_distances.size() - 1
 	var centers := PackedVector3Array()
 	centers.resize(sample_count + 1)
 
@@ -30,15 +44,15 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		points[1].z - points[0].z
 	).length()
 	for sample_index in range(sample_count + 1):
-		var distance := minf(float(sample_index) * sample_step, total_length)
-		while source_segment < points.size() - 2 and distance > source_start_distance + source_segment_length:
+		var route_distance := sample_distances[sample_index]
+		while source_segment < points.size() - 2 and route_distance > source_start_distance + source_segment_length:
 			source_start_distance += source_segment_length
 			source_segment += 1
 			source_segment_length = Vector2(
 				points[source_segment + 1].x - points[source_segment].x,
 				points[source_segment + 1].z - points[source_segment].z
 			).length()
-		var t := clampf((distance - source_start_distance) / maxf(source_segment_length, 0.0001), 0.0, 1.0)
+		var t := clampf((route_distance - source_start_distance) / maxf(source_segment_length, 0.0001), 0.0, 1.0)
 		centers[sample_index] = points[source_segment].lerp(points[source_segment + 1], t)
 
 	var lateral_segments := maxi(cross_section_segments, 1)
@@ -69,8 +83,8 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(sample_count):
-		var u0 := float(i) * sample_step / 4.0
-		var u1 := float(i + 1) * sample_step / 4.0
+		var u0 := sample_distances[i] / 4.0
+		var u1 := sample_distances[i + 1] / 4.0
 		for lateral_index in range(lateral_segments):
 			var a := cross_sections[i][lateral_index]
 			var b := cross_sections[i][lateral_index + 1]
