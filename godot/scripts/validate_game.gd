@@ -682,26 +682,56 @@ func _run_checks() -> void:
 	print("CARRIAGEWAY WIDTH: %.3f–%.3f m; target 6.0 m." % [minimum_carriageway_width, maximum_carriageway_width])
 	var minimum_road_clearance := INF
 	var maximum_road_clearance := -INF
+	var minimum_road_clearance_position := Vector3.ZERO
 	var road_sample_stride := maxi(1, int(road_vertices.size() / 1200))
 	var road_clearance_samples := 0
 	for vertex_index in range(0, road_vertices.size(), road_sample_stride):
 		var road_vertex: Vector3 = road_vertices[vertex_index]
 		var road_clearance := road_vertex.y - terrain_sampler.mesh_height_for_local_position(road_vertex)
-		minimum_road_clearance = minf(minimum_road_clearance, road_clearance)
+		if road_clearance < minimum_road_clearance:
+			minimum_road_clearance = road_clearance
+			minimum_road_clearance_position = road_vertex
 		maximum_road_clearance = maxf(maximum_road_clearance, road_clearance)
 		road_clearance_samples += 1
-	# Also sample triangle interiors: edge vertices can follow the DEM while a
-	# long cross-slope triangle still bridges over a dip in the terrain mesh.
+	# Sample every triangle centroid and retain the exact worst location so a
+	# failed grounding check identifies the road station and lateral offset.
 	for triangle_index in range(0, road_vertices.size(), 3):
 		if triangle_index + 2 >= road_vertices.size():
 			break
 		var triangle_centre := (road_vertices[triangle_index] + road_vertices[triangle_index + 1] + road_vertices[triangle_index + 2]) / 3.0
 		var triangle_clearance := triangle_centre.y - terrain_sampler.mesh_height_for_local_position(triangle_centre)
-		minimum_road_clearance = minf(minimum_road_clearance, triangle_clearance)
+		if triangle_clearance < minimum_road_clearance:
+			minimum_road_clearance = triangle_clearance
+			minimum_road_clearance_position = triangle_centre
 		maximum_road_clearance = maxf(maximum_road_clearance, triangle_clearance)
 		road_clearance_samples += 1
+	var closest_route_lateral := INF
+	var closest_route_station := 0.0
+	var accumulated_route_distance := 0.0
+	for route_index in range(road_route_for_probe.size() - 1):
+		var route_a: Vector3 = road_route_for_probe[route_index]
+		var route_b: Vector3 = road_route_for_probe[route_index + 1]
+		var route_segment := Vector2(route_b.x - route_a.x, route_b.z - route_a.z)
+		var route_segment_length := route_segment.length()
+		if route_segment_length < 0.001:
+			continue
+		var route_relative := Vector2(minimum_road_clearance_position.x - route_a.x, minimum_road_clearance_position.z - route_a.z)
+		var route_t := clampf(route_relative.dot(route_segment) / route_segment.length_squared(), 0.0, 1.0)
+		var route_closest := route_a + (route_b - route_a) * route_t
+		var lateral_distance := Vector2(minimum_road_clearance_position.x - route_closest.x, minimum_road_clearance_position.z - route_closest.z).length()
+		if lateral_distance < closest_route_lateral:
+			closest_route_lateral = lateral_distance
+			closest_route_station = accumulated_route_distance + route_t * route_segment_length
+		accumulated_route_distance += route_segment_length
+	print("ROAD CLEARANCE MIN LOCATION: %.3f m at local=(%.2f, %.2f), route_station=%.1f m, lateral=%.2f m." % [
+		minimum_road_clearance, minimum_road_clearance_position.x, minimum_road_clearance_position.z,
+		closest_route_station, closest_route_lateral
+	])
 	if minimum_road_clearance < 0.025 or maximum_road_clearance > 0.12:
-		_fail("Asphalt must stay close to the DEM everywhere; sampled clearance range %.3f–%.3f m across %d vertices (allowed 0.025–0.12 m)." % [minimum_road_clearance, maximum_road_clearance, road_clearance_samples])
+		_fail("Asphalt must stay close to the DEM everywhere; sampled clearance range %.3f–%.3f m across %d samples. Minimum at route %.1f m, lateral %.2f m (local %.2f, %.2f); allowed 0.025–0.12 m." % [
+		minimum_road_clearance, maximum_road_clearance, road_clearance_samples,
+		closest_route_station, closest_route_lateral, minimum_road_clearance_position.x, minimum_road_clearance_position.z
+	])
 		return
 	print("ROAD GROUNDING: %d route collision probes hit asphalt; %d mesh samples clearance %.3f–%.3f m above DEM." % [road_probe_count, road_clearance_samples, minimum_road_clearance, maximum_road_clearance])
 	for marking_mesh in [race_centre_line, race_left_edge_line, race_right_edge_line]:
