@@ -474,6 +474,17 @@ static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node) -> S
 		else:
 			push_error("ROAD COLLISION: failed to build trimesh for %s (surfaces=%d)." % [mesh_instance.name, mesh_instance.mesh.get_surface_count()])
 	shape.shape = trimesh
+	var result_shape: Shape3D = shape.shape
+	var result_faces := -1
+	if result_shape is ConcavePolygonShape3D:
+		result_faces = (result_shape as ConcavePolygonShape3D).get_faces().size()
+	print("ROAD COLLISION RESULT: mesh=%s surfaces=%d shape_node=%s shape_type=%s faces=%d" % [
+		mesh_instance.name,
+		mesh_instance.mesh.get_surface_count() if mesh_instance.mesh != null else 0,
+		shape.get_class(),
+		result_shape.get_class() if result_shape != null else "null",
+		result_faces
+	])
 	body.collision_layer = 1
 	body.collision_mask = 3
 	body.add_to_group("Road")
