@@ -2,10 +2,10 @@ extends RefCounted
 class_name RoadBuilder
 
 const SHOULDER_WIDTH := 1.25
-const MARKING_Y := 0.035
+const MARKING_Y := 0.006
 const SHOULDER_Y := 0.012
 
-static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.35) -> MeshInstance3D:
+static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "RoadSurface"
 	if points.size() < 2:
@@ -62,14 +62,8 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		if terrain != null:
 			left.y = terrain.mesh_height_for_local_position(left) + terrain_clearance + surface_y
 			right.y = terrain.mesh_height_for_local_position(right) + terrain_clearance + surface_y
-			# Coarse DEM pixels can produce an extreme cross-slope from one edge
-			# of the carriageway to the other. Keep the road driveable while only
-			# raising the low edge (never lowering it into the terrain).
-			var maximum_crossfall := maxf(road_width * 0.08, 0.12)
-			if left.y - right.y > maximum_crossfall:
-				right.y = left.y - maximum_crossfall
-			elif right.y - left.y > maximum_crossfall:
-				left.y = right.y - maximum_crossfall
+			# Both edges follow the exact rendered DEM surface. Do not flatten by
+			# lifting the low edge: that creates visible floating asphalt on slopes.
 		else:
 			left.y += surface_y
 			right.y += surface_y
@@ -99,7 +93,7 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 ## Adds shoulders, continuous edge lines, a broken centre line and simple roadside
 ## delineator posts. The details share the canonical route points and remain visual-only;
 ## the main road and DEM continue to provide collision.
-static func add_road_details(points: PackedVector3Array, road_width: float, parent: Node, terrain: TerrainBuilder = null, road_clearance: float = 0.35) -> Node3D:
+static func add_road_details(points: PackedVector3Array, road_width: float, parent: Node, terrain: TerrainBuilder = null, road_clearance: float = 0.035) -> Node3D:
 	var root := Node3D.new()
 	root.name = "RoadDetails"
 	parent.add_child(root)
@@ -126,13 +120,13 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	_add_offset_strip(points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true)
 
 	# Narrow solid edge lines, set slightly in from the asphalt edge.
-	var right_edge_line := _add_offset_strip(points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false)
+	var right_edge_line := _add_offset_strip(points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false, terrain, half_width, road_clearance)
 	right_edge_line.name = "RightSolidEdgeLine"
-	var left_edge_line := _add_offset_strip(points, -half_width + 0.34, -half_width + 0.22, MARKING_Y, marking_material, root, true)
+	var left_edge_line := _add_offset_strip(points, -half_width + 0.34, -half_width + 0.22, MARKING_Y, marking_material, root, true, terrain, half_width, road_clearance)
 	left_edge_line.name = "LeftSolidEdgeLine"
 	_add_broken_center_line(points, MARKING_Y, marking_material, root, terrain, road_clearance)
-	_add_delineators(points, half_width + 0.82, root)
-	_add_curve_guardrails(points, half_width + 2.0, root)
+	_add_delineators(points, half_width + 0.82, root, terrain)
+	_add_curve_guardrails(points, half_width + 2.0, root, terrain)
 	return root
 
 
@@ -344,7 +338,7 @@ static func _add_broken_center_line(points: PackedVector3Array, y_offset: float,
 	parent.add_child(line)
 
 
-static func _add_delineators(points: PackedVector3Array, lateral_offset: float, parent: Node) -> void:
+static func _add_delineators(points: PackedVector3Array, lateral_offset: float, parent: Node, terrain: TerrainBuilder = null) -> void:
 	var total := _total_length(points)
 	var post_mesh := BoxMesh.new()
 	post_mesh.size = Vector3(0.10, 0.72, 0.10)
@@ -368,7 +362,8 @@ static func _add_delineators(points: PackedVector3Array, lateral_offset: float, 
 		if tangent.length_squared() > 0.0001:
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
 			for sign_value in [-1.0, 1.0]:
-				var post_position: Vector3 = position + side * lateral_offset * sign_value + Vector3.UP * 0.36
+				var post_position: Vector3 = position + side * lateral_offset * sign_value
+				post_position.y = terrain.mesh_height_for_local_position(post_position) + 0.36 if terrain != null else position.y + 0.36
 				post_transforms.append(Transform3D(Basis.IDENTITY, post_position))
 				reflector_transforms.append(Transform3D(Basis.IDENTITY, post_position + Vector3(0.0, 0.15, -0.055)))
 
@@ -429,7 +424,7 @@ static func add_flat_ground_collision(parent: Node, ground_size: Vector2, surfac
 
 ## Guardrails are restricted to sustained sharper bends. Straight sections stay open;
 ## the outer side is selected from the signed change in route heading.
-static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: float, parent: Node) -> void:
+static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: float, parent: Node, terrain: TerrainBuilder = null) -> void:
 	if points.size() < 3:
 		return
 	var total := _total_length(points)
@@ -444,7 +439,10 @@ static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: fl
 		var after := _tangent_at_distance(points, minf(total, distance + 9.0), total)
 		var signed_turn := before.x * after.z - before.z * after.x
 		var turn_angle := absf(atan2(signed_turn, clampf(before.dot(after), -1.0, 1.0)))
-		positions.append(_sample_at_distance(points, distance))
+		var rail_position := _sample_at_distance(points, distance)
+		if terrain != null:
+			rail_position.y = terrain.mesh_height_for_local_position(rail_position)
+		positions.append(rail_position)
 		# 11 degrees over an 18 m window: avoid fitting rails to gentle bends.
 		active.append(turn_angle >= deg_to_rad(11.0))
 		sides.append(-1 if signed_turn > 0.0 else 1)
