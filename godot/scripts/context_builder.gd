@@ -65,14 +65,12 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 		# race road. Their source elevations are not reliable enough to build
 		# free-standing strips: that was allowing secondary asphalt to float
 		# above the terrain and sometimes over the canonical road collision.
-		var mesh := RoadBuilder.build_road(points, width, 0.0, material, terrain, 0.035)
+		var mesh := RoadBuilder.build_road(points, width, 0.0, material, terrain, 0.035, 1.5, 8)
 		mesh.name = "OSM_%s_%03d" % [highway, built]
 		root.add_child(mesh)
-		var mapped_road_collision := RoadBuilder.add_mesh_collision(mesh, root)
-		# Secondary mapped roads are scenery context, not part of the playable
-		# collision surface. Keep them off the vehicle/road probe layer; the
-		# DEM underneath remains the physical ground outside the race asphalt.
-		mapped_road_collision.collision_layer = 4
+		# Mapped roads are visual scenery only. Avoid hundreds of redundant
+		# trimesh collision shapes: the DEM is the physical ground and the
+		# canonical race road owns the playable asphalt collision surface.
 		built += 1
 
 	parent.add_child(root)
