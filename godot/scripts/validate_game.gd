@@ -734,6 +734,69 @@ func _run_checks() -> void:
 	])
 		return
 	print("ROAD GROUNDING: %d route collision probes hit asphalt; %d mesh samples clearance %.3f–%.3f m above DEM." % [road_probe_count, road_clearance_samples, minimum_road_clearance, maximum_road_clearance])
+
+	# Audit the full-route shoulder and gravel geometry, not just the asphalt.
+	# Every strip must have a matching trimesh collider and remain close to the
+	# same rendered DEM surface used by the road builder.
+	var shoulder_specs := [
+		{"name": "RightCompactedShoulder", "offset": 3.40, "collider": "RightCompactedShoulder_Collision"},
+		{"name": "LeftCompactedShoulder", "offset": -3.40, "collider": "LeftCompactedShoulder_Collision"},
+		{"name": "RightGravelVerge", "offset": 4.05, "collider": "RightGravelVerge_Collision"},
+		{"name": "LeftGravelVerge", "offset": -4.05, "collider": "LeftGravelVerge_Collision"}
+	]
+	var shoulder_mesh_samples := 0
+	var shoulder_collision_probes := 0
+	var minimum_shoulder_clearance := INF
+	var maximum_shoulder_clearance := -INF
+	for shoulder_spec in shoulder_specs:
+		var shoulder_mesh := race_road_details.get_node_or_null(shoulder_spec.name) as MeshInstance3D
+		var shoulder_body := race_road_details.get_node_or_null(shoulder_spec.collider) as StaticBody3D
+		if shoulder_mesh == null or shoulder_mesh.mesh == null or shoulder_body == null:
+			_fail("Road shoulder/verge %s is missing its mesh or dedicated collision body." % shoulder_spec.name)
+			return
+		var shoulder_shape := shoulder_body.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if shoulder_shape == null or not (shoulder_shape.shape is ConcavePolygonShape3D):
+			_fail("Road shoulder/verge %s does not have a trimesh collision shape." % shoulder_spec.name)
+			return
+		var shoulder_vertices: PackedVector3Array = shoulder_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		if shoulder_vertices.size() < 6 or shoulder_vertices.size() % 3 != 0:
+			_fail("Road shoulder/verge %s has incomplete triangle geometry." % shoulder_spec.name)
+			return
+		for vertex_index in range(0, shoulder_vertices.size(), 3):
+			var shoulder_a: Vector3 = shoulder_vertices[vertex_index]
+			var shoulder_b: Vector3 = shoulder_vertices[vertex_index + 1]
+			var shoulder_c: Vector3 = shoulder_vertices[vertex_index + 2]
+			for shoulder_point in [shoulder_a, shoulder_b, shoulder_c, (shoulder_a + shoulder_b + shoulder_c) / 3.0]:
+				var shoulder_clearance := shoulder_point.y - terrain_sampler.mesh_height_for_local_position(shoulder_point)
+				minimum_shoulder_clearance = minf(minimum_shoulder_clearance, shoulder_clearance)
+				maximum_shoulder_clearance = maxf(maximum_shoulder_clearance, shoulder_clearance)
+				shoulder_mesh_samples += 1
+		if shoulder_spec.name == "RightCompactedShoulder" or shoulder_spec.name == "LeftCompactedShoulder":
+			print("ROAD SHOULDER MESH: %s vertices=%d collision=trimesh." % [shoulder_spec.name, shoulder_vertices.size()])
+	if minimum_shoulder_clearance < 0.015 or maximum_shoulder_clearance > 0.065:
+		_fail("Road shoulders/verges must follow the DEM without floating or sinking; clearance %.3f–%.3f m across %d samples." % [minimum_shoulder_clearance, maximum_shoulder_clearance, shoulder_mesh_samples])
+		return
+	for route_probe_index in range(0, road_route_for_probe.size() - 1, road_probe_stride):
+		var shoulder_route_point: Vector3 = road_route_for_probe[route_probe_index].lerp(road_route_for_probe[route_probe_index + 1], 0.5)
+		var shoulder_tangent_before: Vector3 = road_route_for_probe[maxi(route_probe_index - 1, 0)]
+		var shoulder_tangent_after: Vector3 = road_route_for_probe[mini(route_probe_index + 1, road_route_for_probe.size() - 1)]
+		var shoulder_tangent := shoulder_tangent_after - shoulder_tangent_before
+		shoulder_tangent.y = 0.0
+		if shoulder_tangent.length_squared() < 0.0001:
+			continue
+		var shoulder_side := Vector3(-shoulder_tangent.z, 0.0, shoulder_tangent.x).normalized()
+		for shoulder_spec in shoulder_specs:
+			var shoulder_probe: Vector3 = shoulder_route_point + shoulder_side * float(shoulder_spec.offset)
+			shoulder_probe.y = terrain_sampler.mesh_height_for_local_position(shoulder_probe) + 2.0
+			var shoulder_ray := PhysicsRayQueryParameters3D.create(shoulder_probe, shoulder_probe - Vector3.UP * 3.0)
+			shoulder_ray.collision_mask = 1
+			var shoulder_hit := race.get_world_3d().direct_space_state.intersect_ray(shoulder_ray)
+			var expected_shoulder_body := race_road_details.get_node_or_null(shoulder_spec.collider)
+			if shoulder_hit.is_empty() or shoulder_hit.collider != expected_shoulder_body:
+				_fail("Road shoulder collision probe at route index %d offset %.2f m missed %s; hit=%s." % [route_probe_index, float(shoulder_spec.offset), shoulder_spec.name, str(shoulder_hit.get("collider", null))])
+				return
+			shoulder_collision_probes += 1
+	print("ROAD SHOULDERS: %d DEM mesh samples clearance %.3f–%.3f m; %d compacted-shoulder/gravel collision probes hit their dedicated trimesh bodies." % [shoulder_mesh_samples, minimum_shoulder_clearance, maximum_shoulder_clearance, shoulder_collision_probes])
 	for marking_mesh in [race_centre_line, race_left_edge_line, race_right_edge_line]:
 		var marking_vertices: PackedVector3Array = marking_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var minimum_marking_clearance := INF
