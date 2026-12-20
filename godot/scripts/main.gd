@@ -462,18 +462,63 @@ func _add_checkpoint_area(position: Vector3, checkpoint_index: int) -> void:
 	add_child(area)
 
 func _add_finish_area(position: Vector3) -> void:
+	var forward := _route_tangent(_route_points, _route_length(_route_points))
+	var side := Vector3(-forward.z, 0.0, forward.x).normalized()
+	var ground_point := position
+	if _terrain_builder != null:
+		ground_point.y = _terrain_builder.mesh_height_for_local_position(position)
+	var basis := Basis.looking_at(forward, Vector3.UP)
+
+	# A thin, full-width trigger makes the finish a real line to cross rather
+	# than a large invisible sphere around the last route point.
 	var area := Area3D.new()
 	area.name = "FinishLine"
-	area.position = position
+	area.global_transform = Transform3D(basis, ground_point + Vector3.UP * 1.6)
 	area.collision_layer = 0
 	area.collision_mask = 1
 	var shape := CollisionShape3D.new()
-	var sphere := SphereShape3D.new()
-	sphere.radius = 12.0
-	shape.shape = sphere
+	var finish_box := BoxShape3D.new()
+	finish_box.size = Vector3(ROAD_WIDTH + 3.0, 4.0, 1.4)
+	shape.shape = finish_box
 	area.add_child(shape)
 	area.body_entered.connect(_on_finish_body_entered)
 	add_child(area)
+
+	# High-contrast chequered strip laid directly over the DEM-following road.
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color(0.96, 0.96, 0.92)
+	white.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color(0.035, 0.04, 0.045)
+	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var tile_count := 10
+	var tile_width := (ROAD_WIDTH + 0.2) / float(tile_count)
+	for tile_index in range(tile_count):
+		var lateral := -ROAD_WIDTH * 0.5 - 0.1 + tile_width * (float(tile_index) + 0.5)
+		var tile_position := ground_point + side * lateral + forward * 0.0 + Vector3.UP * 0.035
+		_add_start_marking_box("Finish_Checker_%02d" % tile_index, tile_position, basis, Vector3(tile_width, 0.035, 0.58), white if tile_index % 2 == 0 else black)
+
+	# A simple overhead finish gantry is visible from a distance and frames
+	# the checkered line without placing collision objects in the driving lane.
+	var gantry_material := StandardMaterial3D.new()
+	gantry_material.albedo_color = Color(0.95, 0.66, 0.12)
+	gantry_material.roughness = 0.72
+	var post_offset := ROAD_WIDTH * 0.5 + 0.72
+	for post_index in range(2):
+		var lateral := -post_offset if post_index == 0 else post_offset
+		var post_position := ground_point + side * lateral + Vector3.UP * 1.75
+		_add_start_marking_box("Finish_Gantry_Post_%d" % post_index, post_position, basis, Vector3(0.22, 3.5, 0.22), gantry_material)
+	var top_position := ground_point + Vector3.UP * 3.48
+	_add_start_marking_box("Finish_Gantry_Top", top_position, basis, Vector3(ROAD_WIDTH + 1.65, 0.24, 0.24), gantry_material)
+	var finish_label := Label3D.new()
+	finish_label.name = "Finish_Label"
+	finish_label.text = "ФИНИШ"
+	finish_label.font_size = 72
+	finish_label.modulate = Color(1.0, 0.88, 0.42)
+	finish_label.outline_size = 12
+	finish_label.position = ground_point + Vector3.UP * 4.15
+	finish_label.rotation = Vector3(0.0, atan2(forward.x, forward.z), 0.0)
+	add_child(finish_label)
 
 func _on_checkpoint_body_entered(body: Node3D, checkpoint_index: int) -> void:
 	if body != _player or _race_finished or checkpoint_index != _next_checkpoint:
