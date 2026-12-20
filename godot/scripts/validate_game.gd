@@ -621,14 +621,25 @@ func _run_checks() -> void:
 	var road_probe_stride := maxi(1, int(road_route_for_probe.size() / 40))
 	for route_probe_index in range(0, road_route_for_probe.size() - 1, road_probe_stride):
 		var road_probe := road_route_for_probe[route_probe_index].lerp(road_route_for_probe[route_probe_index + 1], 0.5)
-		road_probe.y = terrain_sampler.mesh_height_for_local_position(road_probe) + 2.0
-		var road_ray := PhysicsRayQueryParameters3D.create(road_probe, road_probe - Vector3.UP * 3.0)
-		road_ray.collision_mask = 1
-		var road_hit := race.get_world_3d().direct_space_state.intersect_ray(road_ray)
-		if road_hit.is_empty() or road_hit.collider != expected_road_collider:
-			_fail("Road coverage probe %d/%d did not hit asphalt first; hit=%s." % [route_probe_index, road_route_for_probe.size(), str(road_hit.get("collider", null))])
-			return
-		road_probe_count += 1
+		var tangent_before: Vector3 = road_route_for_probe[maxi(route_probe_index - 1, 0)]
+		var tangent_after: Vector3 = road_route_for_probe[mini(route_probe_index + 1, road_route_for_probe.size() - 1)]
+		var route_tangent := tangent_after - tangent_before
+		route_tangent.y = 0.0
+		if route_tangent.length_squared() < 0.0001:
+			continue
+		var road_side := Vector3(-route_tangent.z, 0.0, route_tangent.x).normalized()
+		# Probe both wheel tracks as well as the centre: the widened collision
+		# surface must cover the complete 6 m carriageway, not just its centre.
+		for lateral_probe in [-2.7, 0.0, 2.7]:
+			var probe_position := road_probe + road_side * lateral_probe
+			probe_position.y = terrain_sampler.mesh_height_for_local_position(probe_position) + 2.0
+			var road_ray := PhysicsRayQueryParameters3D.create(probe_position, probe_position - Vector3.UP * 3.0)
+			road_ray.collision_mask = 1
+			var road_hit := race.get_world_3d().direct_space_state.intersect_ray(road_ray)
+			if road_hit.is_empty() or road_hit.collider != expected_road_collider:
+				_fail("Road coverage probe %d/%d at lateral offset %.1f m did not hit asphalt first; hit=%s." % [route_probe_index, road_route_for_probe.size(), lateral_probe, str(road_hit.get("collider", null))])
+				return
+			road_probe_count += 1
 	var road_vertices: PackedVector3Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	# Every quad is emitted as two triangles: a,c,b and b,c,d. Verify both
 	# cross-sections retain the requested 6 m carriageway after resampling.
