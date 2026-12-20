@@ -274,6 +274,7 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 	_player = VehicleController.new()
 	_player.name = player_name
 	_player.vehicle_model_scene = player_model
+	_player.engine_audio_path = "res://audio/engines/honda_crz_engine_loop.ogg" if choose_honda else "res://audio/engines/subaru_levorg_engine_loop.ogg"
 	_player.model_yaw_offset = PI if choose_honda else 0.0
 	_player.enable_camera = true
 	add_child(_player)
@@ -283,6 +284,7 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 	_rival = VehicleController.new()
 	_rival.name = rival_name
 	_rival.vehicle_model_scene = rival_model
+	_rival.engine_audio_path = "res://audio/engines/subaru_levorg_engine_loop.ogg" if choose_honda else "res://audio/engines/honda_crz_engine_loop.ogg"
 	_rival.model_yaw_offset = 0.0 if choose_honda else PI
 	_rival.enable_camera = false
 	_rival.ai_controlled = true

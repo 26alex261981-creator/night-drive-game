@@ -16,6 +16,7 @@ class_name VehicleController
 @export var handbrake_grip := 2.2
 @export var max_speed_kmh := 190.0
 @export var vehicle_model_scene: PackedScene
+@export_file("*.ogg") var engine_audio_path := "res://audio/kenney/engine.ogg"
 @export var model_yaw_offset := 0.0
 @export var enable_camera := true
 var ai_controlled := false
@@ -236,7 +237,10 @@ func _make_skid_smoke() -> CPUParticles3D:
 
 
 func _build_audio() -> void:
-	var engine_path := "res://audio/kenney/engine.ogg"
+	var engine_path := engine_audio_path
+	if not ResourceLoader.exists(engine_path):
+		push_warning("Vehicle-specific engine audio is missing; falling back to the generic engine sound: " + engine_path)
+		engine_path = "res://audio/kenney/engine.ogg"
 	if ResourceLoader.exists(engine_path):
 		var engine_stream := load(engine_path) as AudioStreamOggVorbis
 		if engine_stream != null:
