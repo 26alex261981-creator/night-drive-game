@@ -1,0 +1,123 @@
+name: Temporary engine audio analysis
+on:
+  push:
+    branches:
+      - tools/audio-analysis-temp
+permissions:
+  contents: read
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download original WAV files
+        run: |
+          mkdir -p audio-input output
+          curl -fL "https://raw.githubusercontent.com/26alex261981-creator/night-drive-game/fix/reverse-audio-rideheight-controls/Subaru%20sound.wav" -o "audio-input/Subaru sound.wav"
+          curl -fL "https://raw.githubusercontent.com/26alex261981-creator/night-drive-game/fix/reverse-audio-rideheight-controls/honda%20sound.wav" -o "audio-input/honda sound.wav"
+      - name: Install analysis libraries
+        run: python -m pip install numpy scipy soundfile pyloudnorm matplotlib
+      - name: Analyze and loudness-match
+        run: |
+          cat > analyze.py <<'PY'
+          import os, json, math
+          import numpy as np
+          import soundfile as sf
+          import pyloudnorm as pyln
+          from scipy.signal import find_peaks, spectrogram
+          import matplotlib
+          matplotlib.use("Agg")
+          import matplotlib.pyplot as plt
+
+          os.makedirs("output", exist_ok=True)
+          TARGET_LUFS = -18.0
+          TRUE_PEAK_LIMIT_DBFS = -1.5
+
+          def db(x):
+              return 20*np.log10(max(float(x), 1e-12))
+
+          def analyze(path, label):
+              x, sr = sf.read(path, always_2d=True, dtype="float32")
+              duration = len(x)/sr
+              mono = np.mean(x, axis=1)
+              meter = pyln.Meter(sr)
+              loudness = float(meter.integrated_loudness(mono)) if len(mono) > sr else float("nan")
+              peak = float(np.max(np.abs(x)))
+              peak_db = db(peak)
+              rms = float(np.sqrt(np.mean(x*x)))
+              rms_db = db(rms)
+              channels = x.shape[1]
+              subtype = sf.info(path).subtype
+              gain_db = TARGET_LUFS - loudness if np.isfinite(loudness) else 0.0
+              # Static gain only: preserve the original dynamics.
+              gain_db = min(gain_db, TRUE_PEAK_LIMIT_DBFS - peak_db)
+              gain = 10**(gain_db/20)
+              y = np.clip(x*gain, -1.0, 1.0)
+              outpath = f"output/{label}_matched.wav"
+              sf.write(outpath, y, sr, subtype="PCM_16")
+              ymono = np.mean(y, axis=1)
+
+              # 1-second windows, 50% overlap; strongest narrowband peaks 25-1800 Hz.
+              win = int(sr)
+              hop = max(1, win//2)
+              rows=[]
+              for start in range(0, max(1, len(mono)-win+1), hop):
+                  seg = mono[start:start+win]
+                  if len(seg) < win: break
+                  seg = seg*np.hanning(len(seg))
+                  nfft = 2**int(np.ceil(np.log2(len(seg))))
+                  spec = np.abs(np.fft.rfft(seg, n=nfft))
+                  freqs = np.fft.rfftfreq(nfft, 1/sr)
+                  mask=(freqs>=25)&(freqs<=1800)
+                  inds,_=find_peaks(spec[mask], distance=max(1,int(12/(sr/nfft))))
+                  f=freqs[mask][inds]; a=spec[mask][inds]
+                  order=np.argsort(a)[::-1][:8]
+                  rows.append({
+                      "time_s": round(start/sr,2),
+                      "rms_dbfs": round(db(np.sqrt(np.mean(mono[start:start+win]**2))),2),
+                      "dominant_peaks_hz": [round(float(v),1) for v in f[order]],
+                  })
+
+              # Spectrogram plot.
+              f,t,S=spectrogram(mono, sr, nperseg=min(8192,len(mono)), noverlap=min(6144,max(0,min(8192,len(mono))-1)))
+              fig,ax=plt.subplots(figsize=(12,5))
+              ax.pcolormesh(t,f,10*np.log10(S+1e-15),shading="auto",vmin=-100,vmax=-35)
+              ax.set_ylim(0,2000); ax.set_xlabel("Time (s)"); ax.set_ylabel("Frequency (Hz)")
+              ax.set_title(f"{label}: spectrogram 0–2 kHz")
+              fig.tight_layout(); fig.savefig(f"output/{label}_spectrogram.png",dpi=150); plt.close(fig)
+
+              result={
+                "file": os.path.basename(path), "label": label, "sample_rate_hz": sr,
+                "channels": channels, "subtype": subtype, "duration_s": round(duration,3),
+                "integrated_loudness_lufs": round(loudness,2) if np.isfinite(loudness) else None,
+                "sample_peak_dbfs": round(peak_db,2), "rms_dbfs": round(rms_db,2),
+                "normalization_gain_db": round(gain_db,2),
+                "normalized_loudness_target_lufs": TARGET_LUFS,
+                "normalized_peak_dbfs": round(db(np.max(np.abs(y))),2),
+                "windows": rows
+              }
+              return result
+
+          results=[
+            analyze("audio-input/Subaru sound.wav","subaru"),
+            analyze("audio-input/honda sound.wav","honda")
+          ]
+          with open("output/analysis.json","w") as f: json.dump(results,f,indent=2)
+          with open("output/analysis.txt","w") as f:
+              for r in results:
+                  f.write(f"=== {r['label'].upper()} ===\n")
+                  for k,v in r.items():
+                      if k!="windows": f.write(f"{k}: {v}\n")
+                  f.write("Dominant spectral peaks per 0.5 s step (Hz):\n")
+                  for w in r["windows"]:
+                      f.write(f"{w['time_s']:7.2f}s | RMS {w['rms_dbfs']:7.2f} dBFS | {w['dominant_peaks_hz']}\n")
+                  f.write("\n")
+          PY
+          python analyze.py
+      - name: Upload analysis outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-audio-analysis
+          path: output/
+          retention-days: 7
