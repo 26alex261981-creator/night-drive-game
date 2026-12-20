@@ -77,7 +77,7 @@ func _run_checks() -> void:
 		_fail("Guardrail support posts were not generated.")
 		return
 
-	# The road mesh is emitted as 12 narrow lateral quads per longitudinal
+	# The road mesh is emitted as 24 narrow lateral quads per longitudinal
 	# section. Verify shared vertices in both directions using that topology:
 	# across the carriageway within a section, then forward to the next section.
 	var continuous_road := RoadBuilder.build_road(curved_points, 6.0, 0.12, material)
@@ -86,7 +86,7 @@ func _run_checks() -> void:
 		return
 	var continuous_arrays := continuous_road.mesh.surface_get_arrays(0)
 	var continuous_vertices: PackedVector3Array = continuous_arrays[Mesh.ARRAY_VERTEX]
-	const ROAD_CROSS_SECTION_QUADS := 12
+	const ROAD_CROSS_SECTION_QUADS := 24
 	const ROAD_QUAD_VERTICES := 6
 	const ROAD_SECTION_VERTICES := ROAD_CROSS_SECTION_QUADS * ROAD_QUAD_VERTICES
 	if continuous_vertices.size() < ROAD_SECTION_VERTICES * 2 or continuous_vertices.size() % ROAD_SECTION_VERTICES != 0:
