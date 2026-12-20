@@ -631,7 +631,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 					if rng.randf() < 0.76 * undergrowth_density:
 						var offset := rng.randf_range(8.0 + float(band) * 7.0, 15.0 + float(band) * 10.0)
 						var grass_position: Vector3 = point + side * float(sign_value) * offset
-						if terrain.slope_for_local_position(grass_position) < 0.52 and not _is_near_building_footprint(grass_position, building_clearance, 4.0):
+						if not _is_near_building_footprint(grass_position, building_clearance, 4.0) and terrain.slope_for_local_position(grass_position) < 0.52:
 							grass_position.y = terrain.height_for_local_position(grass_position) + 0.25
 							var scale_value := rng.randf_range(0.72, 1.28)
 							var grass_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_value, scale_value, scale_value))
@@ -639,7 +639,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 				# Ferns prefer the deeper, shaded edge behind roadside grass.
 				if rng.randf() < 0.24 * undergrowth_density:
 					var fern_position: Vector3 = point + side * float(sign_value) * rng.randf_range(15.0, 25.0)
-					if terrain.slope_for_local_position(fern_position) < 0.46 and not _is_near_building_footprint(fern_position, building_clearance, 5.0):
+					if not _is_near_building_footprint(fern_position, building_clearance, 5.0) and terrain.slope_for_local_position(fern_position) < 0.46:
 						fern_position.y = terrain.height_for_local_position(fern_position) + 0.025
 						var fern_scale := rng.randf_range(0.68, 1.18)
 						var fern_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(fern_scale, fern_scale, fern_scale))
@@ -647,7 +647,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 				# Low shrubs fill the gap between roadside grass and the taller forest.
 				if rng.randf() < 0.22 * undergrowth_density:
 					var shrub_position: Vector3 = point + side * float(sign_value) * rng.randf_range(12.0, 24.0)
-					if terrain.slope_for_local_position(shrub_position) < 0.58 and not _is_near_building_footprint(shrub_position, building_clearance, 5.0):
+					if not _is_near_building_footprint(shrub_position, building_clearance, 5.0) and terrain.slope_for_local_position(shrub_position) < 0.58:
 						var shrub_ground := terrain.height_for_local_position(shrub_position)
 						var shrub_x := rng.randf_range(0.85, 1.55)
 						var shrub_y := rng.randf_range(0.55, 0.95)
@@ -658,7 +658,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 				# Fallen leaves gather in scattered patches beneath the roadside canopy.
 				if rng.randf() < 0.62 * undergrowth_density:
 					var leaf_position: Vector3 = point + side * float(sign_value) * rng.randf_range(13.0, 27.0)
-					if terrain.slope_for_local_position(leaf_position) < 0.50 and not _is_near_building_footprint(leaf_position, building_clearance, 5.0):
+					if not _is_near_building_footprint(leaf_position, building_clearance, 5.0) and terrain.slope_for_local_position(leaf_position) < 0.50:
 						leaf_position.y = terrain.height_for_local_position(leaf_position) + 0.035
 						var leaf_scale := rng.randf_range(0.78, 1.42)
 						var leaf_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(leaf_scale, leaf_scale, leaf_scale))
@@ -666,7 +666,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 				# Moss prefers flatter, shaded forest-floor pockets.
 				if rng.randf() < 0.30 * undergrowth_density:
 					var moss_position: Vector3 = point + side * float(sign_value) * rng.randf_range(17.0, 34.0)
-					if terrain.slope_for_local_position(moss_position) < 0.38 and not _is_near_building_footprint(moss_position, building_clearance, 6.0):
+					if not _is_near_building_footprint(moss_position, building_clearance, 6.0) and terrain.slope_for_local_position(moss_position) < 0.38:
 						moss_position.y = terrain.height_for_local_position(moss_position) + 0.022
 						var moss_x := rng.randf_range(1.25, 2.8)
 						var moss_z := rng.randf_range(1.0, 2.4)
@@ -675,7 +675,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 				# Occasional fallen timber breaks up the repeated low ground-cover silhouette.
 				if rng.randf() < 0.11 * undergrowth_density:
 					var log_position: Vector3 = point + side * float(sign_value) * rng.randf_range(16.0, 30.0)
-					if terrain.slope_for_local_position(log_position) < 0.32 and not _is_near_building_footprint(log_position, building_clearance, 6.0):
+					if not _is_near_building_footprint(log_position, building_clearance, 6.0) and terrain.slope_for_local_position(log_position) < 0.32:
 						var log_length := rng.randf_range(1.8, 3.8)
 						# The shared mesh is already about 10 cm in radius; use a relative
 						# multiplier so the final logs remain roughly 8–16 cm thick.
@@ -686,7 +686,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 				# Rare old stumps sit deeper in the forest, away from roads and buildings.
 				if rng.randf() < 0.035 * undergrowth_density:
 					var stump_position: Vector3 = point + side * float(sign_value) * rng.randf_range(22.0, 34.0)
-					if terrain.slope_for_local_position(stump_position) < 0.28 and not _is_near_building_footprint(stump_position, building_clearance, 7.0):
+					if not _is_near_building_footprint(stump_position, building_clearance, 7.0) and terrain.slope_for_local_position(stump_position) < 0.28:
 						var stump_height := rng.randf_range(0.38, 0.82)
 						var stump_width := rng.randf_range(0.78, 1.28)
 						stump_position.y = terrain.height_for_local_position(stump_position)
@@ -695,7 +695,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 				# Low-poly stone outcrops sit farther from the road and follow the DEM.
 				if fposmod(distance, 31.0) < 8.0 and rng.randf() < 0.48:
 					var rock_position: Vector3 = point + side * float(sign_value) * rng.randf_range(17.0, 29.0)
-					if terrain.slope_for_local_position(rock_position) < 0.68 and not _is_near_building_footprint(rock_position, building_clearance, 7.0):
+					if not _is_near_building_footprint(rock_position, building_clearance, 7.0) and terrain.slope_for_local_position(rock_position) < 0.68:
 						var ground_y := terrain.height_for_local_position(rock_position)
 						var scale_x := rng.randf_range(0.85, 1.8)
 						var scale_y := rng.randf_range(0.42, 0.92)
@@ -1290,17 +1290,18 @@ static func _combine_transformed_mesh(source_mesh: Mesh, transforms: Array[Trans
 	return combined.commit()
 
 
-static func _load_building_clearance_polygons(origin_lon: float, origin_lat: float) -> Array[Dictionary]:
-	# Cache each footprint's 2D bounds with its polygon. Most roadside candidates
-	# are nowhere near buildings, so reject them with four scalar comparisons
-	# before invoking point-in-polygon or segment-distance geometry.
+static func _load_building_clearance_polygons(origin_lon: float, origin_lat: float) -> Dictionary:
+	# Build a spatial hash once. Each footprint is registered in every 32 m
+	# cell touched by its bounds expanded by the largest roadside clearance.
+	# Candidate checks then inspect only nearby footprints, not the full OSM set.
 	var result: Array[Dictionary] = []
+	var cells: Dictionary = {}
 	var file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
 	if file == null:
-		return result
+		return {"polygons": result, "cells": cells, "cell_size": 32.0}
 	var parsed = JSON.parse_string(file.get_as_text())
 	if typeof(parsed) != TYPE_DICTIONARY:
-		return result
+		return {"polygons": result, "cells": cells, "cell_size": 32.0}
 	for feature in parsed.get("features", []):
 		var geometry: Dictionary = feature.get("geometry", {})
 		if geometry.get("type", "") != "Polygon":
@@ -1320,14 +1321,32 @@ static func _load_building_clearance_polygons(origin_lon: float, origin_lat: flo
 				minimum.y = minf(minimum.y, point.y)
 				maximum.x = maxf(maximum.x, point.x)
 				maximum.y = maxf(maximum.y, point.y)
-		if polygon.size() >= 4:
-			result.append({"polygon": polygon, "bounds": Rect2(minimum, maximum - minimum)})
-	return result
+		if polygon.size() < 4:
+			continue
+		var footprint_index := result.size()
+		var bounds := Rect2(minimum, maximum - minimum)
+		result.append({"polygon": polygon, "bounds": bounds})
+		var indexed_bounds := bounds.grow(8.0)
+		var min_cell := Vector2i(floori(indexed_bounds.position.x / 32.0), floori(indexed_bounds.position.y / 32.0))
+		var max_cell := Vector2i(floori(indexed_bounds.end.x / 32.0), floori(indexed_bounds.end.y / 32.0))
+		for cell_x in range(min_cell.x, max_cell.x + 1):
+			for cell_y in range(min_cell.y, max_cell.y + 1):
+				var cell := Vector2i(cell_x, cell_y)
+				var bucket: Array = cells.get(cell, [])
+				bucket.append(footprint_index)
+				cells[cell] = bucket
+	return {"polygons": result, "cells": cells, "cell_size": 32.0}
 
 
-static func _is_near_building_footprint(position: Vector3, footprints: Array[Dictionary], clearance: float) -> bool:
+static func _is_near_building_footprint(position: Vector3, footprint_index: Dictionary, clearance: float) -> bool:
 	var point := Vector2(position.x, position.z)
-	for footprint in footprints:
+	var cell_size := float(footprint_index.get("cell_size", 32.0))
+	var cell := Vector2i(floori(point.x / cell_size), floori(point.y / cell_size))
+	var cells: Dictionary = footprint_index.get("cells", {})
+	var candidates: Array = cells.get(cell, [])
+	var footprints: Array = footprint_index.get("polygons", [])
+	for candidate_index in candidates:
+		var footprint: Dictionary = footprints[int(candidate_index)]
 		var bounds: Rect2 = footprint["bounds"]
 		if not bounds.grow(clearance).has_point(point):
 			continue
