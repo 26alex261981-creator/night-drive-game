@@ -712,8 +712,8 @@ func _run_checks() -> void:
 			var marking_clearance := marking_vertex.y - terrain_sampler.mesh_height_for_local_position(marking_vertex)
 			minimum_marking_clearance = minf(minimum_marking_clearance, marking_clearance)
 			maximum_marking_clearance = maxf(maximum_marking_clearance, marking_clearance)
-		if minimum_marking_clearance < 0.044 or maximum_marking_clearance > 0.050:
-			_fail("Road marking %s is buried in or floating above asphalt; DEM clearance %.3f–%.3f m." % [marking_mesh.name, minimum_marking_clearance, maximum_marking_clearance])
+		if minimum_marking_clearance < 0.058 or maximum_marking_clearance > 0.062:
+			_fail("Road marking %s must sit 2 mm above the 0.058 m asphalt surface; DEM clearance %.3f–%.3f m." % [marking_mesh.name, minimum_marking_clearance, maximum_marking_clearance])
 			return
 	# The mapped roadside vegetation must use generated detail textures, not
 	# the old single-colour primitive-only materials.
