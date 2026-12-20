@@ -298,8 +298,8 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 				var t_mid := (t0 + t1) * 0.5
 				var longitudinal_mid := segment_start.lerp(segment_end, t_mid)
 				var center := longitudinal_mid + side * mid_offset
-				var a_inner_mid := segment_start.lerp(segment_end, t0) + side * offset_inner
-				var a_outer_mid := segment_start.lerp(segment_end, t0) + side * offset_outer
+				var a_inner_mid := longitudinal_mid + side * offset_inner
+				var a_outer_mid := longitudinal_mid + side * offset_outer
 				var b_inner_mid := segment_start.lerp(segment_end, t1) + side * offset_inner
 				var b_outer_mid := segment_start.lerp(segment_end, t1) + side * offset_outer
 				a_inner = _sample_offset_strip_vertex(a_inner, offset_inner, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
