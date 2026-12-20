@@ -647,7 +647,7 @@ func _restart_at_checkpoint() -> void:
 		return
 	var recovery_point := _sample_route(_route_points, safe_recovery_distance)
 	var recovery_forward := _route_tangent(_route_points, safe_recovery_distance)
-	recovery_point.y = _terrain_builder.mesh_height_for_local_position(recovery_point) + _player.get_static_ride_height() + 0.10
+	recovery_point.y = _terrain_builder.mesh_height_for_local_position(recovery_point) + _player.get_static_ride_height() + 0.01
 	_player.global_transform = Transform3D(Basis.looking_at(recovery_forward, Vector3.UP), recovery_point)
 	_player.linear_velocity = Vector3.ZERO
 	_player.angular_velocity = Vector3.ZERO
