@@ -755,8 +755,41 @@ func _run_checks() -> void:
 			_fail("Road shoulder/verge %s is missing its mesh or dedicated collision body." % shoulder_spec.name)
 			return
 		var shoulder_shape := shoulder_body.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		var shoulder_shape_type := "missing_node"
+		var shoulder_face_count := -1
+		if shoulder_shape != null:
+			shoulder_shape_type = shoulder_shape.shape.get_class() if shoulder_shape.shape != null else "null"
+			if shoulder_shape.shape is ConcavePolygonShape3D:
+				shoulder_face_count = (shoulder_shape.shape as ConcavePolygonShape3D).get_faces().size()
+		var shoulder_surface_diagnostics: Array[String] = []
+		for surface_index in range(shoulder_mesh.mesh.get_surface_count()):
+			var surface_arrays := shoulder_mesh.mesh.surface_get_arrays(surface_index)
+			var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
+			var surface_indices: PackedInt32Array = surface_arrays[Mesh.ARRAY_INDEX]
+			shoulder_surface_diagnostics.append("surface%d primitive=%d vertices=%d indices=%d" % [
+				surface_index,
+				shoulder_mesh.mesh.surface_get_primitive_type(surface_index),
+				surface_vertices.size(),
+				surface_indices.size()
+			])
+		print("ROAD SHOULDER COLLISION DIAGNOSTIC: %s body=%s child_count=%d shape_node=%s shape_type=%s faces=%d mesh_surfaces=%d %s" % [
+			shoulder_spec.name,
+			shoulder_body.get_class(),
+			shoulder_body.get_child_count(),
+			shoulder_shape.get_class() if shoulder_shape != null else "missing",
+			shoulder_shape_type,
+			shoulder_face_count,
+			shoulder_mesh.mesh.get_surface_count(),
+			"; ".join(shoulder_surface_diagnostics)
+		])
 		if shoulder_shape == null or not (shoulder_shape.shape is ConcavePolygonShape3D):
-			_fail("Road shoulder/verge %s does not have a trimesh collision shape." % shoulder_spec.name)
+			_fail("Road shoulder/verge %s does not have a trimesh collision shape (shape_node=%s, shape_type=%s, faces=%d, surfaces=%d)." % [
+				shoulder_spec.name,
+				shoulder_shape.get_class() if shoulder_shape != null else "missing",
+				shoulder_shape_type,
+				shoulder_face_count,
+				shoulder_mesh.mesh.get_surface_count()
+			])
 			return
 		var shoulder_vertices: PackedVector3Array = shoulder_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		if shoulder_vertices.size() < 6 or shoulder_vertices.size() % 3 != 0:
