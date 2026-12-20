@@ -152,7 +152,24 @@ func mesh_height_for_local_position(local_position: Vector3) -> float:
 		height = h00 + fy * (h01 - h00) + fx * (h10 - h00)
 	else:
 		height = h11 + (1.0 - fy) * (h10 - h11) + (1.0 - fx) * (h01 - h11)
-	return height - _base_height + _grade_correction_for_local_position(local_position)
+	# The rendered DEM mesh stores grade correction at its grid vertices and
+	# interpolates it across the same two triangles as the raw elevation. Sample
+	# that interpolated correction here too; adding the exact nonlinear correction
+	# at the query point would make road vertices disagree with the visible ground.
+	var corner_00 := Vector3((x0 - _origin_pixel.x) / _pixel_scale * _ground_scale, 0.0, (y0 - _origin_pixel.y) / _pixel_scale * _ground_scale)
+	var corner_10 := Vector3((x1 - _origin_pixel.x) / _pixel_scale * _ground_scale, 0.0, (y0 - _origin_pixel.y) / _pixel_scale * _ground_scale)
+	var corner_01 := Vector3((x0 - _origin_pixel.x) / _pixel_scale * _ground_scale, 0.0, (y1 - _origin_pixel.y) / _pixel_scale * _ground_scale)
+	var corner_11 := Vector3((x1 - _origin_pixel.x) / _pixel_scale * _ground_scale, 0.0, (y1 - _origin_pixel.y) / _pixel_scale * _ground_scale)
+	var correction_00 := _grade_correction_for_local_position(corner_00)
+	var correction_10 := _grade_correction_for_local_position(corner_10)
+	var correction_01 := _grade_correction_for_local_position(corner_01)
+	var correction_11 := _grade_correction_for_local_position(corner_11)
+	var grade_correction := 0.0
+	if fx + fy <= 1.0:
+		grade_correction = correction_00 + fy * (correction_01 - correction_00) + fx * (correction_10 - correction_00)
+	else:
+		grade_correction = correction_11 + (1.0 - fy) * (correction_10 - correction_11) + (1.0 - fx) * (correction_01 - correction_11)
+	return height - _base_height + grade_correction
 
 ## Returns local ground gradient magnitude (rise/run) from central DEM samples.
 ## Used by scenery placement to keep trees off exposed, very steep terrain.
