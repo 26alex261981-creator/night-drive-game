@@ -34,6 +34,10 @@ var _grade_smoothing_segment_starts := PackedVector3Array()
 var _grade_smoothing_segment_ends := PackedVector3Array()
 var _grade_smoothing_segment_distances := PackedFloat32Array()
 var _grade_smoothing_segment_lengths := PackedFloat32Array()
+# Spatial hash for the short cement-plant grade-correction corridor.
+# Queries inspect only segments whose expanded bounds touch the local 32 m cell.
+var _grade_smoothing_segment_spatial_index: Dictionary = {}
+const GRADE_SEGMENT_INDEX_CELL_SIZE := 32.0
 var _grade_smoothing_distances := PackedFloat32Array()
 var _grade_smoothing_corrections := PackedFloat32Array()
 var _grade_smoothing_ready := false
@@ -372,6 +376,7 @@ func _configure_cement_plant_grade_smoothing(route_points: PackedVector3Array) -
 	_grade_smoothing_segment_ends.clear()
 	_grade_smoothing_segment_distances.clear()
 	_grade_smoothing_segment_lengths.clear()
+	_grade_smoothing_segment_spatial_index.clear()
 	_grade_smoothing_distances.clear()
 	_grade_smoothing_corrections.clear()
 	_grade_smoothing_ready = false
@@ -395,6 +400,26 @@ func _configure_cement_plant_grade_smoothing(route_points: PackedVector3Array) -
 			_grade_smoothing_segment_ends.append(b)
 			_grade_smoothing_segment_distances.append(route_distance)
 			_grade_smoothing_segment_lengths.append(segment_length)
+			# Register the segment in every cell touched by its bounds expanded
+			# by the lateral fade distance. Any point within the correction
+			# corridor is therefore guaranteed to find this segment in its cell.
+			var segment_index := _grade_smoothing_segment_starts.size() - 1
+			var expanded_min := Vector2(minf(a.x, b.x), minf(a.z, b.z)) - Vector2.ONE * GRADE_SMOOTHING_LATERAL_FADE_M
+			var expanded_max := Vector2(maxf(a.x, b.x), maxf(a.z, b.z)) + Vector2.ONE * GRADE_SMOOTHING_LATERAL_FADE_M
+			var min_cell := Vector2i(
+				floori(expanded_min.x / GRADE_SEGMENT_INDEX_CELL_SIZE),
+				floori(expanded_min.y / GRADE_SEGMENT_INDEX_CELL_SIZE)
+			)
+			var max_cell := Vector2i(
+				floori(expanded_max.x / GRADE_SEGMENT_INDEX_CELL_SIZE),
+				floori(expanded_max.y / GRADE_SEGMENT_INDEX_CELL_SIZE)
+			)
+			for cell_x in range(min_cell.x, max_cell.x + 1):
+				for cell_z in range(min_cell.y, max_cell.y + 1):
+					var cell := Vector2i(cell_x, cell_z)
+					var bucket: Array = _grade_smoothing_segment_spatial_index.get(cell, [])
+					bucket.append(segment_index)
+					_grade_smoothing_segment_spatial_index[cell] = bucket
 			_grade_smoothing_min_x = minf(_grade_smoothing_min_x, minf(a.x, b.x) - GRADE_SMOOTHING_LATERAL_FADE_M)
 			_grade_smoothing_max_x = maxf(_grade_smoothing_max_x, maxf(a.x, b.x) + GRADE_SMOOTHING_LATERAL_FADE_M)
 			_grade_smoothing_min_z = minf(_grade_smoothing_min_z, minf(a.z, b.z) - GRADE_SMOOTHING_LATERAL_FADE_M)
@@ -466,7 +491,13 @@ func _grade_correction_for_local_position(local_position: Vector3) -> float:
 		return 0.0
 	var nearest_distance := INF
 	var nearest_route_distance := -1.0
-	for i in range(_grade_smoothing_segment_starts.size()):
+	var query_cell := Vector2i(
+		floori(local_position.x / GRADE_SEGMENT_INDEX_CELL_SIZE),
+		floori(local_position.z / GRADE_SEGMENT_INDEX_CELL_SIZE)
+	)
+	var candidate_segments: Array = _grade_smoothing_segment_spatial_index.get(query_cell, [])
+	for segment_index in candidate_segments:
+		var i := int(segment_index)
 		var a := _grade_smoothing_segment_starts[i]
 		var b := _grade_smoothing_segment_ends[i]
 		var segment := Vector2(b.x - a.x, b.z - a.z)
