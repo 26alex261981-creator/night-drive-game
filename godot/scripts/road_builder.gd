@@ -175,7 +175,7 @@ static func _tileable_noise(noise: FastNoiseLite, x: float, y: float, tile_size:
 static func create_asphalt_material() -> StandardMaterial3D:
 	# A compact seamless procedural asphalt tile: fine mineral aggregate,
 	# subtle binder variation and restrained worn speckles. No external assets.
-	const texture_size := 256
+	const texture_size := 512
 	var image := Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
 	var broad := FastNoiseLite.new()
 	broad.seed = 48127
@@ -206,12 +206,18 @@ static func create_asphalt_material() -> StandardMaterial3D:
 			image.set_pixel(x, y, Color(luminance * 0.97, luminance, luminance * 1.025, 1.0))
 	image.generate_mipmaps()
 	var asphalt_texture := ImageTexture.create_from_image(image)
+	var asphalt_normal_image := image.duplicate()
+	asphalt_normal_image.bump_map_to_normal_map(1.35)
+	asphalt_normal_image.generate_mipmaps()
+	var asphalt_normal := ImageTexture.create_from_image(asphalt_normal_image)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color.WHITE
 	material.albedo_texture = asphalt_texture
-	material.roughness = 0.97
+	material.roughness = 0.91
 	material.metallic = 0.0
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.normal_enabled = true
+	material.normal_texture = asphalt_normal
+	material.normal_scale = 0.32
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	return material
