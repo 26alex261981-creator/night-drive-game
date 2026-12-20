@@ -48,11 +48,11 @@ func _ready() -> void:
 	_route_points = route_points
 
 	var asphalt := RoadBuilder.create_asphalt_material()
-	var road := RoadBuilder.build_road(route_points, ROAD_WIDTH, 0.008, asphalt, terrain_builder, 0.035)
+	var road := RoadBuilder.build_road(route_points, ROAD_WIDTH, 0.008, asphalt, terrain_builder, 0.050)
 	road.name = "CanonicalRoadCenterline"
 	add_child(road)
 	RoadBuilder.add_mesh_collision(road, self)
-	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder, 0.035)
+	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder, 0.050)
 
 	var context_result := NakhodkaContextBuilder.build_context(
 		float(route_data.x), float(route_data.y), terrain_builder, self, route_points
