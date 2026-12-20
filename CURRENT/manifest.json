@@ -16,7 +16,7 @@
     },
     "integration_base_branch": "fix/reverse-audio-rideheight-controls",
     "active_work_branch": "feature/road-grounding-environment-textures",
-    "last_code_change_sha": "b372243e843ad613cf989cc471750f9ba172bc2b",
+    "last_code_change_sha": "ebeeb7695f2b26c60aba1bd6cf46398a9cb275d1",
     "head_resolution_rule": "Resolve the current branch HEAD directly from GitHub at the start of every session; documentation commits may advance HEAD without changing game code.",
     "pull_request": 15,
     "main_branch_policy": "DO_NOT_MODIFY_WITHOUT_EXPLICIT_APPROVAL",
@@ -32,11 +32,11 @@
     "status": "PENDING",
     "latest_verified_success_run_id": "50581824817",
     "latest_verified_success_commit": "4f7d993bccd1780163983a20024a38bcc9c773b3",
-    "pending_geometry_commit": "4cd3542ceced8f0004391c12ff59c43f4a436cf0",
-    "current_branch_head": "b372243e843ad613cf989cc471750f9ba172bc2b",
-    "pending_run_id": "50581984608",
-    "note": "High-resolution environment textures and PBR normal maps passed Godot CI at run #522. New facade geometry (framed glazing, sills, lintels, entrances, apartment balconies/rails) and higher-detail tree meshes are queued for Godot import/smoke validation.",
-    "next_required": "Wait for CI on current HEAD. Review the generated race scene visually; do not export APK until explicitly requested."
+    "pending_geometry_commit": "4cf2c1ebb7ec86b13db9cb8a9f696dea15317f3c",
+    "current_branch_head": "ebeeb7695f2b26c60aba1bd6cf46398a9cb275d1",
+    "pending_run_id": "awaiting CI for current branch HEAD",
+    "note": "512x512 PBR environment textures passed CI at run #522. Building facade details and improved broadleaf branch geometry are now in the working branch; new trunk mesh geometry has a validator assertion. Runs #523–#525 are still in progress on earlier SHAs; CI for the current HEAD must complete before validation can be marked successful.",
+    "next_required": "Wait for CI on exact current HEAD; then inspect the road/environment visually. Do not export APK until explicitly requested."
   },
   "runtime_assets": {
     "vehicles": [
