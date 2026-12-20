@@ -17,7 +17,7 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	var total_length := _total_length(points)
 	if total_length < 0.05:
 		return instance
-	var sample_count := maxi(1, int(ceil(total_length / 1.0)))
+	var sample_count := maxi(1, int(ceil(total_length / 0.5)))
 	var sample_step := total_length / float(sample_count)
 	var centers := PackedVector3Array()
 	centers.resize(sample_count + 1)
@@ -41,7 +41,7 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		var t := clampf((distance - source_start_distance) / maxf(source_segment_length, 0.0001), 0.0, 1.0)
 		centers[sample_index] = points[source_segment].lerp(points[source_segment + 1], t)
 
-	const CROSS_SECTION_SEGMENTS := 12 # 0.5 m across a 6 m carriageway.
+	const CROSS_SECTION_SEGMENTS := 24 # 0.25 m across a 6 m carriageway.
 	var cross_sections: Array[PackedVector3Array] = []
 	cross_sections.resize(sample_count + 1)
 	var half_width := road_width * 0.5
