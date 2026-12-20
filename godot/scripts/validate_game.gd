@@ -767,7 +767,7 @@ func _run_checks() -> void:
 			var shoulder_b: Vector3 = shoulder_vertices[vertex_index + 1]
 			var shoulder_c: Vector3 = shoulder_vertices[vertex_index + 2]
 			for shoulder_point in [shoulder_a, shoulder_b, shoulder_c, (shoulder_a + shoulder_b + shoulder_c) / 3.0]:
-				var shoulder_clearance := shoulder_point.y - terrain_sampler.mesh_height_for_local_position(shoulder_point)
+				var shoulder_clearance: float = shoulder_point.y - terrain_sampler.mesh_height_for_local_position(shoulder_point)
 				minimum_shoulder_clearance = minf(minimum_shoulder_clearance, shoulder_clearance)
 				maximum_shoulder_clearance = maxf(maximum_shoulder_clearance, shoulder_clearance)
 				shoulder_mesh_samples += 1
