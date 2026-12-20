@@ -122,10 +122,10 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	marking_material.roughness = 0.94
 
 	# The inner shoulder is compacted dark material; the outer 0.4 m blends into gravel.
-	_add_offset_strip(points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance, true)
-	_add_offset_strip(points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain, half_width, road_clearance, true)
-	_add_offset_strip(points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain, half_width, road_clearance, true)
-	_add_offset_strip(points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true)
+	_add_offset_strip(points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance, true, false, "RightCompactedShoulder")
+	_add_offset_strip(points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain, half_width, road_clearance, true, false, "LeftCompactedShoulder")
+	_add_offset_strip(points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain, half_width, road_clearance, true, false, "RightGravelVerge")
+	_add_offset_strip(points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true, false, "LeftGravelVerge")
 
 	# Narrow solid edge lines, set slightly in from the asphalt edge.
 	var right_edge_line := _add_offset_strip(points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false, terrain, half_width, road_clearance, false, true)
@@ -248,7 +248,7 @@ static func _append_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector
 		surface.add_vertex(c)
 
 
-static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35, create_collision: bool = false, follow_road_surface: bool = false) -> MeshInstance3D:
+static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35, create_collision: bool = false, follow_road_surface: bool = false, strip_name: String = "") -> MeshInstance3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(points.size() - 1):
@@ -293,6 +293,7 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 		_append_quad(surface, a_inner, a_outer, b_inner, b_outer, reverse)
 	surface.generate_normals()
 	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = strip_name if not strip_name.is_empty() else "RoadDetailStrip"
 	mesh_instance.mesh = surface.commit()
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
