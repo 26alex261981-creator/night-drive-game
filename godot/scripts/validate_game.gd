@@ -641,6 +641,10 @@ func _run_checks() -> void:
 	if tree_trunks == null or tree_canopy == null or conifer_canopy == null or shrub_clusters == null:
 		_fail("Detailed roadside tree, conifer and shrub meshes were not generated.")
 		return
+	var trunk_vertices: PackedVector3Array = tree_trunks.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	if trunk_vertices.size() < 4000:
+		_fail("Roadside broadleaf trunks must include the generated tapered branch geometry, not only straight poles.")
+		return
 	var bark_material := tree_trunks.material_override as StandardMaterial3D
 	var leaf_material := tree_canopy.material_override as StandardMaterial3D
 	var pine_material := conifer_canopy.material_override as StandardMaterial3D
