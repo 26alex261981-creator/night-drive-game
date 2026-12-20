@@ -5,7 +5,7 @@ const SHOULDER_WIDTH := 1.25
 const MARKING_Y := 0.010
 const SHOULDER_Y := 0.012
 
-static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035) -> MeshInstance3D:
+static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "RoadSurface"
 	if points.size() < 2:
@@ -17,7 +17,7 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	var total_length := _total_length(points)
 	if total_length < 0.05:
 		return instance
-	var sample_count := maxi(1, int(ceil(total_length / 0.5)))
+	var sample_count := maxi(1, int(ceil(total_length / maxf(longitudinal_sample_spacing, 0.1))))
 	var sample_step := total_length / float(sample_count)
 	var centers := PackedVector3Array()
 	centers.resize(sample_count + 1)
@@ -41,7 +41,7 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		var t := clampf((distance - source_start_distance) / maxf(source_segment_length, 0.0001), 0.0, 1.0)
 		centers[sample_index] = points[source_segment].lerp(points[source_segment + 1], t)
 
-	const CROSS_SECTION_SEGMENTS := 24 # 0.25 m across a 6 m carriageway.
+	var lateral_segments := maxi(cross_section_segments, 1)
 	var cross_sections: Array[PackedVector3Array] = []
 	cross_sections.resize(sample_count + 1)
 	var half_width := road_width * 0.5
@@ -55,9 +55,9 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		tangent = tangent.normalized()
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
 		var section := PackedVector3Array()
-		section.resize(CROSS_SECTION_SEGMENTS + 1)
-		for lateral_index in range(CROSS_SECTION_SEGMENTS + 1):
-			var fraction := float(lateral_index) / float(CROSS_SECTION_SEGMENTS)
+		section.resize(lateral_segments + 1)
+		for lateral_index in range(lateral_segments + 1):
+			var fraction := float(lateral_index) / float(lateral_segments)
 			var point := centers[i] + side * lerpf(-half_width, half_width, fraction)
 			if terrain != null:
 				point.y = terrain.mesh_height_for_local_position(point) + terrain_clearance + surface_y
@@ -71,13 +71,13 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	for i in range(sample_count):
 		var u0 := float(i) * sample_step / 4.0
 		var u1 := float(i + 1) * sample_step / 4.0
-		for lateral_index in range(CROSS_SECTION_SEGMENTS):
+		for lateral_index in range(lateral_segments):
 			var a := cross_sections[i][lateral_index]
 			var b := cross_sections[i][lateral_index + 1]
 			var c := cross_sections[i + 1][lateral_index]
 			var d := cross_sections[i + 1][lateral_index + 1]
-			var v0 := float(lateral_index) * road_width / float(CROSS_SECTION_SEGMENTS) / 4.0
-			var v1 := float(lateral_index + 1) * road_width / float(CROSS_SECTION_SEGMENTS) / 4.0
+			var v0 := float(lateral_index) * road_width / float(lateral_segments) / 4.0
+			var v1 := float(lateral_index + 1) * road_width / float(lateral_segments) / 4.0
 			_append_upward_triangle(surface, a, c, b, Vector2(u0, v0), Vector2(u1, v0), Vector2(u0, v1))
 			_append_upward_triangle(surface, b, c, d, Vector2(u0, v1), Vector2(u1, v0), Vector2(u1, v1))
 	instance.mesh = surface.commit()
