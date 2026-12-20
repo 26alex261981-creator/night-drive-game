@@ -77,29 +77,47 @@ func _run_checks() -> void:
 		_fail("Guardrail support posts were not generated.")
 		return
 
-	# Curved asphalt must be one connected strip: neighbouring cross-sections
-	# share exact edge vertices, with no cracks at source-route bends.
+	# The road mesh is emitted as 12 narrow lateral quads per longitudinal
+	# section. Verify shared vertices in both directions using that topology:
+	# across the carriageway within a section, then forward to the next section.
 	var continuous_road := RoadBuilder.build_road(curved_points, 6.0, 0.12, material)
 	if continuous_road.mesh == null or continuous_road.mesh.get_surface_count() == 0:
 		_fail("Continuous curved road mesh was not generated.")
 		return
 	var continuous_arrays := continuous_road.mesh.surface_get_arrays(0)
 	var continuous_vertices: PackedVector3Array = continuous_arrays[Mesh.ARRAY_VERTEX]
-	if continuous_vertices.size() < 12 or continuous_vertices.size() % 6 != 0:
-		_fail("Curved road mesh has an invalid triangle sequence.")
+	const ROAD_CROSS_SECTION_QUADS := 12
+	const ROAD_QUAD_VERTICES := 6
+	const ROAD_SECTION_VERTICES := ROAD_CROSS_SECTION_QUADS * ROAD_QUAD_VERTICES
+	if continuous_vertices.size() < ROAD_SECTION_VERTICES * 2 or continuous_vertices.size() % ROAD_SECTION_VERTICES != 0:
+		_fail("Curved road mesh has an invalid cross-section/triangle sequence.")
 		return
-	var road_quad_count := int(continuous_vertices.size() / 6)
-	for quad_index in range(road_quad_count - 1):
-		var vertex_offset := quad_index * 6
-		var next_offset := (quad_index + 1) * 6
-		if not continuous_vertices[vertex_offset + 1].is_equal_approx(continuous_vertices[next_offset]):
-			_fail("Curved road left edge has a gap between adjacent quads.")
-			return
-		if not continuous_vertices[vertex_offset + 5].is_equal_approx(continuous_vertices[next_offset + 2]):
-			_fail("Curved road right edge has a gap between adjacent quads.")
-			return
+	var road_quad_count := int(continuous_vertices.size() / ROAD_QUAD_VERTICES)
+	var road_section_count := int(continuous_vertices.size() / ROAD_SECTION_VERTICES)
+	for section_index in range(road_section_count):
+		for lateral_index in range(ROAD_CROSS_SECTION_QUADS):
+			var quad_index := section_index * ROAD_CROSS_SECTION_QUADS + lateral_index
+			var vertex_offset := quad_index * ROAD_QUAD_VERTICES
+			# Adjacent lateral strips must share both vertices along their seam.
+			if lateral_index < ROAD_CROSS_SECTION_QUADS - 1:
+				var lateral_next_offset := vertex_offset + ROAD_QUAD_VERTICES
+				if not continuous_vertices[vertex_offset + 2].is_equal_approx(continuous_vertices[lateral_next_offset]):
+					_fail("Curved road has a lateral gap between adjacent cross-section strips.")
+					return
+				if not continuous_vertices[vertex_offset + 5].is_equal_approx(continuous_vertices[lateral_next_offset + 1]):
+					_fail("Curved road has a lateral gap between adjacent cross-section strips.")
+					return
+			# The next longitudinal section must start at this quad's far edge.
+			if section_index < road_section_count - 1:
+				var longitudinal_next_offset := vertex_offset + ROAD_SECTION_VERTICES
+				if not continuous_vertices[vertex_offset + 1].is_equal_approx(continuous_vertices[longitudinal_next_offset]):
+					_fail("Curved road has a longitudinal gap between adjacent sections.")
+					return
+				if not continuous_vertices[vertex_offset + 5].is_equal_approx(continuous_vertices[longitudinal_next_offset + 2]):
+					_fail("Curved road has a longitudinal gap between adjacent sections.")
+					return
 	continuous_road.free()
-	print("ROAD CONTINUITY: %d connected curved asphalt quads; shared edges verified." % road_quad_count)
+	print("ROAD CONTINUITY: %d curved asphalt quads across %d sections; lateral and longitudinal shared edges verified." % [road_quad_count, road_section_count])
 
 	var road_shape := road_collision.get_child(0) as CollisionShape3D
 	if road_shape == null or road_shape.shape == null or not (road_shape.shape is ConcavePolygonShape3D):
