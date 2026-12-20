@@ -74,8 +74,9 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 
 	parent.add_child(root)
 	var building_count := _build_buildings(origin_lon, origin_lat, terrain, parent)
-	var vegetation_count := _build_roadside_vegetation(route_points, terrain, parent, origin_lon, origin_lat)
-	var ground_cover := _build_ground_cover(route_points, terrain, parent, origin_lon, origin_lat)
+	var building_clearance := _load_building_clearance_polygons(origin_lon, origin_lat)
+	var vegetation_count := _build_roadside_vegetation(route_points, terrain, parent, building_clearance)
+	var ground_cover := _build_ground_cover(route_points, terrain, parent, building_clearance)
 	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "shrubs": ground_cover.shrubs, "rocks": ground_cover.rocks, "leaf_litter": ground_cover.leaf_litter, "moss": ground_cover.moss, "ferns": ground_cover.ferns, "deadwood": ground_cover.deadwood, "stumps": ground_cover.stumps, "root": root}
 
 static func _build_buildings(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node) -> int:
@@ -353,7 +354,7 @@ static func _add_colored_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: V
 	_add_colored_triangle(surface, b, d, c, color)
 
 
-static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, origin_lon: float, origin_lat: float) -> int:
+static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, building_clearance: Dictionary) -> int:
 	if route_points.size() < 2:
 		return 0
 	var total := 0.0
@@ -384,7 +385,6 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	var trunk_transforms: Array[Transform3D] = []
 	var crown_transforms: Array[Transform3D] = []
 	var pine_transforms: Array[Transform3D] = []
-	var building_clearance := _load_building_clearance_polygons(origin_lon, origin_lat)
 
 	var distance := 13.0
 	while distance < total - 12.0:
@@ -524,7 +524,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 
 ## Low-cost roadside ground cover: instanced grass tufts and collidable rock clusters.
 ## These are deterministic, generated from the same offline DEM and kept clear of mapped buildings.
-static func _build_ground_cover(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, origin_lon: float, origin_lat: float) -> Dictionary:
+static func _build_ground_cover(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, building_clearance: Dictionary) -> Dictionary:
 	if route_points.size() < 2:
 		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0, "ferns": 0, "deadwood": 0, "stumps": 0}
 	var total := 0.0
@@ -536,7 +536,6 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261219
-	var building_clearance := _load_building_clearance_polygons(origin_lon, origin_lat)
 
 	var grass_mesh := _create_grass_tuft_mesh()
 	var grass_multi := MultiMesh.new()
