@@ -361,6 +361,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		total += Vector2(route_points[i + 1].x - route_points[i].x, route_points[i + 1].z - route_points[i].z).length()
 	if total < 100.0:
 		return 0
+	var route_distance_lookup := _build_route_distance_lookup(route_points)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261218
@@ -387,8 +388,8 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 
 	var distance := 13.0
 	while distance < total - 12.0:
-		var point := _sample_route_distance(route_points, distance)
-		var tangent := _route_tangent_at(route_points, distance, total)
+		var point := _sample_route_distance(route_points, route_distance_lookup, distance)
+		var tangent := _route_tangent_at(route_points, route_distance_lookup, distance, total)
 		if tangent.length_squared() > 0.001:
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
 			# Forest density changes in broad, deterministic bands: dense stands,
@@ -531,6 +532,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 		total += Vector2(route_points[i + 1].x - route_points[i].x, route_points[i + 1].z - route_points[i].z).length()
 	if total < 100.0:
 		return {"grass": 0, "shrubs": 0, "rocks": 0, "leaf_litter": 0, "moss": 0, "ferns": 0, "deadwood": 0, "stumps": 0}
+	var route_distance_lookup := _build_route_distance_lookup(route_points)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261219
@@ -1337,19 +1339,46 @@ static func _is_near_building_footprint(position: Vector3, footprints: Array[Dic
 				return true
 	return false
 
-static func _sample_route_distance(points: PackedVector3Array, distance: float) -> Vector3:
-	var remaining := maxf(distance, 0.0)
-	for i in range(points.size() - 1):
-		var length := Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z).length()
-		if length > 0.001 and remaining <= length:
-			return points[i].lerp(points[i + 1], remaining / length)
-		remaining -= length
-	return points[points.size() - 1]
+static func _build_route_distance_lookup(points: PackedVector3Array) -> PackedFloat32Array:
+	var cumulative := PackedFloat32Array()
+	cumulative.resize(points.size())
+	if points.is_empty():
+		return cumulative
+	cumulative[0] = 0.0
+	for i in range(1, points.size()):
+		var segment_length := Vector2(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z).length()
+		cumulative[i] = cumulative[i - 1] + segment_length
+	return cumulative
 
 
-static func _route_tangent_at(points: PackedVector3Array, distance: float, total: float) -> Vector3:
-	var before := _sample_route_distance(points, maxf(0.0, distance - 1.0))
-	var after := _sample_route_distance(points, minf(total, distance + 1.0))
+static func _sample_route_distance(points: PackedVector3Array, cumulative: PackedFloat32Array, distance: float) -> Vector3:
+	if points.is_empty():
+		return Vector3.ZERO
+	if distance <= 0.0:
+		return points[0]
+	if distance >= cumulative[cumulative.size() - 1]:
+		return points[points.size() - 1]
+	# Binary search the precomputed route arc lengths instead of rescanning
+	# every segment from the beginning for every roadside placement sample.
+	var low := 1
+	var high := cumulative.size() - 1
+	while low < high:
+		var middle := (low + high) / 2
+		if cumulative[middle] < distance:
+			low = middle + 1
+		else:
+			high = middle
+	var segment_index := low
+	var segment_length := cumulative[segment_index] - cumulative[segment_index - 1]
+	if segment_length <= 0.0001:
+		return points[segment_index]
+	var weight := (distance - cumulative[segment_index - 1]) / segment_length
+	return points[segment_index - 1].lerp(points[segment_index], weight)
+
+
+static func _route_tangent_at(points: PackedVector3Array, cumulative: PackedFloat32Array, distance: float, total: float) -> Vector3:
+	var before := _sample_route_distance(points, cumulative, maxf(0.0, distance - 1.0))
+	var after := _sample_route_distance(points, cumulative, minf(total, distance + 1.0))
 	var tangent := after - before
 	tangent.y = 0.0
 	return tangent.normalized()
