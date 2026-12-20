@@ -8,18 +8,20 @@ func _run_checks() -> void:
 	root_node.name = "OfflineEnvironmentValidation"
 	root.add_child(root_node)
 
+	# Load the route before terrain generation so the validator exercises the
+	# same localized cement-plant grade correction as the actual game runtime.
+	var route_points := RouteLoader.load_route("res://tracks/nakhodka/route.geojson")
+	if route_points.size() < 100:
+		_fail("Canonical route was not available for roadside vegetation placement.")
+		return
+
 	var terrain := TerrainBuilder.new()
-	var terrain_result: Dictionary = await terrain.build(132.851921, 42.782296, root_node)
+	var terrain_result: Dictionary = await terrain.build(132.851921, 42.782296, root_node, route_points)
 	if not terrain_result.get("ok", false):
 		_fail("Bundled offline DEM failed: " + str(terrain_result.get("error", "unknown")))
 		return
 	if int(terrain_result.get("tile_count", 0)) != 15:
 		_fail("Expected 15 bundled DEM tiles.")
-		return
-
-	var route_points := RouteLoader.load_route("res://tracks/nakhodka/route.geojson")
-	if route_points.size() < 100:
-		_fail("Canonical route was not available for roadside vegetation placement.")
 		return
 	for i in range(route_points.size()):
 		route_points[i].y = terrain.height_for_local_position(route_points[i]) + 0.14
