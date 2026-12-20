@@ -16,7 +16,7 @@
     },
     "integration_base_branch": "fix/reverse-audio-rideheight-controls",
     "active_work_branch": "feature/road-grounding-environment-textures",
-    "last_code_change_sha": "93a3c00d32e6d9c05a44d289387ae9a2105f8686",
+    "last_code_change_sha": "b372243e843ad613cf989cc471750f9ba172bc2b",
     "head_resolution_rule": "Resolve the current branch HEAD directly from GitHub at the start of every session; documentation commits may advance HEAD without changing game code.",
     "pull_request": 15,
     "main_branch_policy": "DO_NOT_MODIFY_WITHOUT_EXPLICIT_APPROVAL",
@@ -30,15 +30,13 @@
   },
   "validation": {
     "status": "PENDING",
-    "latest_known_success_run_id": "50581568252",
-    "latest_known_success_commit": "d4295e4695f9cec55b640007a8ceeda511976c2b",
-    "pending_changes_commit": "93a3c00d32e6d9c05a44d289387ae9a2105f8686",
-    "pending_runs": [
-      "50581771232",
-      "50581782795"
-    ],
-    "note": "High-resolution 512x512 asphalt, grass and stone maps; asphalt PBR normal map; normal maps for facade, bark and foliage; denser tree mesh tessellation. Validator assertions updated. Await CI on exact current HEAD.",
-    "next_required": "Wait for Godot 4.8 headless validation on current HEAD; resolve any errors. Do not export APK until user asks."
+    "latest_verified_success_run_id": "50581824817",
+    "latest_verified_success_commit": "4f7d993bccd1780163983a20024a38bcc9c773b3",
+    "pending_geometry_commit": "4cd3542ceced8f0004391c12ff59c43f4a436cf0",
+    "current_branch_head": "b372243e843ad613cf989cc471750f9ba172bc2b",
+    "pending_run_id": "50581984608",
+    "note": "High-resolution environment textures and PBR normal maps passed Godot CI at run #522. New facade geometry (framed glazing, sills, lintels, entrances, apartment balconies/rails) and higher-detail tree meshes are queued for Godot import/smoke validation.",
+    "next_required": "Wait for CI on current HEAD. Review the generated race scene visually; do not export APK until explicitly requested."
   },
   "runtime_assets": {
     "vehicles": [
