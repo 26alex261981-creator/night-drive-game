@@ -400,9 +400,9 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 				if rng.randf() < forest_density:
 					var offset := rng.randf_range(20.0, 46.0) if cluster_phase < 46.0 else rng.randf_range(25.0, 62.0)
 					var position: Vector3 = point + side * float(sign_value) * offset
-					if terrain.slope_for_local_position(position) > 0.62:
-						continue
 					if _is_near_building_footprint(position, building_clearance, 5.0):
+						continue
+					if terrain.slope_for_local_position(position) > 0.62:
 						continue
 					position.y = terrain.height_for_local_position(position)
 					# A weighted age profile creates young understorey trees, a broad
