@@ -644,6 +644,17 @@ func _run_checks() -> void:
 		_fail("Asphalt must stay close to the DEM everywhere; sampled clearance range %.3f–%.3f m across %d vertices (allowed 0.025–0.12 m)." % [minimum_road_clearance, maximum_road_clearance, road_clearance_samples])
 		return
 	print("ROAD GROUNDING: %d route collision probes hit asphalt; %d mesh samples clearance %.3f–%.3f m above DEM." % [road_probe_count, road_clearance_samples, minimum_road_clearance, maximum_road_clearance])
+	for marking_mesh in [race_centre_line, race_left_edge_line, race_right_edge_line]:
+		var marking_vertices: PackedVector3Array = marking_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var minimum_marking_clearance := INF
+		var maximum_marking_clearance := -INF
+		for marking_vertex in marking_vertices:
+			var marking_clearance := marking_vertex.y - terrain_sampler.mesh_height_for_local_position(marking_vertex)
+			minimum_marking_clearance = minf(minimum_marking_clearance, marking_clearance)
+			maximum_marking_clearance = maxf(maximum_marking_clearance, marking_clearance)
+		if minimum_marking_clearance < 0.044 or maximum_marking_clearance > 0.050:
+			_fail("Road marking %s is buried in or floating above asphalt; DEM clearance %.3f–%.3f m." % [marking_mesh.name, minimum_marking_clearance, maximum_marking_clearance])
+			return
 	# The mapped roadside vegetation must use generated detail textures, not
 	# the old single-colour primitive-only materials.
 	var tree_trunks := race.get_node_or_null("RoadsideTreeTrunks") as MeshInstance3D
