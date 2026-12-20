@@ -16,7 +16,7 @@
     },
     "integration_base_branch": "fix/reverse-audio-rideheight-controls",
     "active_work_branch": "feature/road-grounding-environment-textures",
-    "last_code_change_sha": "706db644efc66838a297880f0e5cb69c746d32dc",
+    "last_code_change_sha": "93a3c00d32e6d9c05a44d289387ae9a2105f8686",
     "head_resolution_rule": "Resolve the current branch HEAD directly from GitHub at the start of every session; documentation commits may advance HEAD without changing game code.",
     "pull_request": 15,
     "main_branch_policy": "DO_NOT_MODIFY_WITHOUT_EXPLICIT_APPROVAL",
@@ -29,18 +29,16 @@
     "physical_device_test": "User installed build #185; current PR #15 changes not yet device-tested"
   },
   "validation": {
-    "latest_run_id": "50580751104",
-    "latest_run_branch_commit": "ab50efcd920b8f9768b6a226212c267cb92b5136",
-    "result": "FAILED",
-    "passed_steps": [
-      "Godot import and resource parse",
-      "Offline terrain, road and building validation",
-      "Canonical route validation",
-      "Copernicus GLO-30 cross-check"
+    "status": "PENDING",
+    "latest_known_success_run_id": "50581568252",
+    "latest_known_success_commit": "d4295e4695f9cec55b640007a8ceeda511976c2b",
+    "pending_changes_commit": "93a3c00d32e6d9c05a44d289387ae9a2105f8686",
+    "pending_runs": [
+      "50581771232",
+      "50581782795"
     ],
-    "failed_step": "Smoke test",
-    "failure_reason": "Validator still expected the DEM grass texture to be 128x128 after implementation increased it to 256x256. Assertion corrected in commit 706db644efc66838a297880f0e5cb69c746d32dc; rerun pending.",
-    "next_required": "Wait for Godot check on current HEAD; fix any further failures. Do not build APK until user asks."
+    "note": "High-resolution 512x512 asphalt, grass and stone maps; asphalt PBR normal map; normal maps for facade, bark and foliage; denser tree mesh tessellation. Validator assertions updated. Await CI on exact current HEAD.",
+    "next_required": "Wait for Godot 4.8 headless validation on current HEAD; resolve any errors. Do not export APK until user asks."
   },
   "runtime_assets": {
     "vehicles": [
