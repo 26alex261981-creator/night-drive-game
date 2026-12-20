@@ -615,8 +615,8 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 
 	var distance := 4.0
 	while distance < total - 4.0:
-		var point := _sample_route_distance(route_points, distance)
-		var tangent := _route_tangent_at(route_points, distance, total)
+		var point := _sample_route_distance(route_points, route_distance_lookup, distance)
+		var tangent := _route_tangent_at(route_points, route_distance_lookup, distance, total)
 		if tangent.length_squared() > 0.001:
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
 			# Undergrowth follows broad forest bands rather than appearing uniformly.
