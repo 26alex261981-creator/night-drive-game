@@ -748,6 +748,10 @@ func _run_checks() -> void:
 	var shoulder_collision_probes := 0
 	var minimum_shoulder_clearance := INF
 	var maximum_shoulder_clearance := -INF
+	var minimum_shoulder_position := Vector3.ZERO
+	var maximum_shoulder_position := Vector3.ZERO
+	var minimum_shoulder_name := ""
+	var maximum_shoulder_name := ""
 	for shoulder_spec in shoulder_specs:
 		var shoulder_mesh := race_road_details.get_node_or_null(shoulder_spec.name) as MeshInstance3D
 		var shoulder_body := race_road_details.get_node_or_null(shoulder_spec.collider) as StaticBody3D
@@ -803,13 +807,37 @@ func _run_checks() -> void:
 			var shoulder_c: Vector3 = shoulder_vertices[vertex_index + 2]
 			for shoulder_point in [shoulder_a, shoulder_b, shoulder_c, (shoulder_a + shoulder_b + shoulder_c) / 3.0]:
 				var shoulder_clearance: float = shoulder_point.y - terrain_sampler.mesh_height_for_local_position(shoulder_point)
-				minimum_shoulder_clearance = minf(minimum_shoulder_clearance, shoulder_clearance)
-				maximum_shoulder_clearance = maxf(maximum_shoulder_clearance, shoulder_clearance)
+				if shoulder_clearance < minimum_shoulder_clearance:
+					minimum_shoulder_clearance = shoulder_clearance
+					minimum_shoulder_position = shoulder_point
+					minimum_shoulder_name = shoulder_spec.name
+				if shoulder_clearance > maximum_shoulder_clearance:
+					maximum_shoulder_clearance = shoulder_clearance
+					maximum_shoulder_position = shoulder_point
+					maximum_shoulder_name = shoulder_spec.name
 				shoulder_mesh_samples += 1
 		if shoulder_spec.name == "RightCompactedShoulder" or shoulder_spec.name == "LeftCompactedShoulder":
 			print("ROAD SHOULDER MESH: %s vertices=%d collision=trimesh." % [shoulder_spec.name, shoulder_vertices.size()])
+	var minimum_shoulder_route_location := _route_location_for_point(road_route_for_probe, minimum_shoulder_position)
+	var maximum_shoulder_route_location := _route_location_for_point(road_route_for_probe, maximum_shoulder_position)
+	print("ROAD SHOULDER MIN LOCATION: strip=%s clearance=%+.3f m local=(%.2f, %.2f, %.2f) route_station=%.1f m lateral=%.2f m." % [
+		minimum_shoulder_name, minimum_shoulder_clearance,
+		minimum_shoulder_position.x, minimum_shoulder_position.y, minimum_shoulder_position.z,
+		minimum_shoulder_route_location.x, minimum_shoulder_route_location.y
+	])
+	print("ROAD SHOULDER MAX LOCATION: strip=%s clearance=%+.3f m local=(%.2f, %.2f, %.2f) route_station=%.1f m lateral=%.2f m." % [
+		maximum_shoulder_name, maximum_shoulder_clearance,
+		maximum_shoulder_position.x, maximum_shoulder_position.y, maximum_shoulder_position.z,
+		maximum_shoulder_route_location.x, maximum_shoulder_route_location.y
+	])
 	if minimum_shoulder_clearance < 0.015 or maximum_shoulder_clearance > 0.065:
-		_fail("Road shoulders/verges must follow the DEM without floating or sinking; clearance %.3f–%.3f m across %d samples." % [minimum_shoulder_clearance, maximum_shoulder_clearance, shoulder_mesh_samples])
+		_fail("Road shoulders/verges must follow the DEM without floating or sinking; clearance %.3f–%.3f m across %d samples. Minimum: %s at route %.1f m/lateral %.2f m (%.2f, %.2f, %.2f); maximum: %s at route %.1f m/lateral %.2f m (%.2f, %.2f, %.2f)." % [
+			minimum_shoulder_clearance, maximum_shoulder_clearance, shoulder_mesh_samples,
+			minimum_shoulder_name, minimum_shoulder_route_location.x, minimum_shoulder_route_location.y,
+			minimum_shoulder_position.x, minimum_shoulder_position.y, minimum_shoulder_position.z,
+			maximum_shoulder_name, maximum_shoulder_route_location.x, maximum_shoulder_route_location.y,
+			maximum_shoulder_position.x, maximum_shoulder_position.y, maximum_shoulder_position.z
+		])
 		return
 	for route_probe_index in range(0, road_route_for_probe.size() - 1, road_probe_stride):
 		var shoulder_route_point: Vector3 = road_route_for_probe[route_probe_index].lerp(road_route_for_probe[route_probe_index + 1], 0.5)
@@ -1299,6 +1327,28 @@ func _run_bump_recovery_test(parent: Node3D, use_honda: bool, test_x: float) -> 
 		_fail("GEVP vehicle failed the low-bump traversal and suspension recovery envelope.")
 		return false
 	return true
+
+
+func _route_location_for_point(route: PackedVector3Array, point: Vector3) -> Vector2:
+	var best_lateral := INF
+	var best_station := 0.0
+	var accumulated_distance := 0.0
+	for route_index in range(route.size() - 1):
+		var route_a: Vector3 = route[route_index]
+		var route_b: Vector3 = route[route_index + 1]
+		var segment := Vector2(route_b.x - route_a.x, route_b.z - route_a.z)
+		var segment_length := segment.length()
+		if segment_length < 0.001:
+			continue
+		var relative := Vector2(point.x - route_a.x, point.z - route_a.z)
+		var t := clampf(relative.dot(segment) / segment.length_squared(), 0.0, 1.0)
+		var closest := route_a + (route_b - route_a) * t
+		var lateral := Vector2(point.x - closest.x, point.z - closest.z).length()
+		if lateral < best_lateral:
+			best_lateral = lateral
+			best_station = accumulated_distance + t * segment_length
+		accumulated_distance += segment_length
+	return Vector2(best_station, best_lateral)
 
 
 func _fail(message: String) -> void:
