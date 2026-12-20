@@ -58,7 +58,11 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 
 		var width := float(ROAD_WIDTHS[highway])
 		var material: Material = path_material if highway in ["track", "path", "footway", "steps"] else asphalt
-		var mesh := RoadBuilder.build_road(points, width, 0.0, material)
+		# Mapped OSM roads must use the same DEM surface sampler as the main
+		# race road. Their source elevations are not reliable enough to build
+		# free-standing strips: that was allowing secondary asphalt to float
+		# above the terrain and sometimes over the canonical road collision.
+		var mesh := RoadBuilder.build_road(points, width, 0.0, material, terrain, 0.035)
 		mesh.name = "OSM_%s_%03d" % [highway, built]
 		root.add_child(mesh)
 		RoadBuilder.add_mesh_collision(mesh, root)
