@@ -630,6 +630,21 @@ func _run_checks() -> void:
 			return
 		road_probe_count += 1
 	var road_vertices: PackedVector3Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	# Every quad is emitted as two triangles: a,c,b and b,c,d. Verify both
+	# cross-sections retain the requested 6 m carriageway after resampling.
+	var minimum_carriageway_width := INF
+	var maximum_carriageway_width := -INF
+	for quad_vertex in range(0, road_vertices.size(), 6):
+		if quad_vertex + 5 >= road_vertices.size():
+			break
+		var start_width := Vector2(road_vertices[quad_vertex].x - road_vertices[quad_vertex + 2].x, road_vertices[quad_vertex].z - road_vertices[quad_vertex + 2].z).length()
+		var end_width := Vector2(road_vertices[quad_vertex + 1].x - road_vertices[quad_vertex + 5].x, road_vertices[quad_vertex + 1].z - road_vertices[quad_vertex + 5].z).length()
+		minimum_carriageway_width = minf(minimum_carriageway_width, minf(start_width, end_width))
+		maximum_carriageway_width = maxf(maximum_carriageway_width, maxf(start_width, end_width))
+	if minimum_carriageway_width < 5.95 or maximum_carriageway_width > 6.05:
+		_fail("Carriageway must remain 6.0 m wide; measured %.3f–%.3f m." % [minimum_carriageway_width, maximum_carriageway_width])
+		return
+	print("CARRIAGEWAY WIDTH: %.3f–%.3f m; target 6.0 m." % [minimum_carriageway_width, maximum_carriageway_width])
 	var minimum_road_clearance := INF
 	var maximum_road_clearance := -INF
 	var road_sample_stride := maxi(1, int(road_vertices.size() / 1200))
@@ -639,6 +654,16 @@ func _run_checks() -> void:
 		var road_clearance := road_vertex.y - terrain_sampler.mesh_height_for_local_position(road_vertex)
 		minimum_road_clearance = minf(minimum_road_clearance, road_clearance)
 		maximum_road_clearance = maxf(maximum_road_clearance, road_clearance)
+		road_clearance_samples += 1
+	# Also sample triangle interiors: edge vertices can follow the DEM while a
+	# long cross-slope triangle still bridges over a dip in the terrain mesh.
+	for triangle_index in range(0, road_vertices.size(), 3):
+		if triangle_index + 2 >= road_vertices.size():
+			break
+		var triangle_centre := (road_vertices[triangle_index] + road_vertices[triangle_index + 1] + road_vertices[triangle_index + 2]) / 3.0
+		var triangle_clearance := triangle_centre.y - terrain_sampler.mesh_height_for_local_position(triangle_centre)
+		minimum_road_clearance = minf(minimum_road_clearance, triangle_clearance)
+		maximum_road_clearance = maxf(maximum_road_clearance, triangle_clearance)
 		road_clearance_samples += 1
 	if minimum_road_clearance < 0.025 or maximum_road_clearance > 0.12:
 		_fail("Asphalt must stay close to the DEM everywhere; sampled clearance range %.3f–%.3f m across %d vertices (allowed 0.025–0.12 m)." % [minimum_road_clearance, maximum_road_clearance, road_clearance_samples])
