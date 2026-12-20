@@ -736,6 +736,16 @@ func _run_checks() -> void:
 		return
 	subaru_button.pressed.emit()
 	await process_frame
+	if race.find_child("Start_Label", true, false) == null or race.find_child("Start_Gantry_Top", true, false) == null:
+		_fail("Race start must include the visible START gantry and label.")
+		return
+	for tile_index in range(10):
+		if race.find_child("Start_Checker_%02d" % tile_index, true, false) == null:
+			_fail("Terrain-following start checker tile %d is missing." % tile_index)
+			return
+	if race.find_child("Finish_Label", true, false) == null or race.find_child("Finish_Gantry_Top", true, false) == null:
+		_fail("Race finish must include its separate finish gantry and label.")
+		return
 	var subaru_player := race.get_node_or_null("Levorg_Player") as VehicleController
 	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
 	if subaru_player == null or rival == null:
