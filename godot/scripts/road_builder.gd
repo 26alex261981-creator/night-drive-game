@@ -336,30 +336,45 @@ static func _add_broken_center_line(points: PackedVector3Array, y_offset: float,
 	var dash_length := 3.0
 	var cycle_length := 9.0
 	var half_line := 0.055
+	var mesh_sample_step := 0.5
 	var dash_count := int(ceil(total / cycle_length))
 	for dash_index in range(dash_count):
-		var distance := float(dash_index) * cycle_length
-		var dash_end := minf(distance + dash_length, total)
-		var a := _sample_at_distance(points, distance)
-		var b := _sample_at_distance(points, dash_end)
-		if terrain != null:
-			a.y = terrain.mesh_height_for_local_position(a) + road_clearance + y_offset
-			b.y = terrain.mesh_height_for_local_position(b) + road_clearance + y_offset
-		else:
-			a.y += y_offset
-			b.y += y_offset
-		var tangent := _tangent_at_distance(points, (distance + dash_end) * 0.5, total)
-		if tangent.length_squared() > 0.0001:
-			var side := Vector3(-tangent.z, 0.0, tangent.x)
-			_append_quad(surface, a - side * half_line, a + side * half_line,
-				b - side * half_line, b + side * half_line, false)
+		var dash_start := float(dash_index) * cycle_length
+		var dash_end := minf(dash_start + dash_length, total)
+		var segment_start := dash_start
+		while segment_start < dash_end - 0.0001:
+			var segment_end := minf(segment_start + mesh_sample_step, dash_end)
+			var midpoint := (segment_start + segment_end) * 0.5
+			var tangent := _tangent_at_distance(points, midpoint, total)
+			if tangent.length_squared() > 0.0001:
+				var side := Vector3(-tangent.z, 0.0, tangent.x)
+				var a := _sample_at_distance(points, segment_start)
+				var b := _sample_at_distance(points, segment_end)
+				var a_left := a - side * half_line
+				var a_right := a + side * half_line
+				var b_left := b - side * half_line
+				var b_right := b + side * half_line
+				if terrain != null:
+					# Sample every generated marking vertex against the same DEM
+					# triangle interpolation used by the rendered terrain mesh.
+					var marking_clearance := road_clearance + y_offset
+					a_left.y = terrain.mesh_height_for_local_position(a_left) + marking_clearance
+					a_right.y = terrain.mesh_height_for_local_position(a_right) + marking_clearance
+					b_left.y = terrain.mesh_height_for_local_position(b_left) + marking_clearance
+					b_right.y = terrain.mesh_height_for_local_position(b_right) + marking_clearance
+				else:
+					a_left.y += y_offset
+					a_right.y += y_offset
+					b_left.y += y_offset
+					b_right.y += y_offset
+				_append_quad(surface, a_left, a_right, b_left, b_right, false)
+			segment_start = segment_end
 	surface.generate_normals()
 	var line := MeshInstance3D.new()
 	line.name = "BrokenCentreLine"
 	line.mesh = surface.commit()
 	line.material_override = material
 	parent.add_child(line)
-
 
 static func _add_delineators(points: PackedVector3Array, lateral_offset: float, parent: Node, terrain: TerrainBuilder = null) -> void:
 	var total := _total_length(points)
