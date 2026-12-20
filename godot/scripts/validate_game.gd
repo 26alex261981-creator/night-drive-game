@@ -1019,10 +1019,17 @@ func _run_checks() -> void:
 
 	# Move the player away from the course, invoke the in-game recovery action,
 	# and verify it returns to the DEM-aligned road centerline.
+	print("GEVP RECOVERY TEST BEGIN: pre_teleport=%s contacts=%d." % [str(honda_player.global_position), honda_player.get_wheel_contact_count()])
 	honda_player.global_position += Vector3(35.0, 12.0, 35.0)
 	await physics_frame
+	print("GEVP RECOVERY TEST: displaced=%s; invoking _restart_at_checkpoint." % str(honda_player.global_position))
 	race.call("_restart_at_checkpoint")
 	await physics_frame
+	var recovery_first_frame_position := honda_player.global_position
+	var recovery_first_frame_velocity := honda_player.linear_velocity
+	var recovery_first_frame_angular := honda_player.angular_velocity
+	var recovery_first_frame_upright := honda_player.global_basis.y.dot(Vector3.UP)
+	var recovery_first_frame_contacts := honda_player.get_wheel_contact_count()
 	var recovered_distance := INF
 	for route_point_index in range(race.get("_route_points").size() - 1):
 		var route_a: Vector3 = race.get("_route_points")[route_point_index]
@@ -1031,23 +1038,33 @@ func _run_checks() -> void:
 		var route_segment_length_squared := route_segment.length_squared()
 		if route_segment_length_squared < 0.001:
 			continue
-		var recovered_xz := Vector2(honda_player.global_position.x, honda_player.global_position.z)
+		var recovered_xz := Vector2(recovery_first_frame_position.x, recovery_first_frame_position.z)
 		var route_a_xz := Vector2(route_a.x, route_a.z)
 		var route_t := clampf((recovered_xz - route_a_xz).dot(route_segment) / route_segment_length_squared, 0.0, 1.0)
 		var nearest_xz := route_a_xz + route_segment * route_t
 		recovered_distance = minf(recovered_distance, recovered_xz.distance_to(nearest_xz))
-	if recovered_distance > 0.20:
-		_fail("Vehicle recovery did not return the car to the road centerline (%.2f m lateral error)." % recovered_distance)
-		return
 	var recovery_terrain: TerrainBuilder = race.get("_terrain_builder") as TerrainBuilder
 	if recovery_terrain == null:
 		_fail("Vehicle recovery test could not access the terrain sampler.")
 		return
-	var recovered_ground: float = recovery_terrain.mesh_height_for_local_position(honda_player.global_position)
+	var recovered_ground: float = recovery_terrain.mesh_height_for_local_position(recovery_first_frame_position)
 	var expected_recovery_y: float = recovered_ground + honda_player.get_static_ride_height() + 0.10
-	if absf(honda_player.global_position.y - expected_recovery_y) > 0.08:
+	var recovery_height_error := recovery_first_frame_position.y - expected_recovery_y
+	print("GEVP RECOVERY TEST FIRST FRAME: lateral=%.3fm y=%.3f expected_y=%.3f height_error=%+.3fm velocity=%s speed=%.2fkm/h angular=%s upright=%.3f contacts=%d/4." % [recovered_distance, recovery_first_frame_position.y, expected_recovery_y, recovery_height_error, str(recovery_first_frame_velocity), recovery_first_frame_velocity.length() * 3.6, str(recovery_first_frame_angular), recovery_first_frame_upright, recovery_first_frame_contacts])
+	if recovered_distance > 0.20:
+		_fail("Vehicle recovery did not return the car to the road centerline (%.2f m lateral error)." % recovered_distance)
+		return
+	if absf(recovery_height_error) > 0.08:
 		_fail("Vehicle recovery did not restore the car to the DEM road height.")
 		return
+	await physics_frame
+	var recovery_second_frame_position := honda_player.global_position
+	var recovery_second_frame_velocity := honda_player.linear_velocity
+	var recovery_second_frame_contacts := honda_player.get_wheel_contact_count()
+	var recovery_second_ground := recovery_terrain.mesh_height_for_local_position(recovery_second_frame_position)
+	var recovery_second_expected_y := recovery_second_ground + honda_player.get_static_ride_height() + 0.10
+	print("GEVP RECOVERY TEST SECOND FRAME: position=%s y_error=%+.3fm speed=%.2fkm/h angular=%s upright=%.3f contacts=%d/4." % [str(recovery_second_frame_position), recovery_second_frame_position.y - recovery_second_expected_y, recovery_second_frame_velocity.length() * 3.6, str(honda_player.angular_velocity), honda_player.global_basis.y.dot(Vector3.UP), recovery_second_frame_contacts])
+	print("GEVP RECOVERY TEST RESULT: PASS; first_frame_lateral=%.3fm first_frame_height_error=%+.3fm." % [recovered_distance, recovery_height_error])
 
 	var player_start := honda_player.global_position
 	honda_player.touch_actions["accelerate"] = 1.0
