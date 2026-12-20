@@ -21,8 +21,6 @@ var ai_handbrake := false
 var touch_actions: Dictionary = {}
 var _reverse_requested := false
 var _engine_audio_player: AudioStreamPlayer3D
-var _engine_audio_playback: AudioStreamGeneratorPlayback
-var _engine_audio_phase := 0.0
 var _engine_audio_smoothed_rpm := 0.0
 
 var _camera: Camera3D
@@ -167,13 +165,10 @@ func _build_torque_curve() -> void:
 	torque_curve = curve
 
 func _release_engine_audio() -> void:
-	# Release procedural audio resources explicitly when a vehicle is removed.
-	# AudioStreamGeneratorPlayback is a RefCounted object and can outlive its player
-	# unless both the active stream and the cached playback reference are released.
+	# Release the vehicle-specific recorded engine stream when the car is removed.
 	if is_instance_valid(_engine_audio_player):
 		_engine_audio_player.stop()
 		_engine_audio_player.stream = null
-	_engine_audio_playback = null
 	_engine_audio_player = null
 
 func _exit_tree() -> void:
@@ -482,55 +477,33 @@ func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 
 func _setup_engine_audio() -> void:
-	var generator := AudioStreamGenerator.new()
-	generator.mix_rate = 22050.0
-	generator.buffer_length = 0.12
+	var engine_path := "res://audio/engines/honda_crz_engine_loop.ogg" if vehicle_profile == VehicleProfile.HONDA_CRZ else "res://audio/engines/subaru_levorg_engine_loop.ogg"
+	if not ResourceLoader.exists(engine_path):
+		push_warning("Vehicle-specific engine recording is missing: " + engine_path)
+		return
+	var engine_stream := load(engine_path) as AudioStreamOggVorbis
+	if engine_stream == null:
+		push_warning("Vehicle-specific engine recording could not be loaded: " + engine_path)
+		return
+	engine_stream.loop = true
 	_engine_audio_player = AudioStreamPlayer3D.new()
-	_engine_audio_player.name = "ProceduralEngineAudio"
-	_engine_audio_player.stream = generator
+	_engine_audio_player.name = "RecordedEngineAudio"
+	_engine_audio_player.stream = engine_stream
 	_engine_audio_player.volume_db = -7.0 if not ai_controlled else -13.0
 	_engine_audio_player.unit_size = 12.0
 	_engine_audio_player.max_distance = 180.0
 	_engine_audio_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	add_child(_engine_audio_player)
 	_engine_audio_player.play()
-	_engine_audio_playback = _engine_audio_player.get_stream_playback() as AudioStreamGeneratorPlayback
 	_engine_audio_smoothed_rpm = idle_rpm
-	print("ENGINE AUDIO READY: %s (%s)" % [name, "Honda CR-Z" if vehicle_profile == VehicleProfile.HONDA_CRZ else "Subaru Levorg"])
+	print("RECORDED ENGINE AUDIO READY: %s (%s)" % [name, "Honda CR-Z" if vehicle_profile == VehicleProfile.HONDA_CRZ else "Subaru Levorg"])
 
 func _process(_delta: float) -> void:
-	if _engine_audio_playback == null or not is_instance_valid(_engine_audio_player):
-		return
-	var frames_available := _engine_audio_playback.get_frames_available()
-	if frames_available <= 0:
+	if not is_instance_valid(_engine_audio_player):
 		return
 	_engine_audio_smoothed_rpm = lerpf(_engine_audio_smoothed_rpm, maxf(motor_rpm, idle_rpm), 0.12)
-	var firing_frequency := maxf(18.0, _engine_audio_smoothed_rpm / 30.0)
 	var rpm_factor := clampf((_engine_audio_smoothed_rpm - idle_rpm) / maxf(max_rpm - idle_rpm, 1.0), 0.0, 1.0)
-	var load := clampf(throttle_amount, 0.0, 1.0)
-	var amplitude := 0.10 + load * 0.17 + rpm_factor * 0.08
-	var honda_sound := vehicle_profile == VehicleProfile.HONDA_CRZ
-	const SAMPLE_RATE := 22050.0
-	for frame_index in range(frames_available):
-		_engine_audio_phase = fposmod(_engine_audio_phase + TAU * firing_frequency / SAMPLE_RATE, TAU)
-		var sample := 0.0
-		if honda_sound:
-			# Smoother, brighter high-rev four-cylinder/IMA character.
-			sample = sin(_engine_audio_phase) * 0.48
-			sample += sin(_engine_audio_phase * 2.0 + 0.08) * 0.31
-			sample += sin(_engine_audio_phase * 3.0 + 0.19) * 0.15
-			sample += sin(_engine_audio_phase * 4.0 + 0.31) * 0.07
-			sample += sin(_engine_audio_phase * 6.0) * 0.025
-		else:
-			# Fuller low-order harmonics and a mild boxer-like pulse for the FB16.
-			sample = sin(_engine_audio_phase) * 0.68
-			sample += sin(_engine_audio_phase * 2.0 + 0.16) * 0.43
-			sample += sin(_engine_audio_phase * 3.0 + 0.28) * 0.24
-			sample += sin(_engine_audio_phase * 4.0 + 0.41) * 0.13
-			sample += sin(_engine_audio_phase * 5.0) * 0.07
-			sample += sin(_engine_audio_phase * 0.5) * 0.10
-		sample = clampf(sample * amplitude, -0.8, 0.8)
-		_engine_audio_playback.push_frame(Vector2(sample, sample))
+	_engine_audio_player.pitch_scale = lerpf(0.82, 1.55, rpm_factor)
 
 func _update_lighting_for_drive_state(braking_input: float, throttle: float, _signed_speed_kmh: float) -> void:
 	# Negative drive input remains the playable reverse gear. It must never
