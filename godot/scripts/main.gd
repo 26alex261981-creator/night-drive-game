@@ -48,7 +48,11 @@ func _ready() -> void:
 	_route_points = route_points
 
 	var asphalt := RoadBuilder.create_asphalt_material()
-	var road := RoadBuilder.build_road(route_points, ROAD_WIDTH, 0.008, asphalt, terrain_builder, 0.050)
+	# Refine only the 45 m stretch around the diagnosed road-clearance defect.
+	var road := RoadBuilder.build_road(
+		route_points, ROAD_WIDTH, 0.008, asphalt, terrain_builder, 0.050,
+		0.5, 24, 4560.0, 4605.0, 0.1
+	)
 	road.name = "CanonicalRoadCenterline"
 	add_child(road)
 	RoadBuilder.add_mesh_collision(road, self)
