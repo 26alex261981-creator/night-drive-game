@@ -1,6 +1,10 @@
 name: Godot project validation
 # CI verifies race-scene transforms, terrain import and both cars.
 
+concurrency:
+  group: godot-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, release/clean-start-screen-and-gameplay]
