@@ -1,67 +1,107 @@
 {
-  "schema_version": 2,
-  "updated": "2026-12-19",
+  "schema_version": 3,
+  "updated": "2026-12-20",
   "repository": "26alex261981-creator/night-drive-game",
-  "active_branch": "work/dec18-baseline",
-  "merged_from_branch": "release/clean-start-screen-and-gameplay",
-  "merged_pull_request": 5,
   "project_path": "godot/",
-  "main_scene": "godot/scenes/main.tscn",
   "engine": "Godot 4.8",
-  "status": "ANDROID_BUILD_IN_PROGRESS",
-  "last_verified_validation": {
-    "workflow": "Godot project validation",
-    "run_number": 293,
-    "run_id": "50458258236",
-    "commit_sha": "a15957e7bfb9e2d3483745ed7529581a30a5f3dd",
-    "result": "success"
-  },
-  "last_verified_build": null,
-  "physical_device_test": "NOT_CONFIRMED",
-  "vehicles": {
-    "status": "INTEGRATED_CANDIDATE",
-    "subaru": {
-      "path": "godot/assets/vehicles/subaru_levorg_vm4_2014_E8H.glb",
-      "vehicle": "Subaru Levorg VM4 2014",
-      "color": "E8H Galaxy Blue Metallic",
-      "registration": "Р490ОК 125"
+  "renderer": "Mobile",
+  "main_scene": "godot/scenes/main.tscn",
+  "branch_policy": {
+    "last_user_installed_baseline": {
+      "branch": "fix/reverse-audio-rideheight-controls",
+      "commit_sha": "643bba64836301681838a39204f46871f515b49e",
+      "apk_build": 185,
+      "workflow_run_id": "50577891010",
+      "apk_url": "https://github.com/26alex261981-creator/night-drive-game/releases/download/android-latest/NakhodkaRoadRace.apk"
     },
-    "honda": {
-      "path": "godot/assets/vehicles/honda_crz_zf2_2013_B584P.glb",
-      "vehicle": "Honda CR-Z ZF2 2013",
-      "color": "B584P Deep Sapphire Blue Pearl II",
-      "registration": "Т717СЕ 125"
-    }
+    "integration_base_branch": "fix/reverse-audio-rideheight-controls",
+    "active_work_branch": "feature/road-grounding-environment-textures",
+    "active_work_commit_sha": "706db644efc66838a297880f0e5cb69c746d32dc",
+    "pull_request": 15,
+    "main_branch_policy": "DO_NOT_MODIFY_WITHOUT_EXPLICIT_APPROVAL",
+    "old_branches_policy": "Historical only; never use as source without explicit file/history comparison"
   },
-  "splash": {
-    "path": "godot/assets/ui/nakhodka_loading_splash.jpg.b64",
-    "format": "base64-encoded JPEG",
-    "offline": true
+  "build_status": {
+    "apk_build_requested": false,
+    "apk_build_performed_for_current_changes": false,
+    "last_installed_apk": "Build #185",
+    "physical_device_test": "User installed build #185; current PR #15 changes not yet device-tested"
   },
-  "gameplay": {
-    "reverse_drive": "enabled",
-    "reverse_lamp_illumination": "disabled",
-    "brake_lamps": "red brake sections enabled"
+  "validation": {
+    "latest_run_id": "50580751104",
+    "latest_run_branch_commit": "ab50efcd920b8f9768b6a226212c267cb92b5136",
+    "result": "FAILED",
+    "passed_steps": [
+      "Godot import and resource parse",
+      "Offline terrain, road and building validation",
+      "Canonical route validation",
+      "Copernicus GLO-30 cross-check"
+    ],
+    "failed_step": "Smoke test",
+    "failure_reason": "Validator still expected the DEM grass texture to be 128x128 after implementation increased it to 256x256. Assertion corrected in commit 706db644efc66838a297880f0e5cb69c746d32dc; rerun pending.",
+    "next_required": "Wait for Godot check on current HEAD; fix any further failures. Do not build APK until user asks."
   },
-  "route": {
-    "path": "godot/tracks/nakhodka/route.geojson",
-    "anchor_count": 41,
+  "runtime_assets": {
+    "vehicles": [
+      "godot/assets/vehicles/subaru_levorg_vm4_2014_E8H.glb",
+      "godot/assets/vehicles/honda_crz_zf2_2013_B584P.glb",
+      "godot/scenes/vehicles/levorg_vm4_glb.tscn",
+      "godot/scenes/vehicles/honda_crz_zf2_glb.tscn"
+    ],
+    "engine_audio": [
+      "godot/audio/engines/subaru_levorg_engine_loop.ogg",
+      "godot/audio/engines/honda_crz_engine_loop.ogg"
+    ],
+    "ui": [
+      "godot/assets/ui/main_menu_background.png",
+      "godot/assets/ui/nakhodka_loading_splash.jpg.b64"
+    ],
+    "world_data": [
+      "godot/tracks/nakhodka/route.geojson",
+      "godot/tracks/nakhodka/anchors.txt",
+      "godot/tracks/nakhodka/forks.json",
+      "godot/tracks/nakhodka/projection.json",
+      "godot/data/dem/*.png",
+      "godot/data/dem/manifest.json",
+      "godot/data/nakhodka-roads.geojson",
+      "godot/data/nakhodka-buildings.geojson",
+      "data/route-centerline.geojson"
+    ],
+    "game_code": [
+      "godot/project.godot",
+      "godot/export_presets.cfg",
+      "godot/scenes/",
+      "godot/scripts/",
+      "godot/addons/gevp/"
+    ]
+  },
+  "development_only_or_archive": {
+    "raw_recordings": [
+      "honda sound.wav",
+      "Subaru sound.wav"
+    ],
+    "legacy_procedural": [
+      "archive/legacy-procedural/"
+    ],
+    "developer_tools": [
+      "tools/"
+    ],
+    "documentation": [
+      "CURRENT/",
+      "PROJECT_STATUS.md",
+      "README.md"
+    ]
+  },
+  "route_validation": {
+    "status": "validated",
     "vertex_count": 178,
     "distance_m": 5472.93,
     "mean_step_m": 30.92,
     "max_step_m": 146.78,
     "max_anchor_offset_m": 9.807,
+    "anchor_count": 41,
     "rdp_applied": false,
     "interpolation_used": false
   },
-  "archive": [
-    "archive/legacy-procedural/"
-  ],
-  "release_gate": [
-    "Godot 4.8 import and headless validation succeed on the exact active HEAD",
-    "smoke tests confirm splash asset decode, both GLB models, plates, braking, reverse movement and reverse lamps staying dark",
-    "Android APK export succeeds on the same commit SHA",
-    "APK installed and checked on a physical Android device",
-    "visual confirmation of road, camera, car scale and rear brake lamps"
-  ]
+  "cleanup_policy": "Do not delete assets or historical branches until dependencies and unique commits are checked. Runtime resources remain in godot/ with stable res:// paths. Legacy files remain clearly separated from runtime."
 }
