@@ -616,22 +616,34 @@ func _run_checks() -> void:
 	if road_route_for_probe.size() < 2:
 		_fail("Canonical route unavailable for asphalt collision probe.")
 		return
-	var road_probe := road_route_for_probe[0].lerp(road_route_for_probe[1], 0.5)
-	road_probe.y = terrain_sampler.mesh_height_for_local_position(road_probe) + 2.0
-	var road_ray := PhysicsRayQueryParameters3D.create(road_probe, road_probe - Vector3.UP * 3.0)
-	var road_hit := race.get_world_3d().direct_space_state.intersect_ray(road_ray)
-	if road_hit.is_empty() or road_hit.collider != race.get_node_or_null("CanonicalRoadCenterline_Collision"):
-		_fail("Vertical probe did not hit the asphalt collision first; hit=%s." % [str(road_hit.get("collider", null))])
-		return
+	var expected_road_collider := race.get_node_or_null("CanonicalRoadCenterline_Collision")
+	var road_probe_count := 0
+	var road_probe_stride := maxi(1, int(road_route_for_probe.size() / 40))
+	for route_probe_index in range(0, road_route_for_probe.size() - 1, road_probe_stride):
+		var road_probe := road_route_for_probe[route_probe_index].lerp(road_route_for_probe[route_probe_index + 1], 0.5)
+		road_probe.y = terrain_sampler.mesh_height_for_local_position(road_probe) + 2.0
+		var road_ray := PhysicsRayQueryParameters3D.create(road_probe, road_probe - Vector3.UP * 3.0)
+		road_ray.collision_mask = 1
+		var road_hit := race.get_world_3d().direct_space_state.intersect_ray(road_ray)
+		if road_hit.is_empty() or road_hit.collider != expected_road_collider:
+			_fail("Road coverage probe %d/%d did not hit asphalt first; hit=%s." % [route_probe_index, road_route_for_probe.size(), str(road_hit.get("collider", null))])
+			return
+		road_probe_count += 1
 	var road_vertices: PackedVector3Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var minimum_road_clearance := INF
-	var road_sample_stride := maxi(1, int(road_vertices.size() / 160))
+	var maximum_road_clearance := -INF
+	var road_sample_stride := maxi(1, int(road_vertices.size() / 1200))
+	var road_clearance_samples := 0
 	for vertex_index in range(0, road_vertices.size(), road_sample_stride):
 		var road_vertex: Vector3 = road_vertices[vertex_index]
-		minimum_road_clearance = minf(minimum_road_clearance, road_vertex.y - terrain_sampler.mesh_height_for_local_position(road_vertex))
-	if minimum_road_clearance < 0.025 or minimum_road_clearance > 0.12:
-		_fail("Asphalt must stay close to the DEM surface without intersecting or floating; measured clearance %.3f m (allowed 0.025–0.12 m)." % minimum_road_clearance)
+		var road_clearance := road_vertex.y - terrain_sampler.mesh_height_for_local_position(road_vertex)
+		minimum_road_clearance = minf(minimum_road_clearance, road_clearance)
+		maximum_road_clearance = maxf(maximum_road_clearance, road_clearance)
+		road_clearance_samples += 1
+	if minimum_road_clearance < 0.025 or maximum_road_clearance > 0.12:
+		_fail("Asphalt must stay close to the DEM everywhere; sampled clearance range %.3f–%.3f m across %d vertices (allowed 0.025–0.12 m)." % [minimum_road_clearance, maximum_road_clearance, road_clearance_samples])
 		return
+	print("ROAD GROUNDING: %d route collision probes hit asphalt; %d mesh samples clearance %.3f–%.3f m above DEM." % [road_probe_count, road_clearance_samples, minimum_road_clearance, maximum_road_clearance])
 	# The mapped roadside vegetation must use generated detail textures, not
 	# the old single-colour primitive-only materials.
 	var tree_trunks := race.get_node_or_null("RoadsideTreeTrunks") as MeshInstance3D
