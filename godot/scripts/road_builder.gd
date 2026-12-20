@@ -98,9 +98,8 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	instance.material_override = material
 	return instance
 
-## Adds shoulders, continuous edge lines, a broken centre line and simple roadside
-## delineator posts. The details share the canonical route points and remain visual-only;
-## the main road and DEM continue to provide collision.
+## Adds collidable compacted shoulders and gravel verges, continuous edge lines,
+## a broken centre line and roadside delineators along the canonical route.
 static func add_road_details(points: PackedVector3Array, road_width: float, parent: Node, terrain: TerrainBuilder = null, road_clearance: float = 0.035) -> Node3D:
 	var root := Node3D.new()
 	root.name = "RoadDetails"
