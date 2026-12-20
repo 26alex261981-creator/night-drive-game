@@ -919,7 +919,8 @@ static func _create_fallen_log_mesh() -> ArrayMesh:
 
 
 static func _create_rooted_tree_trunk_mesh(source: Mesh) -> ArrayMesh:
-	# Add six shallow buttress roots to the shared trunk mesh; no extra nodes or draw calls.
+	# Buttress roots and tapered branches are baked into the shared trunk mesh:
+	# each tree keeps one combined draw-call mesh, but gains a visible branch structure.
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	surface.append_from(source, 0, Transform3D.IDENTITY)
@@ -937,7 +938,6 @@ static func _create_rooted_tree_trunk_mesh(source: Mesh) -> ArrayMesh:
 		var d := outer_low + across * half_width * 0.62
 		var e := inner_high - across * half_width * 0.72
 		var f := inner_high + across * half_width * 0.72
-		# Two sloped faces and the outer/side faces form a solid tapered root fin.
 		surface.add_vertex(a)
 		surface.add_vertex(c)
 		surface.add_vertex(e)
@@ -962,6 +962,38 @@ static func _create_rooted_tree_trunk_mesh(source: Mesh) -> ArrayMesh:
 		surface.add_vertex(a)
 		surface.add_vertex(d)
 		surface.add_vertex(c)
+
+	# Three radial branch tiers break up the bare pole silhouette. Each branch is
+	# a tapered low-poly tube that grows outward and slightly upward from the trunk.
+	const branch_sides := 7
+	for tier in range(3):
+		var base_y := -0.30 + float(tier) * 0.42
+		var branch_length := 0.78 + float(tier) * 0.10
+		for branch_index in range(3):
+			var angle := float(branch_index) * TAU / 3.0 + float(tier) * 0.47
+			var branch_direction := Vector3(cos(angle), 0.30 + float(tier) * 0.035, sin(angle)).normalized()
+			var start := Vector3(cos(angle) * 0.12, base_y, sin(angle) * 0.12)
+			var finish := start + branch_direction * branch_length
+			var axis := (finish - start).normalized()
+			var side := axis.cross(Vector3.UP).normalized()
+			if side.length_squared() < 0.001:
+				side = Vector3.RIGHT
+			var other := axis.cross(side).normalized()
+			for side_index in range(branch_sides):
+				var angle_a := float(side_index) * TAU / float(branch_sides)
+				var angle_b := float(side_index + 1) * TAU / float(branch_sides)
+				var radial_a := side * cos(angle_a) + other * sin(angle_a)
+				var radial_b := side * cos(angle_b) + other * sin(angle_b)
+				var p0 := start + radial_a * 0.075
+				var p1 := start + radial_b * 0.075
+				var q0 := finish + radial_a * 0.024
+				var q1 := finish + radial_b * 0.024
+				surface.add_vertex(p0)
+				surface.add_vertex(q0)
+				surface.add_vertex(p1)
+				surface.add_vertex(p1)
+				surface.add_vertex(q0)
+				surface.add_vertex(q1)
 	surface.generate_normals()
 	return surface.commit() as ArrayMesh
 
