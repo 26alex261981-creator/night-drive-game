@@ -204,6 +204,9 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 		mesh_instance.mesh = surface.commit()
 		var material := StandardMaterial3D.new()
 		material.vertex_color_use_as_albedo = true
+		material.albedo_texture = _create_detail_texture(3501, Color(0.76, 0.73, 0.67), Color(1.0, 0.98, 0.92), false)
+		material.uv1_triplanar = true
+		material.uv1_scale = Vector3(0.62, 0.62, 0.62)
 		material.roughness = 0.96
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mesh_instance.material_override = material
@@ -631,7 +634,10 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	grass.name = "RoadsideGrassTufts"
 	grass.multimesh = grass_multi
 	var grass_material := StandardMaterial3D.new()
-	grass_material.albedo_color = Color(0.22, 0.34, 0.14)
+	grass_material.albedo_color = Color.WHITE
+	grass_material.albedo_texture = _create_detail_texture(3601, Color(0.12, 0.23, 0.07), Color(0.48, 0.62, 0.25), false)
+	grass_material.uv1_triplanar = true
+	grass_material.uv1_scale = Vector3(0.72, 0.72, 0.72)
 	grass_material.vertex_color_use_as_albedo = true
 	grass_material.roughness = 1.0
 	grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -647,7 +653,10 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	ferns.name = "RoadsideFernClusters"
 	ferns.multimesh = fern_multi
 	var fern_material := StandardMaterial3D.new()
-	fern_material.albedo_color = Color(0.18, 0.34, 0.12)
+	fern_material.albedo_color = Color.WHITE
+	fern_material.albedo_texture = _create_detail_texture(3602, Color(0.10, 0.25, 0.08), Color(0.43, 0.66, 0.25), false)
+	fern_material.uv1_triplanar = true
+	fern_material.uv1_scale = Vector3(0.58, 0.58, 0.58)
 	fern_material.vertex_color_use_as_albedo = true
 	fern_material.roughness = 1.0
 	fern_material.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -1098,7 +1107,7 @@ static func _create_irregular_rock_mesh(source: Mesh) -> ArrayMesh:
 ## Small deterministic, tileable-style detail maps add natural colour variation without
 ## extra draw calls or large imported texture assets. Mipmaps keep them stable on mobile.
 static func _create_detail_texture(seed_value: int, dark_color: Color, light_color: Color, bark_pattern: bool) -> Texture2D:
-	const texture_size := 128
+	const texture_size := 256
 	var broad_noise := FastNoiseLite.new()
 	broad_noise.seed = seed_value
 	broad_noise.frequency = 0.035 if not bark_pattern else 0.045
@@ -1108,18 +1117,23 @@ static func _create_detail_texture(seed_value: int, dark_color: Color, light_col
 	fine_noise.seed = seed_value + 97
 	fine_noise.frequency = 0.19
 	fine_noise.fractal_octaves = 2
+	var micro_noise := FastNoiseLite.new()
+	micro_noise.seed = seed_value + 193
+	micro_noise.frequency = 0.58
+	micro_noise.fractal_octaves = 2
 	var image := Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
 	for y in range(texture_size):
 		for x in range(texture_size):
 			var sample_x := float(x)
 			var sample_y := float(y)
 			if bark_pattern:
-				# Stretch the noise vertically to create subtle bark grain.
+				# Stretch the noise vertically to create layered bark grain.
 				sample_x *= 1.65
 				sample_y *= 0.22
 			var broad := broad_noise.get_noise_2d(sample_x, sample_y)
 			var fine := fine_noise.get_noise_2d(float(x) * 1.4, float(y) * 1.4)
-			var amount := clampf(0.5 + broad * 0.30 + fine * 0.13, 0.0, 1.0)
+			var micro := micro_noise.get_noise_2d(float(x) * 1.8, float(y) * 1.8)
+			var amount := clampf(0.5 + broad * 0.32 + fine * 0.15 + micro * 0.065, 0.0, 1.0)
 			image.set_pixel(x, y, dark_color.lerp(light_color, amount))
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
