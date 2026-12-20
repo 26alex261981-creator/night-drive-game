@@ -631,7 +631,7 @@ func _run_checks() -> void:
 		# Probe both wheel tracks as well as the centre: the widened collision
 		# surface must cover the complete 6 m carriageway, not just its centre.
 		for lateral_probe in [-2.7, 0.0, 2.7]:
-			var probe_position := road_probe + road_side * lateral_probe
+			var probe_position: Vector3 = road_probe + road_side * lateral_probe
 			probe_position.y = terrain_sampler.mesh_height_for_local_position(probe_position) + 2.0
 			var road_ray := PhysicsRayQueryParameters3D.create(probe_position, probe_position - Vector3.UP * 3.0)
 			road_ray.collision_mask = 1
@@ -985,8 +985,12 @@ func _run_checks() -> void:
 	if recovered_distance > 0.20:
 		_fail("Vehicle recovery did not return the car to the road centerline (%.2f m lateral error)." % recovered_distance)
 		return
-	var recovered_ground := race.get("_terrain_builder").mesh_height_for_local_position(honda_player.global_position)
-	var expected_recovery_y := recovered_ground + honda_player.get_static_ride_height() + 0.10
+	var recovery_terrain: TerrainBuilder = race.get("_terrain_builder") as TerrainBuilder
+	if recovery_terrain == null:
+		_fail("Vehicle recovery test could not access the terrain sampler.")
+		return
+	var recovered_ground: float = recovery_terrain.mesh_height_for_local_position(honda_player.global_position)
+	var expected_recovery_y: float = recovered_ground + honda_player.get_static_ride_height() + 0.10
 	if absf(honda_player.global_position.y - expected_recovery_y) > 0.08:
 		_fail("Vehicle recovery did not restore the car to the DEM road height.")
 		return
