@@ -663,9 +663,9 @@ func _run_checks() -> void:
 	# cross-sections retain the requested 6 m carriageway after resampling.
 	var minimum_carriageway_width := INF
 	var maximum_carriageway_width := -INF
-	# RoadBuilder emits 12 half-metre cross-road strips per 1 m route step.
+	# RoadBuilder emits 24 quarter-metre cross-road strips per route section.
 	# Measure the outside edges of each complete cross-section, not each strip.
-	const ROAD_CROSS_SECTION_SEGMENTS := 12
+	const ROAD_CROSS_SECTION_SEGMENTS := 24
 	var vertices_per_route_step := ROAD_CROSS_SECTION_SEGMENTS * 6
 	for section_vertex in range(0, road_vertices.size(), vertices_per_route_step):
 		if section_vertex + vertices_per_route_step - 1 >= road_vertices.size():
