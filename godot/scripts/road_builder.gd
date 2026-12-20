@@ -2,7 +2,7 @@ extends RefCounted
 class_name RoadBuilder
 
 const SHOULDER_WIDTH := 1.25
-const MARKING_Y := 0.006
+const MARKING_Y := 0.010
 const SHOULDER_Y := 0.012
 
 static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035) -> MeshInstance3D:
@@ -120,9 +120,9 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	_add_offset_strip(points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true)
 
 	# Narrow solid edge lines, set slightly in from the asphalt edge.
-	var right_edge_line := _add_offset_strip(points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false, terrain, half_width, road_clearance)
+	var right_edge_line := _add_offset_strip(points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false, terrain, half_width, road_clearance, false, true)
 	right_edge_line.name = "RightSolidEdgeLine"
-	var left_edge_line := _add_offset_strip(points, -half_width + 0.34, -half_width + 0.22, MARKING_Y, marking_material, root, true, terrain, half_width, road_clearance)
+	var left_edge_line := _add_offset_strip(points, -half_width + 0.34, -half_width + 0.22, MARKING_Y, marking_material, root, true, terrain, half_width, road_clearance, false, true)
 	left_edge_line.name = "LeftSolidEdgeLine"
 	_add_broken_center_line(points, MARKING_Y, marking_material, root, terrain, road_clearance)
 	_add_delineators(points, half_width + 0.82, root, terrain)
@@ -240,7 +240,7 @@ static func _append_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector
 		surface.add_vertex(c)
 
 
-static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35, create_collision: bool = false) -> MeshInstance3D:
+static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35, create_collision: bool = false, follow_road_surface: bool = false) -> MeshInstance3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(points.size() - 1):
@@ -255,19 +255,28 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 		var b_inner := b + side * inner_offset
 		var b_outer := b + side * outer_offset
 		if terrain != null:
-			var edge_offset := maxf(road_edge_offset, 0.0)
-			var inner_fraction := clampf((absf(inner_offset) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
-			var outer_fraction := clampf((absf(outer_offset) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
-			var inner_drop := lerpf(maxf(road_clearance - 0.08, 0.04), 0.025, inner_fraction)
-			var outer_drop := lerpf(maxf(road_clearance - 0.08, 0.04), 0.025, outer_fraction)
-			var inner_height := terrain.mesh_height_for_local_position(a_inner) + inner_drop
-			var outer_height := terrain.mesh_height_for_local_position(a_outer) + outer_drop
-			var b_inner_height := terrain.mesh_height_for_local_position(b_inner) + inner_drop
-			var b_outer_height := terrain.mesh_height_for_local_position(b_outer) + outer_drop
-			a_inner.y = inner_height
-			a_outer.y = outer_height
-			b_inner.y = b_inner_height
-			b_outer.y = b_outer_height
+			if follow_road_surface:
+				# Paint must sit just above the asphalt, not below it where it
+				# disappears into the road mesh or flickers with z-fighting.
+				var marking_clearance := road_clearance + y_offset
+				a_inner.y = terrain.mesh_height_for_local_position(a_inner) + marking_clearance
+				a_outer.y = terrain.mesh_height_for_local_position(a_outer) + marking_clearance
+				b_inner.y = terrain.mesh_height_for_local_position(b_inner) + marking_clearance
+				b_outer.y = terrain.mesh_height_for_local_position(b_outer) + marking_clearance
+			else:
+				var edge_offset := maxf(road_edge_offset, 0.0)
+				var inner_fraction := clampf((absf(inner_offset) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
+				var outer_fraction := clampf((absf(outer_offset) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
+				var inner_drop := lerpf(maxf(road_clearance - 0.08, 0.04), 0.025, inner_fraction)
+				var outer_drop := lerpf(maxf(road_clearance - 0.08, 0.04), 0.025, outer_fraction)
+				var inner_height := terrain.mesh_height_for_local_position(a_inner) + inner_drop
+				var outer_height := terrain.mesh_height_for_local_position(a_outer) + outer_drop
+				var b_inner_height := terrain.mesh_height_for_local_position(b_inner) + inner_drop
+				var b_outer_height := terrain.mesh_height_for_local_position(b_outer) + outer_drop
+				a_inner.y = inner_height
+				a_outer.y = outer_height
+				b_inner.y = b_inner_height
+				b_outer.y = b_outer_height
 		else:
 			a_inner.y += y_offset
 			a_outer.y += y_offset
