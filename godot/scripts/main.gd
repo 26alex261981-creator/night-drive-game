@@ -340,7 +340,7 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 
 func _add_start_grid_markings(start: Vector3, forward: Vector3, side: Vector3) -> void:
 	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(0.96, 0.91, 0.72)
+	paint.albedo_color = Color(0.96, 0.96, 0.91)
 	paint.roughness = 0.82
 	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var accent := StandardMaterial3D.new()
@@ -348,15 +348,21 @@ func _add_start_grid_markings(start: Vector3, forward: Vector3, side: Vector3) -
 	accent.roughness = 0.8
 	accent.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var basis := Basis.looking_at(forward, Vector3.UP)
-	var slot_centers := [start - side * 1.25, start + side * 1.25]
+	var road_level := start
+	if _terrain_builder != null:
+		road_level.y = _terrain_builder.mesh_height_for_local_position(start) + 0.055
+	else:
+		road_level.y += 0.055
+	var slot_centers := [road_level - side * 1.25, road_level + side * 1.25]
 	for slot_index in range(slot_centers.size()):
-		var center: Vector3 = slot_centers[slot_index] + Vector3.UP * 0.10
+		var center: Vector3 = slot_centers[slot_index]
 		var line_material: Material = paint if slot_index == 0 else accent
-		_add_start_marking_box("Grid_%d_Left" % slot_index, center - side * 1.03, basis, Vector3(0.10, 0.045, 6.8), line_material)
-		_add_start_marking_box("Grid_%d_Right" % slot_index, center + side * 1.03, basis, Vector3(0.10, 0.045, 6.8), line_material)
-		_add_start_marking_box("Grid_%d_Front" % slot_index, center + forward * 3.35, basis, Vector3(2.06, 0.045, 0.10), line_material)
-		_add_start_marking_box("Grid_%d_Back" % slot_index, center - forward * 3.35, basis, Vector3(2.06, 0.045, 0.10), line_material)
-	_add_start_marking_box("Start_Line", start + forward * 4.35 + Vector3.UP * 0.105, basis, Vector3(4.6, 0.055, 0.24), paint)
+		_add_start_marking_box("Grid_%d_Left" % slot_index, center - side * 1.03, basis, Vector3(0.10, 0.035, 6.8), line_material)
+		_add_start_marking_box("Grid_%d_Right" % slot_index, center + side * 1.03, basis, Vector3(0.10, 0.035, 6.8), line_material)
+		_add_start_marking_box("Grid_%d_Front" % slot_index, center + forward * 3.35, basis, Vector3(2.06, 0.035, 0.10), line_material)
+		_add_start_marking_box("Grid_%d_Back" % slot_index, center - forward * 3.35, basis, Vector3(2.06, 0.035, 0.10), line_material)
+	_add_start_marking_box("Start_Line", road_level + forward * 4.35 + Vector3.UP * 0.025, basis, Vector3(4.8, 0.035, 0.28), paint)
+	_add_start_marking_box("Start_Grid_Accent", road_level - forward * 4.0 + Vector3.UP * 0.026, basis, Vector3(4.8, 0.035, 0.10), accent)
 
 func _add_start_marking_box(node_name: String, position: Vector3, basis: Basis, size: Vector3, material: Material) -> void:
 	var marking := MeshInstance3D.new()
@@ -493,14 +499,38 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_restart_at_checkpoint()
 
 func _restart_at_checkpoint() -> void:
-	if not is_instance_valid(_player) or _checkpoint_positions.is_empty():
+	if not is_instance_valid(_player) or _route_points.size() < 2 or _terrain_builder == null:
 		return
 	if _race_finished:
 		_race_finished = false
 		_result_label.visible = false
 		_race_started_msec = Time.get_ticks_msec()
-	var index := clampi(_next_checkpoint, 0, _checkpoint_positions.size() - 1)
-	_player.global_transform = Transform3D(Basis.looking_at(_checkpoint_forwards[index], Vector3.UP), _checkpoint_positions[index])
+	# Recover at the nearest point on the actual drivable route, not at the
+	# next checkpoint. This also works after a fall or when the car is far
+	# outside the road corridor.
+	var nearest_distance := 0.0
+	var nearest_distance_squared := INF
+	var accumulated_distance := 0.0
+	var player_xz := Vector2(_player.global_position.x, _player.global_position.z)
+	for segment_index in range(_route_points.size() - 1):
+		var a := _route_points[segment_index]
+		var b := _route_points[segment_index + 1]
+		var a_xz := Vector2(a.x, a.z)
+		var segment_xz := Vector2(b.x - a.x, b.z - a.z)
+		var segment_length := segment_xz.length()
+		if segment_length < 0.001:
+			continue
+		var t := clampf((player_xz - a_xz).dot(segment_xz) / (segment_length * segment_length), 0.0, 1.0)
+		var closest_xz := a_xz + segment_xz * t
+		var distance_squared := player_xz.distance_squared_to(closest_xz)
+		if distance_squared < nearest_distance_squared:
+			nearest_distance_squared = distance_squared
+			nearest_distance = accumulated_distance + segment_length * t
+		accumulated_distance += segment_length
+	var recovery_point := _sample_route(_route_points, nearest_distance)
+	var recovery_forward := _route_tangent(_route_points, nearest_distance)
+	recovery_point.y = _terrain_builder.mesh_height_for_local_position(recovery_point) + _player.get_static_ride_height() + 0.10
+	_player.global_transform = Transform3D(Basis.looking_at(recovery_forward, Vector3.UP), recovery_point)
 	_player.linear_velocity = Vector3.ZERO
 	_player.angular_velocity = Vector3.ZERO
 	_player.sleeping = false
