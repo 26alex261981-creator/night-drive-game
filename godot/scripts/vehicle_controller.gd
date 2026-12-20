@@ -225,6 +225,16 @@ func _seed_initial_suspension_state() -> bool:
 		wheel.local_velocity = Vector3.ZERO
 	return all_seeded
 
+func reset_suspension_after_teleport() -> void:
+	# A recovery teleport invalidates each wheel's cached world-space history.
+	# Re-seed damper compression and previous positions at the new location so
+	# the next physics tick cannot interpret the teleport as an extreme bump.
+	_suspension_seeded_wheels.fill(false)
+	for wheel in _wheel_nodes:
+		if wheel != null:
+			wheel.local_velocity = Vector3.ZERO
+	_seed_initial_suspension_state()
+
 func _build_chassis() -> void:
 	var collision := CollisionShape3D.new()
 	collision.name = "ChassisCollision"
