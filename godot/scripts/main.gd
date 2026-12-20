@@ -3,7 +3,7 @@ extends Node3D
 const ROUTE_PATH := "res://tracks/nakhodka/route.geojson"
 const SPLASH_IMAGE_PATH := "res://assets/ui/main_menu_background.png"
 const LEGACY_SPLASH_IMAGE_PATH := "res://assets/ui/nakhodka_loading_splash.jpg.b64"
-const ROAD_WIDTH := 5.0
+const ROAD_WIDTH := 6.0
 const LEVORG_MODEL: PackedScene = preload("res://scenes/vehicles/levorg_vm4_glb.tscn")
 const HONDA_MODEL: PackedScene = preload("res://scenes/vehicles/honda_crz_zf2_glb.tscn")
 const CHECKPOINT_INTERVAL := 200.0
