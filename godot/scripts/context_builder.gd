@@ -65,7 +65,11 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 		var mesh := RoadBuilder.build_road(points, width, 0.0, material, terrain, 0.035)
 		mesh.name = "OSM_%s_%03d" % [highway, built]
 		root.add_child(mesh)
-		RoadBuilder.add_mesh_collision(mesh, root)
+		var mapped_road_collision := RoadBuilder.add_mesh_collision(mesh, root)
+		# Secondary mapped roads are scenery context, not part of the playable
+		# collision surface. Keep them off the vehicle/road probe layer; the
+		# DEM underneath remains the physical ground outside the race asphalt.
+		mapped_road_collision.collision_layer = 4
 		built += 1
 
 	parent.add_child(root)
