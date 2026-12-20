@@ -250,6 +250,11 @@ static func _append_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector
 static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35, create_collision: bool = false, follow_road_surface: bool = false, strip_name: String = "") -> MeshInstance3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Collidable shoulders are tessellated more finely in both directions.
+	# Their corner heights alone are not enough: a long/wide triangle can cross
+	# a DEM facet boundary and float above or cut below the rendered terrain.
+	var longitudinal_step := 0.25 if create_collision else 0.5
+	var cross_section_subdivisions := 2 if create_collision else 1
 	for i in range(points.size() - 1):
 		var tangent := _segment_tangent(points, i)
 		if tangent.length_squared() < 0.0001:
@@ -258,43 +263,46 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 		var segment_start := points[i]
 		var segment_end := points[i + 1]
 		var segment_length := Vector2(segment_end.x - segment_start.x, segment_end.z - segment_start.z).length()
-		# The source route is intentionally sparse; subdivide each strip so
-		# its triangles cannot bridge large DEM height changes between samples.
-		var subdivisions := maxi(1, int(ceil(segment_length / 0.5)))
+		var subdivisions := maxi(1, int(ceil(segment_length / longitudinal_step)))
 		for subdivision in range(subdivisions):
 			var t0 := float(subdivision) / float(subdivisions)
 			var t1 := float(subdivision + 1) / float(subdivisions)
 			var a := segment_start.lerp(segment_end, t0)
 			var b := segment_start.lerp(segment_end, t1)
-			var a_inner := a + side * inner_offset
-			var a_outer := a + side * outer_offset
-			var b_inner := b + side * inner_offset
-			var b_outer := b + side * outer_offset
-			if terrain != null:
-				if follow_road_surface:
-					# Paint must sit just above the asphalt, not below it where it
-					# disappears into the road mesh or flickers with z-fighting.
-					var marking_clearance := road_clearance + y_offset
-					a_inner.y = terrain.mesh_height_for_local_position(a_inner) + marking_clearance
-					a_outer.y = terrain.mesh_height_for_local_position(a_outer) + marking_clearance
-					b_inner.y = terrain.mesh_height_for_local_position(b_inner) + marking_clearance
-					b_outer.y = terrain.mesh_height_for_local_position(b_outer) + marking_clearance
+			for cross_index in range(cross_section_subdivisions):
+				var cross_t0 := float(cross_index) / float(cross_section_subdivisions)
+				var cross_t1 := float(cross_index + 1) / float(cross_section_subdivisions)
+				var offset_inner := lerpf(inner_offset, outer_offset, cross_t0)
+				var offset_outer := lerpf(inner_offset, outer_offset, cross_t1)
+				var a_inner := a + side * offset_inner
+				var a_outer := a + side * offset_outer
+				var b_inner := b + side * offset_inner
+				var b_outer := b + side * offset_outer
+				if terrain != null:
+					if follow_road_surface:
+						# Paint must sit just above the asphalt, not below it where it
+						# disappears into the road mesh or flickers with z-fighting.
+						var marking_clearance := road_clearance + y_offset
+						a_inner.y = terrain.mesh_height_for_local_position(a_inner) + marking_clearance
+						a_outer.y = terrain.mesh_height_for_local_position(a_outer) + marking_clearance
+						b_inner.y = terrain.mesh_height_for_local_position(b_inner) + marking_clearance
+						b_outer.y = terrain.mesh_height_for_local_position(b_outer) + marking_clearance
+					else:
+						var edge_offset := maxf(road_edge_offset, 0.0)
+						var inner_fraction := clampf((absf(offset_inner) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
+						var outer_fraction := clampf((absf(offset_outer) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
+						var inner_drop := lerpf(maxf(road_clearance - 0.08, 0.04), 0.025, inner_fraction)
+						var outer_drop := lerpf(maxf(road_clearance - 0.08, 0.04), 0.025, outer_fraction)
+						a_inner.y = terrain.mesh_height_for_local_position(a_inner) + inner_drop
+						a_outer.y = terrain.mesh_height_for_local_position(a_outer) + outer_drop
+						b_inner.y = terrain.mesh_height_for_local_position(b_inner) + inner_drop
+						b_outer.y = terrain.mesh_height_for_local_position(b_outer) + outer_drop
 				else:
-					var edge_offset := maxf(road_edge_offset, 0.0)
-					var inner_fraction := clampf((absf(inner_offset) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
-					var outer_fraction := clampf((absf(outer_offset) - edge_offset) / SHOULDER_WIDTH, 0.0, 1.0)
-					var inner_drop := lerpf(maxf(road_clearance - 0.08, 0.04), 0.025, inner_fraction)
-					var outer_drop := lerpf(maxf(road_clearance - 0.08, 0.04), 0.025, outer_fraction)
-					a_inner.y = terrain.mesh_height_for_local_position(a_inner) + inner_drop
-					a_outer.y = terrain.mesh_height_for_local_position(a_outer) + outer_drop
-					b_inner.y = terrain.mesh_height_for_local_position(b_inner) + inner_drop
-					b_outer.y = terrain.mesh_height_for_local_position(b_outer) + outer_drop
-			else:
-				a_inner.y += y_offset
-				a_outer.y += y_offset
-				b_inner.y += y_offset
-				b_outer.y += y_offset
-			_append_quad(surface, a_inner, a_outer, b_inner, b_outer, reverse)
+					a_inner.y += y_offset
+					a_outer.y += y_offset
+					b_inner.y += y_offset
+					b_outer.y += y_offset
+				_append_quad(surface, a_inner, a_outer, b_inner, b_outer, reverse)
 	surface.generate_normals()
 	var mesh_instance := MeshInstance3D.new()
 	mesh_instance.name = strip_name if not strip_name.is_empty() else "RoadDetailStrip"
