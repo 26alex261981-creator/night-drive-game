@@ -765,7 +765,9 @@ func _run_checks() -> void:
 		for surface_index in range(shoulder_mesh.mesh.get_surface_count()):
 			var surface_arrays := shoulder_mesh.mesh.surface_get_arrays(surface_index)
 			var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
-			var surface_indices: PackedInt32Array = surface_arrays[Mesh.ARRAY_INDEX]
+			var surface_indices := PackedInt32Array()
+			if surface_arrays[Mesh.ARRAY_INDEX] != null:
+				surface_indices = surface_arrays[Mesh.ARRAY_INDEX] as PackedInt32Array
 			shoulder_surface_diagnostics.append("surface%d primitive=%d vertices=%d indices=%d" % [
 				surface_index,
 				shoulder_mesh.mesh.surface_get_primitive_type(surface_index),
