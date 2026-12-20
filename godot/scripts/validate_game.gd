@@ -458,11 +458,11 @@ func _run_checks() -> void:
 		return
 	var grass_texture := terrain_material.get_shader_parameter("grass_texture") as Texture2D
 	var stone_texture := terrain_material.get_shader_parameter("stone_texture") as Texture2D
-	if grass_texture == null or grass_texture.get_width() != 256 or grass_texture.get_height() != 256:
-		_fail("DEM terrain must use the detailed 256x256 procedural grass texture.")
+	if grass_texture == null or grass_texture.get_width() != 512 or grass_texture.get_height() != 512:
+		_fail("DEM terrain must use the detailed 512x512 procedural grass texture.")
 		return
-	if stone_texture == null or stone_texture.get_width() != 128 or stone_texture.get_height() != 128:
-		_fail("DEM terrain must use the lightweight 128x128 procedural exposed-stone texture.")
+	if stone_texture == null or stone_texture.get_width() != 512 or stone_texture.get_height() != 512:
+		_fail("DEM terrain must use the detailed 512x512 procedural exposed-stone texture.")
 		return
 	var grass_image := grass_texture.get_image()
 	var grass_minimum := 1.0
