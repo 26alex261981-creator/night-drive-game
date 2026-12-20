@@ -645,11 +645,17 @@ func _run_checks() -> void:
 	# cross-sections retain the requested 6 m carriageway after resampling.
 	var minimum_carriageway_width := INF
 	var maximum_carriageway_width := -INF
-	for quad_vertex in range(0, road_vertices.size(), 6):
-		if quad_vertex + 5 >= road_vertices.size():
+	# RoadBuilder emits 12 half-metre cross-road strips per 1 m route step.
+	# Measure the outside edges of each complete cross-section, not each strip.
+	const ROAD_CROSS_SECTION_SEGMENTS := 12
+	var vertices_per_route_step := ROAD_CROSS_SECTION_SEGMENTS * 6
+	for section_vertex in range(0, road_vertices.size(), vertices_per_route_step):
+		if section_vertex + vertices_per_route_step - 1 >= road_vertices.size():
 			break
-		var start_width := Vector2(road_vertices[quad_vertex].x - road_vertices[quad_vertex + 2].x, road_vertices[quad_vertex].z - road_vertices[quad_vertex + 2].z).length()
-		var end_width := Vector2(road_vertices[quad_vertex + 1].x - road_vertices[quad_vertex + 5].x, road_vertices[quad_vertex + 1].z - road_vertices[quad_vertex + 5].z).length()
+		var start_right_vertex := section_vertex + (ROAD_CROSS_SECTION_SEGMENTS - 1) * 6 + 2
+		var end_right_vertex := section_vertex + vertices_per_route_step - 1
+		var start_width := Vector2(road_vertices[section_vertex].x - road_vertices[start_right_vertex].x, road_vertices[section_vertex].z - road_vertices[start_right_vertex].z).length()
+		var end_width := Vector2(road_vertices[section_vertex + 1].x - road_vertices[end_right_vertex].x, road_vertices[section_vertex + 1].z - road_vertices[end_right_vertex].z).length()
 		minimum_carriageway_width = minf(minimum_carriageway_width, minf(start_width, end_width))
 		maximum_carriageway_width = maxf(maximum_carriageway_width, maxf(start_width, end_width))
 	if minimum_carriageway_width < 5.95 or maximum_carriageway_width > 6.05:
