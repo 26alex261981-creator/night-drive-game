@@ -629,8 +629,8 @@ func _run_checks() -> void:
 	for vertex_index in range(0, road_vertices.size(), road_sample_stride):
 		var road_vertex: Vector3 = road_vertices[vertex_index]
 		minimum_road_clearance = minf(minimum_road_clearance, road_vertex.y - terrain_sampler.mesh_height_for_local_position(road_vertex))
-	if minimum_road_clearance < 0.30:
-		_fail("Asphalt mesh intersects the DEM terrain; minimum clearance %.3f m." % minimum_road_clearance)
+	if minimum_road_clearance < 0.025 or minimum_road_clearance > 0.12:
+		_fail("Asphalt must stay close to the DEM surface without intersecting or floating; measured clearance %.3f m (allowed 0.025–0.12 m)." % minimum_road_clearance)
 		return
 	# The mapped roadside vegetation must use generated detail textures, not
 	# the old single-colour primitive-only materials.
