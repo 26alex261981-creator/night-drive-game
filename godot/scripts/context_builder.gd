@@ -203,6 +203,81 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 							window_center + along * half_w - Vector3.UP * half_h,
 							window_center - along * half_w + Vector3.UP * half_h,
 							window_center + along * half_w + Vector3.UP * half_h, Color(0.13, 0.22, 0.27))
+						# Recessed-looking mullion, sill and lintel give windows real depth.
+						var frame_depth := outward * 0.075
+						var frame_color := Color(0.72, 0.69, 0.61) if pitched_roof else Color(0.72, 0.74, 0.72)
+						var sill_y := window_center.y - half_h - 0.07
+						var lintel_y := window_center.y + half_h + 0.07
+						_add_colored_quad(surface,
+							window_center - along * (half_w + 0.07) - Vector3.UP * (half_h + 0.07),
+							window_center - along * (half_w + 0.07) + Vector3.UP * (half_h + 0.07),
+							window_center - along * half_w - Vector3.UP * half_h,
+							window_center - along * half_w + Vector3.UP * half_h, frame_color)
+						_add_colored_quad(surface,
+							window_center + along * half_w - Vector3.UP * half_h,
+							window_center + along * half_w + Vector3.UP * half_h,
+							window_center + along * (half_w + 0.07) - Vector3.UP * (half_h + 0.07),
+							window_center + along * (half_w + 0.07) + Vector3.UP * (half_h + 0.07), frame_color)
+						_add_colored_quad(surface,
+							window_center - along * (half_w + 0.07) + Vector3.UP * (half_h + 0.07),
+							window_center + along * (half_w + 0.07) + Vector3.UP * (half_h + 0.07),
+							window_center - along * half_w + Vector3.UP * half_h,
+							window_center + along * half_w + Vector3.UP * half_h, frame_color)
+						_add_colored_quad(surface,
+							window_center - along * (half_w + 0.07) - Vector3.UP * (half_h + 0.07),
+							window_center + along * (half_w + 0.07) - Vector3.UP * (half_h + 0.07),
+							window_center - along * half_w - Vector3.UP * half_h,
+							window_center + along * half_w - Vector3.UP * half_h, frame_color)
+						# A central mullion splits wide glazing into recognisable panes.
+						var mullion_center := window_center + outward * 0.082
+						_add_colored_quad(surface,
+							mullion_center - Vector3.UP * half_h - along * 0.025,
+							mullion_center - Vector3.UP * half_h + along * 0.025,
+							mullion_center + Vector3.UP * half_h - along * 0.025,
+							mullion_center + Vector3.UP * half_h + along * 0.025, Color(0.31, 0.34, 0.34))
+						# Projecting sill catches light and breaks up the flat facade plane.
+						var sill_center := window_center - Vector3.UP * (half_h + 0.11) + outward * 0.10
+						_add_colored_quad(surface,
+							sill_center - along * (half_w + 0.10) - outward * 0.045,
+							sill_center + along * (half_w + 0.10) - outward * 0.045,
+							sill_center - along * (half_w + 0.10) + outward * 0.045,
+							sill_center + along * (half_w + 0.10) + outward * 0.045, frame_color)
+				# Ground-floor entrance with a visible lintel and dark recessed opening.
+				if i == 0 and edge_length >= 2.2:
+					var door_width := minf(1.05, edge_length * 0.24)
+					var door_center := points[i] + along * (edge_length * 0.5) + outward * 0.045 + Vector3.UP * 1.08
+					_add_colored_quad(surface,
+						door_center - along * (door_width * 0.5 + 0.06) - Vector3.UP * 1.08,
+						door_center + along * (door_width * 0.5 + 0.06) - Vector3.UP * 1.08,
+						door_center - along * (door_width * 0.5 + 0.06) + Vector3.UP * 1.08,
+						door_center + along * (door_width * 0.5 + 0.06) + Vector3.UP * 1.08, frame_color)
+					_add_colored_quad(surface,
+						door_center - along * door_width * 0.5 - Vector3.UP * 1.08 + outward * 0.012,
+						door_center + along * door_width * 0.5 - Vector3.UP * 1.08 + outward * 0.012,
+						door_center - along * door_width * 0.5 + Vector3.UP * 1.08 + outward * 0.012,
+						door_center + along * door_width * 0.5 + Vector3.UP * 1.08 + outward * 0.012, Color(0.12, 0.10, 0.085))
+					_add_colored_quad(surface,
+						door_center + along * (door_width * 0.5 - 0.10) + outward * 0.035 - Vector3.UP * 0.10,
+						door_center + along * (door_width * 0.5 - 0.04) + outward * 0.035 - Vector3.UP * 0.10,
+						door_center + along * (door_width * 0.5 - 0.10) + outward * 0.035 + Vector3.UP * 0.02,
+						door_center + along * (door_width * 0.5 - 0.04) + outward * 0.035 + Vector3.UP * 0.02, Color(0.82, 0.67, 0.34))
+				# Apartment blocks get shallow balconies, slabs and railings on upper floors.
+				if kind == "apartments" and floor_index > 0 and window_index % 2 == 0:
+					var balcony_center := window_center + Vector3.UP * -0.78 + outward * 0.34
+					var balcony_half := minf(0.78, spacing * 0.34)
+					_add_colored_quad(surface,
+						balcony_center - along * balcony_half - outward * 0.30,
+						balcony_center + along * balcony_half - outward * 0.30,
+						balcony_center - along * balcony_half + outward * 0.34,
+						balcony_center + along * balcony_half + outward * 0.34, Color(0.48, 0.49, 0.46))
+					var rail_base := balcony_center + Vector3.UP * 0.12 + outward * 0.30
+					var rail_top := rail_base + Vector3.UP * 0.72
+					_add_colored_quad(surface, rail_base - along * balcony_half, rail_base + along * balcony_half,
+						rail_top - along * balcony_half, rail_top + along * balcony_half, Color(0.22, 0.25, 0.25))
+					for rail_post in range(5):
+						var post_center := rail_base - along * balcony_half + along * (float(rail_post) / 4.0 * balcony_half * 2.0)
+						_add_colored_quad(surface, post_center - along * 0.018, post_center + along * 0.018,
+							post_center + Vector3.UP * 0.72 - along * 0.018, post_center + Vector3.UP * 0.72 + along * 0.018, Color(0.28, 0.30, 0.30))
 		built += 1
 
 	if built > 0:
@@ -294,13 +369,13 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	trunk_source.top_radius = 0.12
 	trunk_source.bottom_radius = 0.22
 	trunk_source.height = 2.8
-	trunk_source.radial_segments = 12
+	trunk_source.radial_segments = 16
 	var trunk_mesh := _create_rooted_tree_trunk_mesh(trunk_source)
 	var crown_source := SphereMesh.new()
 	crown_source.radius = 1.0
 	crown_source.height = 2.0
-	crown_source.radial_segments = 16
-	crown_source.rings = 10
+	crown_source.radial_segments = 24
+	crown_source.rings = 16
 	# Bake several overlapping lobes into one shared broadleaf crown mesh.
 	var crown_mesh := _create_broadleaf_canopy_mesh(crown_source)
 	# Three overlapping foliage tiers give conifers a layered, branch-like silhouette.
