@@ -3,7 +3,7 @@
 - Godot 4.8 stable, Mobile renderer.
 - Main scene: `res://scenes/main.tscn`.
 - Android package: `com.nakhodka.roadrace`.
-- Активная рабочая ветка на текущем этапе: `work/dec18-baseline`.
+- Ветки и HEAD определяются только по `CURRENT/README.md`, `CURRENT/WORKFLOW.md` и `CURRENT/manifest.json` в корне репозитория. Не использовать старое имя ветки из этого файла как указание для checkout.
 
 ## Активные автомобили
 - `assets/vehicles/subaru_levorg_vm4_2014_E8H.glb` — Subaru Levorg VM4 2014, E8H, Р490ОК 125.
