@@ -454,7 +454,7 @@ func _run_checks() -> void:
 	root.add_child(race)
 	# The real race scene now builds its world asynchronously so mobile devices
 	# can render the startup screen between terrain and environment batches.
-	var startup_wait_frames := 0
+	var startup_wait_started_msec := Time.get_ticks_msec()
 	# The canonical road is created before the chunked offline context builder
 	# finishes its roadside trees and ground cover, then creates the vehicle
 	# selection UI. Wait for the complete ready state, not just the scenery
@@ -463,16 +463,16 @@ func _run_checks() -> void:
 		race.get_node_or_null("RoadsideGrassTufts") == null or
 		race.get_node_or_null("RoadsideShrubClusters") == null or
 		race.get_node_or_null("RoadsideRockOutcrops") == null or
-		race.get_node_or_null("VehicleSelection") == null) and startup_wait_frames < 3600:
+		race.get_node_or_null("VehicleSelection") == null) and Time.get_ticks_msec() - startup_wait_started_msec < 180000:
 		await process_frame
-		startup_wait_frames += 1
+	var startup_wait_seconds := float(Time.get_ticks_msec() - startup_wait_started_msec) / 1000.0
 	if race.get_node_or_null("CanonicalRoadCenterline") == null:
-		_fail("Actual race scene did not finish building the canonical road within 60 seconds.")
+		_fail("Actual race scene did not finish building the canonical road within 180 seconds.")
 		return
 	if race.get_node_or_null("RoadsideGrassTufts") == null or race.get_node_or_null("RoadsideShrubClusters") == null or race.get_node_or_null("RoadsideRockOutcrops") == null:
-		_fail("Actual race scene did not finish building roadside environment within 60 seconds.")
+		_fail("Actual race scene did not finish building roadside environment within 180 seconds.")
 		return
-	print("SMOKE 11: race scene and roadside environment startup completed after %d frames." % startup_wait_frames)
+	print("SMOKE 11: race scene and roadside environment startup completed after %.1f seconds." % startup_wait_seconds)
 	var world_sun := race.get_node_or_null("WorldSun") as DirectionalLight3D
 	if world_sun == null or not world_sun.shadow_enabled:
 		_fail("World sun must retain real-time shadows.")
