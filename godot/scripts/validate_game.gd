@@ -47,28 +47,19 @@ func _run_checks() -> void:
 		_fail("Both compacted shoulders and gravel verges must have physical collision.")
 		return
 	for edge_name in ["LeftSolidEdgeLine", "RightSolidEdgeLine"]:
-		var edge_line := road_details.find_child(edge_name, true, false) as MeshInstance3D
-		if edge_line == null or edge_line.mesh == null or edge_line.mesh.get_surface_count() == 0:
-			_fail("%s road marking mesh was not generated." % edge_name)
-			return
-		var edge_material := edge_line.material_override as StandardMaterial3D
-		if edge_material == null or edge_material.cull_mode != BaseMaterial3D.CULL_DISABLED or edge_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
-			_fail("%s road marking material is not configured for reliable visibility." % edge_name)
-			return
-		var edge_vertices: PackedVector3Array = edge_line.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		var edge_min_y := INF
-		for edge_vertex in edge_vertices:
-			edge_min_y = minf(edge_min_y, edge_vertex.y)
-		if edge_min_y < 0.119:
-			_fail("%s road marking is below the expected visible offset above the asphalt." % edge_name)
+		if road_details.find_child(edge_name, true, false) != null:
+			_fail("%s should be omitted; only the centre road marking is retained." % edge_name)
 			return
 	var centre_line := road_details.find_child("BrokenCentreLine", true, false) as MeshInstance3D
 	if centre_line == null or centre_line.mesh == null or centre_line.mesh.get_surface_count() == 0:
 		_fail("Broken centre lane marking was not generated.")
 		return
 	var centre_material := centre_line.material_override as StandardMaterial3D
-	if centre_material == null or centre_material.cull_mode != BaseMaterial3D.CULL_DISABLED or centre_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
-		_fail("Broken centre lane marking material is not configured for reliable visibility.")
+	if centre_material == null or centre_material.cull_mode != BaseMaterial3D.CULL_DISABLED or centre_material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+		_fail("Broken centre lane marking must use double-sided, naturally shaded paint.")
+		return
+	if not centre_material.albedo_color.is_equal_approx(Color(0.72, 0.68, 0.57)):
+		_fail("Broken centre lane marking must use the muted warm-beige road-paint color.")
 		return
 	var centre_vertices: PackedVector3Array = centre_line.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	if centre_vertices.is_empty():
@@ -199,6 +190,10 @@ func _run_checks() -> void:
 	if car._engine_audio_player == null or not car._engine_audio_player.playing:
 		_fail("Subaru recorded engine audio did not initialize.")
 		return
+	var subaru_audio_listener := car.get_node_or_null("FollowCamera/VehicleAudioListener") as AudioListener3D
+	if subaru_audio_listener == null or not subaru_audio_listener.is_current():
+		_fail("Subaru 3D audio listener is missing or inactive; engine audio would be inaudible.")
+		return
 	if not (car._engine_audio_player.stream is AudioStreamWAV) or car._engine_audio_player.stream.resource_path != "res://audio/engines/subaru_levorg_idle_loop.wav" or car._engine_audio_player.stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
 		_fail("Subaru controller must play its own looping recorded engine sound.")
 		return
@@ -276,6 +271,9 @@ func _run_checks() -> void:
 		return
 	if honda_lighting_car._engine_audio_player == null or not honda_lighting_car._engine_audio_player.playing:
 		_fail("Honda recorded engine audio did not initialize.")
+		return
+	if honda_lighting_car.get_node_or_null("FollowCamera/VehicleAudioListener") == null:
+		_fail("Honda vehicle camera is missing its 3D audio listener.")
 		return
 	if not (honda_lighting_car._engine_audio_player.stream is AudioStreamWAV) or honda_lighting_car._engine_audio_player.stream.resource_path != "res://audio/engines/honda_crz_idle_loop.wav" or honda_lighting_car._engine_audio_player.stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
 		_fail("Honda controller must play its own looping recorded engine sound.")
