@@ -21,6 +21,7 @@ var ai_handbrake := false
 var touch_actions: Dictionary = {}
 var _reverse_requested := false
 var _engine_audio_player: AudioStreamPlayer3D
+var _engine_audio_global_player: AudioStreamPlayer
 var _engine_audio_smoothed_rpm := 0.0
 var _engine_audio_base_volume_db := -7.0
 var _redline_pulse_phase := 0.0
@@ -167,11 +168,15 @@ func _build_torque_curve() -> void:
 	torque_curve = curve
 
 func _release_engine_audio() -> void:
-	# Release the vehicle-specific recorded engine stream when the car is removed.
+	# Release either the global player-car stream or positional rival stream.
 	if is_instance_valid(_engine_audio_player):
 		_engine_audio_player.stop()
 		_engine_audio_player.stream = null
 	_engine_audio_player = null
+	if is_instance_valid(_engine_audio_global_player):
+		_engine_audio_global_player.stop()
+		_engine_audio_global_player.stream = null
+	_engine_audio_global_player = null
 
 func _exit_tree() -> void:
 	_release_engine_audio()
@@ -446,14 +451,7 @@ func _build_camera() -> void:
 	_camera.current = true
 	add_child(_camera)
 
-	# A current Camera3D does not itself register a 3D audio listener.
-	# Without AudioListener3D, both vehicle engine streams can play silently
-	# even though their AudioStreamPlayer3D nodes report playing=true.
-	var audio_listener := AudioListener3D.new()
-	audio_listener.name = "VehicleAudioListener"
-	_camera.add_child(audio_listener)
-	audio_listener.make_current()
-	print("VEHICLE AUDIO LISTENER READY: %s" % name)
+	# Godot uses the active Camera3D as the default 3D audio listener.
 
 func _physics_process(delta: float) -> void:
 	var all_suspension_seeded := true
@@ -510,26 +508,37 @@ func _setup_engine_audio() -> void:
 		push_warning("Vehicle-specific idle engine loop could not be loaded: " + engine_path)
 		return
 	engine_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	_engine_audio_player = AudioStreamPlayer3D.new()
-	_engine_audio_player.name = "RecordedEngineAudio"
-	_engine_audio_player.stream = engine_stream
 	_engine_audio_base_volume_db = -7.0 if not ai_controlled else -13.0
-	_engine_audio_player.volume_db = _engine_audio_base_volume_db
-	_engine_audio_player.unit_size = 12.0
-	_engine_audio_player.max_distance = 180.0
-	_engine_audio_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(_engine_audio_player)
+	if ai_controlled:
+		# Rivals retain positional audio so their engines can be located on track.
+		_engine_audio_player = AudioStreamPlayer3D.new()
+		_engine_audio_player.name = "RecordedEngineAudio"
+		_engine_audio_player.stream = engine_stream
+		_engine_audio_player.volume_db = _engine_audio_base_volume_db
+		_engine_audio_player.unit_size = 12.0
+		_engine_audio_player.max_distance = 180.0
+		_engine_audio_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		add_child(_engine_audio_player)
+		_engine_audio_player.play()
+	else:
+		# The player's own engine must never disappear because of spatial
+		# attenuation or camera/listener placement on mobile devices.
+		_engine_audio_global_player = AudioStreamPlayer.new()
+		_engine_audio_global_player.name = "RecordedEngineAudio"
+		_engine_audio_global_player.stream = engine_stream
+		_engine_audio_global_player.volume_db = _engine_audio_base_volume_db
+		add_child(_engine_audio_global_player)
+		_engine_audio_global_player.play()
 	_engine_audio_smoothed_rpm = idle_rpm
-	_engine_audio_player.play()
-	print("RECORDED IDLE ENGINE LOOP READY: %s (%s)" % [name, "Honda CR-Z" if vehicle_profile == VehicleProfile.HONDA_CRZ else "Subaru Levorg"])
+	print("RECORDED IDLE ENGINE LOOP READY: %s (%s, %s)" % [name, "Honda CR-Z" if vehicle_profile == VehicleProfile.HONDA_CRZ else "Subaru Levorg", "spatial" if ai_controlled else "global player audio"])
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(_engine_audio_player):
+	if not is_instance_valid(_engine_audio_player) and not is_instance_valid(_engine_audio_global_player):
 		return
 	# Smooth the physical motor RPM so pitch follows acceleration without jitter.
 	_engine_audio_smoothed_rpm = lerpf(_engine_audio_smoothed_rpm, maxf(motor_rpm, idle_rpm), 1.0 - exp(-delta * 8.0))
 	var rpm_factor := clampf((_engine_audio_smoothed_rpm - idle_rpm) / maxf(max_rpm - idle_rpm, 1.0), 0.0, 1.0)
-	_engine_audio_player.pitch_scale = lerpf(0.95, 1.55, rpm_factor)
+	var engine_pitch := lerpf(0.95, 1.55, rpm_factor)
 
 	# Engine load adds a modest volume rise; it does not alter the loop position.
 	var load_gain_db := 2.5 * clampf(throttle_amount, 0.0, 1.0)
@@ -542,7 +551,13 @@ func _process(delta: float) -> void:
 			load_gain_db -= 18.0
 	else:
 		_redline_pulse_phase = 0.0
-	_engine_audio_player.volume_db = _engine_audio_base_volume_db + load_gain_db
+	var engine_volume := _engine_audio_base_volume_db + load_gain_db
+	if is_instance_valid(_engine_audio_player):
+		_engine_audio_player.pitch_scale = engine_pitch
+		_engine_audio_player.volume_db = engine_volume
+	if is_instance_valid(_engine_audio_global_player):
+		_engine_audio_global_player.pitch_scale = engine_pitch
+		_engine_audio_global_player.volume_db = engine_volume
 
 func _update_lighting_for_drive_state(braking_input: float, throttle: float, _signed_speed_kmh: float) -> void:
 	# Negative drive input remains the playable reverse gear. It must never
