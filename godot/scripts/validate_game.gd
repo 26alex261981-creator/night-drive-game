@@ -455,13 +455,22 @@ func _run_checks() -> void:
 	# The real race scene now builds its world asynchronously so mobile devices
 	# can render the startup screen between terrain and environment batches.
 	var startup_wait_frames := 0
-	while race.get_node_or_null("CanonicalRoadCenterline") == null and startup_wait_frames < 3600:
+	# The canonical road is created before the chunked offline context builder
+	# finishes its roadside trees and ground cover. Wait for the final scenery
+	# nodes too, otherwise this smoke test races the still-running generator.
+	while (race.get_node_or_null("CanonicalRoadCenterline") == null or
+		race.get_node_or_null("RoadsideGrassTufts") == null or
+		race.get_node_or_null("RoadsideShrubClusters") == null or
+		race.get_node_or_null("RoadsideRockOutcrops") == null) and startup_wait_frames < 3600:
 		await process_frame
 		startup_wait_frames += 1
 	if race.get_node_or_null("CanonicalRoadCenterline") == null:
 		_fail("Actual race scene did not finish building the canonical road within 60 seconds.")
 		return
-	print("SMOKE 11: race scene startup completed after %d frames." % startup_wait_frames)
+	if race.get_node_or_null("RoadsideGrassTufts") == null or race.get_node_or_null("RoadsideShrubClusters") == null or race.get_node_or_null("RoadsideRockOutcrops") == null:
+		_fail("Actual race scene did not finish building roadside environment within 60 seconds.")
+		return
+	print("SMOKE 11: race scene and roadside environment startup completed after %d frames." % startup_wait_frames)
 	var world_sun := race.get_node_or_null("WorldSun") as DirectionalLight3D
 	if world_sun == null or not world_sun.shadow_enabled:
 		_fail("World sun must retain real-time shadows.")
