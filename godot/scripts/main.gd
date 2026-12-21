@@ -47,9 +47,11 @@ func _ready() -> void:
 	_terrain_builder = TerrainBuilder.new()
 	var terrain_builder := _terrain_builder
 	await _set_startup_stage("Загрузка высот DEM…", 0.12)
+	var terrain_started_msec := Time.get_ticks_msec()
 	var terrain_result: Dictionary = await terrain_builder.build(
 		float(route_data.x), float(route_data.y), self, route_points
 	)
+	_log_startup("DONE DEM: %.2f s" % (float(Time.get_ticks_msec() - terrain_started_msec) / 1000.0))
 	if not terrain_result.get("ok", false):
 		if is_instance_valid(_loading_layer):
 			_loading_layer.queue_free()
@@ -68,21 +70,29 @@ func _ready() -> void:
 	var asphalt := RoadBuilder.create_asphalt_material()
 	# Refine only the 45 m stretch around the diagnosed road-clearance defect.
 	await _set_startup_stage("Формирование асфальтового полотна…", 0.695)
+	var road_started_msec := Time.get_ticks_msec()
 	var road := await RoadBuilder.build_road(
 		route_points, ROAD_WIDTH, 0.008, asphalt, terrain_builder, 0.050,
 		0.5, 24, 4560.0, 4605.0, 0.1, self
 	)
+	_log_startup("DONE ASPHALT MESH: %.2f s" % (float(Time.get_ticks_msec() - road_started_msec) / 1000.0))
 	road.name = "CanonicalRoadCenterline"
 	add_child(road)
 	await _set_startup_stage("Создание физики дорожного полотна…", 0.715)
+	var collision_started_msec := Time.get_ticks_msec()
 	RoadBuilder.add_mesh_collision(road, self)
+	_log_startup("DONE ROAD COLLISION: %.2f s" % (float(Time.get_ticks_msec() - collision_started_msec) / 1000.0))
 	await _set_startup_stage("Формирование обочин и разметки…", 0.735)
+	var details_started_msec := Time.get_ticks_msec()
 	await RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder, 0.050)
+	_log_startup("DONE ROAD DETAILS: %.2f s" % (float(Time.get_ticks_msec() - details_started_msec) / 1000.0))
 	await _set_startup_stage("Загрузка зданий и окружения…", 0.76)
 
+	var context_started_msec := Time.get_ticks_msec()
 	var context_result := await NakhodkaContextBuilder.build_context(
 		float(route_data.x), float(route_data.y), terrain_builder, self, route_points
 	)
+	_log_startup("DONE CONTEXT: %.2f s" % (float(Time.get_ticks_msec() - context_started_msec) / 1000.0))
 	if not context_result.get("ok", false):
 		push_warning("Local map context unavailable: " + str(context_result.get("error", "unknown error")))
 	else:
@@ -149,7 +159,9 @@ func _log_startup(message: String) -> void:
 	if file == null:
 		return
 	file.seek_end()
-	file.store_line("[%d ms] %s" % [Time.get_ticks_msec() - _startup_started_msec, message])
+	var log_line := "[%d ms] %s" % [Time.get_ticks_msec() - _startup_started_msec, message]
+	print("STARTUP: " + log_line)
+	file.store_line(log_line)
 	file.close()
 
 func _load_route_origin() -> Vector2:
