@@ -183,7 +183,7 @@ jobs:
               "LeftGravelVerge at route index 3219 (offset -4.05 m)"
           )
           exact_deferred_failure = deferred_probe in log and any(
-              line.startswith(deferred_error) for line in lines
+              deferred_error in line for line in lines
           )
           allowed_teardown = (
               "ERROR: Cannot get path of node as it is not in a scene tree.",
@@ -192,7 +192,7 @@ jobs:
           unexpected = [
               line for line in lines
               if re.search(r"(^| )ERROR:|SCRIPT ERROR:", line)
-              and not line.startswith(deferred_error)
+              and not deferred_error in line
               and not any(message in line for message in allowed_teardown)
           ]
           if unexpected:
