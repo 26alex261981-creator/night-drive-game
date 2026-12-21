@@ -97,7 +97,7 @@ func _ready() -> void:
 	await _set_startup_stage("Формирование асфальтового полотна…", 0.695)
 	var road_started_msec := Time.get_ticks_msec()
 	var road := await RoadBuilder.build_road(
-		route_points, ROAD_WIDTH, 0.008, asphalt, terrain_builder, 0.035,
+		route_points, ROAD_WIDTH, 0.008, asphalt, terrain_builder, 0.027,
 		0.5, 24, 4560.0, 4605.0, 0.1, self, 2685.0, 2885.0, 0.1,
 		cut_fill_road_ranges, 0.1
 	)

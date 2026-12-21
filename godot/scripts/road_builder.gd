@@ -124,7 +124,7 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	# each emitted triangle at its centroid and share the smallest corrective
 	# lift across its four corner vertices. This keeps the asphalt continuously
 	# above the actual piecewise-triangle terrain without globally floating it.
-	const MIN_TRIANGLE_CLEARANCE := 0.030
+	const MIN_TRIANGLE_CLEARANCE := 0.028
 	var cross_section_lifts: Array[PackedFloat32Array] = []
 	cross_section_lifts.resize(sample_count + 1)
 	for i in range(sample_count + 1):
