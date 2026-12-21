@@ -36,6 +36,9 @@ func _ready() -> void:
 	await _set_startup_stage("Чтение маршрута…", 0.08)
 	var route_points := RouteLoader.load_route(ROUTE_PATH)
 	if route_points.size() < 2:
+		if is_instance_valid(_loading_layer):
+			_loading_layer.queue_free()
+			_loading_layer = null
 		push_error("Validated real-road route is not bundled; refusing to load a placeholder track.")
 		_show_world_data_error("Не найдена проверенная геометрия трассы. Игра не подменяет её прямыми линиями или выдуманными точками.")
 		return
@@ -48,6 +51,9 @@ func _ready() -> void:
 		float(route_data.x), float(route_data.y), self, route_points
 	)
 	if not terrain_result.get("ok", false):
+		if is_instance_valid(_loading_layer):
+			_loading_layer.queue_free()
+			_loading_layer = null
 		push_error("DEM terrain unavailable: " + str(terrain_result.get("error", "unknown error")))
 		_show_world_data_error(str(terrain_result.get("error", "unknown error")))
 		return
