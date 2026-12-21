@@ -863,7 +863,23 @@ func _run_checks() -> void:
 			var shoulder_hit := race.get_world_3d().direct_space_state.intersect_ray(shoulder_ray)
 			var expected_shoulder_body := race_road_details.get_node_or_null(shoulder_spec.collider)
 			if shoulder_hit.is_empty() or shoulder_hit.collider != expected_shoulder_body:
-				_fail("Road shoulder collision probe at route index %d offset %.2f m missed %s; hit=%s." % [route_probe_index, float(shoulder_spec.offset), shoulder_spec.name, str(shoulder_hit.get("collider", null))])
+				var shoulder_hit_position: Vector3 = shoulder_hit.get("position", Vector3.ZERO)
+				var shoulder_hit_distance: float = shoulder_probe.distance_to(shoulder_hit_position)
+				var shoulder_hit_route_location := _route_location_for_point(road_route_for_probe, shoulder_hit_position)
+				var expected_shoulder_origin: Vector3 = expected_shoulder_body.global_position if expected_shoulder_body != null else Vector3.ZERO
+				var actual_hit_name := str(shoulder_hit.get("collider", null))
+				print("ROAD SHOULDER PROBE MISS: strip=%s index=%d station=%.2f offset=%.2f route_mid=%s side=%s ray_start=%s hit=%s hit_position=%s hit_distance=%.3f hit_station=%.2f hit_lateral=%.2f expected_body=%s expected_origin=%s" % [
+					shoulder_spec.name, route_probe_index,
+					_route_location_for_point(road_route_for_probe, shoulder_route_point).x,
+					float(shoulder_spec.offset), str(shoulder_route_point), str(shoulder_side),
+					str(shoulder_probe), actual_hit_name, str(shoulder_hit_position), shoulder_hit_distance,
+					shoulder_hit_route_location.x, shoulder_hit_route_location.y,
+					str(expected_shoulder_body), str(expected_shoulder_origin)
+				])
+				_fail("Road shoulder collision probe missed %s at route index %d (offset %.2f m); hit=%s at %s, %.3f m below ray start, projected lateral %.2f m." % [
+					shoulder_spec.name, route_probe_index, float(shoulder_spec.offset),
+					actual_hit_name, str(shoulder_hit_position), shoulder_hit_distance, shoulder_hit_route_location.y
+				])
 				return
 			shoulder_collision_probes += 1
 	print("ROAD SHOULDERS: %d DEM mesh samples clearance %.3f–%.3f m; %d compacted-shoulder/gravel collision probes hit their dedicated trimesh bodies." % [shoulder_mesh_samples, minimum_shoulder_clearance, maximum_shoulder_clearance, shoulder_collision_probes])
