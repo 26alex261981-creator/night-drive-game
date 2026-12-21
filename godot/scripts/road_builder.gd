@@ -5,7 +5,7 @@ const SHOULDER_WIDTH := 1.25
 const MARKING_Y := 0.020
 const SHOULDER_Y := 0.017
 
-static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1, parent: Node = null, refined_range_2_start_m: float = -1.0, refined_range_2_end_m: float = -1.0, refined_longitudinal_spacing_2: float = 0.1, refined_ranges: Array[Vector2] = [], refined_ranges_spacing: float = 0.1, refined_ranges_cross_section_segments: int = 48) -> MeshInstance3D:
+static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1, parent: Node = null, refined_range_2_start_m: float = -1.0, refined_range_2_end_m: float = -1.0, refined_longitudinal_spacing_2: float = 0.1, refined_ranges: Array[Vector2] = [], refined_ranges_spacing: float = 0.1, refined_ranges_cross_section_segments: int = 48, fine_refined_ranges: Array[Vector2] = [], fine_refined_ranges_spacing: float = 0.025, fine_refined_ranges_cross_section_segments: int = 96) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "RoadSurface"
 	if points.size() < 2:
@@ -48,6 +48,18 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 			elif distance >= range_start and distance < range_end:
 				step = minf(step, maxf(refined_ranges_spacing, 0.05))
 				step = minf(step, range_end - distance)
+		# A narrow isolated DEM spike needs a still finer local grid: its
+		# terrain facets change faster than the normal engineered road zones.
+		for fine_range in fine_refined_ranges:
+			var fine_start := fine_range.x
+			var fine_end := fine_range.y
+			if fine_end <= fine_start:
+				continue
+			if distance < fine_start and distance + step > fine_start:
+				step = minf(step, fine_start - distance)
+			elif distance >= fine_start and distance < fine_end:
+				step = minf(step, maxf(fine_refined_ranges_spacing, 0.025))
+				step = minf(step, fine_end - distance)
 		distance = minf(distance + step, total_length)
 		if parent != null and sample_distances.size() % 1024 == 0:
 			await parent.get_tree().process_frame
@@ -102,6 +114,10 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		for refined_range in refined_ranges:
 			if sample_distances[i] >= refined_range.x - 0.0001 and sample_distances[i] <= refined_range.y + 0.0001:
 				section_lateral_segments = refined_lateral_segments
+				break
+		for fine_range in fine_refined_ranges:
+			if sample_distances[i] >= fine_range.x - 0.0001 and sample_distances[i] <= fine_range.y + 0.0001:
+				section_lateral_segments = maxi(refined_lateral_segments, fine_refined_ranges_cross_section_segments)
 				break
 		var section := PackedVector3Array()
 		section.resize(section_lateral_segments + 1)
