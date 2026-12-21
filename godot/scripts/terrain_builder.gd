@@ -628,6 +628,7 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
+	var mesh_stage_started_msec := Time.get_ticks_msec()
 	vertices.resize(columns * rows)
 	normals.resize(columns * rows)
 	colors.resize(columns * rows)
@@ -659,6 +660,8 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 		if row % 8 == 0:
 			await parent.get_tree().process_frame
 
+	print("STARTUP: DEM MESH VERTEX/HEIGHT/NORMAL PASS: %.2f s (%d vertices)" % [float(Time.get_ticks_msec() - mesh_stage_started_msec) / 1000.0, vertices.size()])
+	mesh_stage_started_msec = Time.get_ticks_msec()
 	for row in range(rows - 1):
 		for column in range(columns - 1):
 			var a := row * columns + column
@@ -669,6 +672,8 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 		if row % 32 == 0:
 			await parent.get_tree().process_frame
 
+	print("STARTUP: DEM MESH INDEX PASS: %.2f s (%d triangles)" % [float(Time.get_ticks_msec() - mesh_stage_started_msec) / 1000.0, indices.size() / 3])
+	mesh_stage_started_msec = Time.get_ticks_msec()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -677,6 +682,7 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var array_mesh := ArrayMesh.new()
 	array_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	print("STARTUP: DEM ARRAYMESH UPLOAD: %.2f s" % (float(Time.get_ticks_msec() - mesh_stage_started_msec) / 1000.0))
 	var instance := MeshInstance3D.new()
 	instance.mesh = array_mesh
 	return instance
