@@ -502,6 +502,7 @@ func _add_checkpoint_area(position: Vector3, checkpoint_index: int) -> void:
 	area.collision_layer = 0
 	area.collision_mask = 1
 	var shape := CollisionShape3D.new()
+	shape.name = "CollisionShape3D"
 	var sphere := SphereShape3D.new()
 	sphere.radius = 9.0
 	shape.shape = sphere
@@ -525,6 +526,7 @@ func _add_finish_area(position: Vector3) -> void:
 	area.collision_layer = 0
 	area.collision_mask = 1
 	var shape := CollisionShape3D.new()
+	shape.name = "CollisionShape3D"
 	var finish_box := BoxShape3D.new()
 	finish_box.size = Vector3(ROAD_WIDTH + 3.0, 4.0, 1.4)
 	shape.shape = finish_box
