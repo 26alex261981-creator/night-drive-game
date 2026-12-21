@@ -532,11 +532,19 @@ func _setup_engine_audio() -> void:
 	_engine_audio_smoothed_rpm = idle_rpm
 	print("RECORDED IDLE ENGINE LOOP READY: %s (%s, %s)" % [name, "Honda CR-Z" if vehicle_profile == VehicleProfile.HONDA_CRZ else "Subaru Levorg", "spatial" if ai_controlled else "global player audio"])
 
+func _get_engine_audio_target_rpm() -> float:
+	# A stationary car with no driver input must remain at idle even if small
+	# drivetrain/physics oscillations push the simulated motor RPM upward.
+	# Preserve wheel-coupled RPM while rolling and allow deliberate stationary revs.
+	if linear_velocity.length() * 3.6 < 1.0 and throttle_input <= 0.03:
+		return idle_rpm
+	return maxf(motor_rpm, idle_rpm)
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(_engine_audio_player) and not is_instance_valid(_engine_audio_global_player):
 		return
 	# Smooth the physical motor RPM so pitch follows acceleration without jitter.
-	_engine_audio_smoothed_rpm = lerpf(_engine_audio_smoothed_rpm, maxf(motor_rpm, idle_rpm), 1.0 - exp(-delta * 8.0))
+	_engine_audio_smoothed_rpm = lerpf(_engine_audio_smoothed_rpm, _get_engine_audio_target_rpm(), 1.0 - exp(-delta * 8.0))
 	var rpm_factor := clampf((_engine_audio_smoothed_rpm - idle_rpm) / maxf(max_rpm - idle_rpm, 1.0), 0.0, 1.0)
 	var engine_pitch := lerpf(0.95, 1.55, rpm_factor)
 
