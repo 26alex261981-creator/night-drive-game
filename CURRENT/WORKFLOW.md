@@ -12,7 +12,7 @@
 - Базовая ветка текущей серии: `fix/reverse-audio-rideheight-controls`.
 - Рабочая ветка текущей доработки: `feature/road-grounding-environment-textures`.
 - PR #15: `feature/road-grounding-environment-textures` → `fix/reverse-audio-rideheight-controls`.
-- Текущий branch HEAD на момент обновления: `3d860a9d668fd97d34c9caf595b96ca1b111fed3` (изменение Android workflow); последний игровой исходник: `09fbc414289a94220bd90ff63883f5c7d9f46a28`.
+- Текущий branch HEAD на момент обновления: `7dbf97ac9d8621e4dfef51a9dcd01c7a6cd88c32` (документация после настройки workflow); APK workflow source SHA: `3d860a9d668fd97d34c9caf595b96ca1b111fed3`; последний игровой исходник: `09fbc414289a94220bd90ff63883f5c7d9f46a28`.
 - `main` не менять без отдельного прямого разрешения.
 - Другие старые ветки и PR — только история/архив. Не брать из них файлы автоматически и не считать их актуальной версией.
 - Не удалять/переписывать ветки без проверки, что важные коммиты и материалы сохранены. Если инструмент не поддерживает удаление refs, честно сообщить об ограничении.
