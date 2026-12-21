@@ -73,17 +73,21 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 	var max_px := (TILE_X_MAX + 1) * TILE_SIZE - 1
 	var min_py := TILE_Y_MIN * TILE_SIZE
 	var max_py := (TILE_Y_MAX + 1) * TILE_SIZE - 1
+	var scan_row := 0
 	for py in range(min_py, max_py + 1, PIXEL_STEP):
 		for px in range(min_px, max_px + 1, PIXEL_STEP):
 			var h := _height_at_global_pixel(px, py)
 			_min_height = minf(_min_height, h)
 			_max_height = maxf(_max_height, h)
+		scan_row += 1
+		if scan_row % 16 == 0:
+			await parent.get_tree().process_frame
 	if not is_finite(_min_height) or not is_finite(_max_height) or _max_height - _min_height < 0.5:
 		return {"ok": false, "error": "DEM содержит недостоверный диапазон высот"}
 	_base_height = _min_height
 	_configure_cement_plant_grade_smoothing(route_points)
 
-	var mesh_instance := _create_mesh()
+	var mesh_instance := await _create_mesh(parent)
 	mesh_instance.name = "DEM_Terrain_15_Offline"
 	var material := ShaderMaterial.new()
 	material.shader = _create_terrain_blend_shader()
@@ -550,7 +554,7 @@ func _grade_correction_for_local_position(local_position: Vector3) -> float:
 	var lateral_weight := 1.0 - lateral_t * lateral_t * (3.0 - 2.0 * lateral_t)
 	return correction * lateral_weight
 
-func _create_mesh() -> MeshInstance3D:
+func _create_mesh(parent: Node) -> MeshInstance3D:
 	var start_x := TILE_X_MIN * TILE_SIZE
 	var end_x := (TILE_X_MAX + 1) * TILE_SIZE - 1
 	var start_y := TILE_Y_MIN * TILE_SIZE
@@ -589,6 +593,8 @@ func _create_mesh() -> MeshInstance3D:
 			vertices[index] = Vector3(local_x, elevation, local_z)
 			normals[index] = Vector3(-dx, 1.0, -dz).normalized()
 			colors[index] = _terrain_color(_height_at_global_pixel(px, py), slope, local_x, local_z)
+		if row % 8 == 0:
+			await parent.get_tree().process_frame
 
 	for row in range(rows - 1):
 		for column in range(columns - 1):
@@ -597,6 +603,8 @@ func _create_mesh() -> MeshInstance3D:
 			var c := a + columns
 			var d := c + 1
 			indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
+		if row % 32 == 0:
+			await parent.get_tree().process_frame
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
