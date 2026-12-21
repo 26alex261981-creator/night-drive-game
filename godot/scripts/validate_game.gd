@@ -741,23 +741,32 @@ func _run_checks() -> void:
 				return
 			road_probe_count += 1
 	var road_vertices: PackedVector3Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	# Every quad is emitted as two triangles: a,c,b and b,c,d. Verify both
-	# cross-sections retain the requested 6 m carriageway after resampling.
+	# Every quad is emitted as two triangles: a,c,b and b,c,d. Refined
+	# crossfall zones may use a denser lateral grid; read each interval's exact
+	# topology so width validation still measures the full 6 m carriageway.
 	var minimum_carriageway_width := INF
 	var maximum_carriageway_width := -INF
-	# RoadBuilder emits 24 quarter-metre cross-road strips per route section.
-	# Measure the outside edges of each complete cross-section, not each strip.
-	const ROAD_CROSS_SECTION_SEGMENTS := 24
-	var vertices_per_route_step := ROAD_CROSS_SECTION_SEGMENTS * 6
-	for section_vertex in range(0, road_vertices.size(), vertices_per_route_step):
-		if section_vertex + vertices_per_route_step - 1 >= road_vertices.size():
-			break
-		var start_right_vertex := section_vertex + (ROAD_CROSS_SECTION_SEGMENTS - 1) * 6 + 2
+	var interval_segments: PackedInt32Array = actual_road.get_meta("road_interval_lateral_segments", PackedInt32Array())
+	if interval_segments.is_empty():
+		_fail("RoadBuilder did not publish its lateral interval topology.")
+		return
+	var section_vertex := 0
+	for interval_segment_value in interval_segments:
+		var interval_segments_count := int(interval_segment_value)
+		var vertices_per_route_step := interval_segments_count * 6
+		if interval_segments_count < 1 or section_vertex + vertices_per_route_step > road_vertices.size():
+			_fail("Road mesh lateral interval topology does not match its vertex buffer.")
+			return
+		var start_right_vertex := section_vertex + (interval_segments_count - 1) * 6 + 2
 		var end_right_vertex := section_vertex + vertices_per_route_step - 1
 		var start_width := Vector2(road_vertices[section_vertex].x - road_vertices[start_right_vertex].x, road_vertices[section_vertex].z - road_vertices[start_right_vertex].z).length()
 		var end_width := Vector2(road_vertices[section_vertex + 1].x - road_vertices[end_right_vertex].x, road_vertices[section_vertex + 1].z - road_vertices[end_right_vertex].z).length()
 		minimum_carriageway_width = minf(minimum_carriageway_width, minf(start_width, end_width))
 		maximum_carriageway_width = maxf(maximum_carriageway_width, maxf(start_width, end_width))
+		section_vertex += vertices_per_route_step
+	if section_vertex != road_vertices.size():
+		_fail("Road mesh vertex buffer has unaccounted lateral interval vertices.")
+		return
 	if minimum_carriageway_width < 5.95 or maximum_carriageway_width > 6.05:
 		_fail("Carriageway must remain 6.0 m wide; measured %.3f–%.3f m." % [minimum_carriageway_width, maximum_carriageway_width])
 		return
