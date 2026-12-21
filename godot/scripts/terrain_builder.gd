@@ -23,6 +23,11 @@ const GRADE_SMOOTHING_LATERAL_FULL_M := 6.0
 const GRADE_SMOOTHING_LATERAL_FADE_M := 20.0
 
 var _tiles: Dictionary = {}
+# Terrarium elevations are decoded once into compact float arrays. Road and
+# shoulder mesh generation samples the same DEM pixels millions of times;
+# avoiding Image.get_pixel() in that hot path keeps every sampled height exact
+# while substantially reducing GDScript/engine-call overhead.
+var _height_tiles: Dictionary = {}
 var _origin_pixel := Vector2.ZERO
 var _pixel_scale := float((1 << TILE_ZOOM) * TILE_SIZE) / EARTH_CIRCUMFERENCE
 var _ground_scale := 1.0
@@ -49,6 +54,7 @@ var _grade_smoothing_max_z := -INF
 
 func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route_points: PackedVector3Array = PackedVector3Array()) -> Dictionary:
 	_tiles.clear()
+	_height_tiles.clear()
 	_ground_scale = cos(deg_to_rad(clampf(route_origin_lat, -85.0, 85.0)))
 	_origin_pixel = _geo_to_global_pixel(route_origin_lon, route_origin_lat)
 
@@ -69,6 +75,20 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 			if image.get_width() != TILE_SIZE or image.get_height() != TILE_SIZE:
 				return {"ok": false, "error": "Неверный размер DEM-тайла (ожидается 256x256): " + path}
 			_tiles[key] = image
+			# Decode the 256x256 Terrarium tile into a flat float array once.
+			# RGBA8 conversion preserves the original 8-bit channel values exactly.
+			image.convert(Image.FORMAT_RGBA8)
+			var pixel_bytes: PackedByteArray = image.get_data()
+			var elevations := PackedFloat32Array()
+			elevations.resize(TILE_SIZE * TILE_SIZE)
+			for pixel_index in range(elevations.size()):
+				var byte_index := pixel_index * 4
+				elevations[pixel_index] = (
+					float(pixel_bytes[byte_index]) * 256.0 +
+					float(pixel_bytes[byte_index + 1]) +
+					float(pixel_bytes[byte_index + 2]) / 256.0 - 32768.0
+				)
+			_height_tiles[key] = elevations
 
 	var min_px := TILE_X_MIN * TILE_SIZE
 	var max_px := (TILE_X_MAX + 1) * TILE_SIZE - 1
@@ -157,6 +177,19 @@ func mesh_height_for_local_position(local_position: Vector3) -> float:
 		height = h00 + fy * (h01 - h00) + fx * (h10 - h00)
 	else:
 		height = h11 + (1.0 - fy) * (h10 - h11) + (1.0 - fx) * (h01 - h11)
+
+	# Grade smoothing is confined to a small, known corridor. Almost all road
+	# and scenery samples are outside it; skip four spatial-index lookups and
+	# temporary corner vectors when the DEM cell cannot intersect that corridor.
+	if not _grade_smoothing_ready:
+		return height - _base_height
+	var local_x0 := (x0 - _origin_pixel.x) / _pixel_scale * _ground_scale
+	var local_x1 := (x1 - _origin_pixel.x) / _pixel_scale * _ground_scale
+	var local_z0 := (y0 - _origin_pixel.y) / _pixel_scale * _ground_scale
+	var local_z1 := (y1 - _origin_pixel.y) / _pixel_scale * _ground_scale
+	if local_x1 < _grade_smoothing_min_x or local_x0 > _grade_smoothing_max_x or local_z1 < _grade_smoothing_min_z or local_z0 > _grade_smoothing_max_z:
+		return height - _base_height
+
 	# The rendered DEM mesh stores grade correction at its grid vertices and
 	# interpolates it across the same two triangles as the raw elevation. Sample
 	# that interpolated correction here too; adding the exact nonlinear correction
@@ -219,11 +252,16 @@ func _height_at_integer_pixel(global_px: int, global_py: int) -> float:
 	var sample_y := clampi(global_py, min_py, max_py)
 	var tile_x := floori(float(sample_x) / TILE_SIZE)
 	var tile_y := floori(float(sample_y) / TILE_SIZE)
-	var image: Image = _tiles.get(Vector2i(tile_x, tile_y))
-	if image == null:
-		return 0.0
 	var pixel_x := posmod(sample_x, TILE_SIZE)
 	var pixel_y := posmod(sample_y, TILE_SIZE)
+	var key := Vector2i(tile_x, tile_y)
+	if _height_tiles.has(key):
+		var elevations: PackedFloat32Array = _height_tiles[key]
+		return elevations[pixel_y * TILE_SIZE + pixel_x]
+	# Keep a safe fallback for diagnostics or partially initialized builders.
+	var image: Image = _tiles.get(key)
+	if image == null:
+		return 0.0
 	var color := image.get_pixel(pixel_x, pixel_y)
 	# Mapzen Terrarium encoding: elevation = R*256 + G + B/256 - 32768.
 	return color.r * 255.0 * 256.0 + color.g * 255.0 + color.b * 255.0 / 256.0 - 32768.0
