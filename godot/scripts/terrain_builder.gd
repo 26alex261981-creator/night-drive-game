@@ -336,7 +336,7 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		var section_end := float(section.end)
 		var section_fade := float(section.fade)
 		var bounds := _route_bounds_for_interval(route_points, section_start - section_fade, section_end + section_fade)
-		if bounds.is_empty():
+		if not bounds.has_area():
 			continue
 		var crossfall_direction_sum := 0.0
 		var direction_sample_count := 0
