@@ -19,6 +19,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Prepare seamless vehicle idle loops from original WAV recordings
+        run: python3 tools/prepare_engine_audio.py
+
       - name: Stage pinned Kenney audio assets for offline APK
         run: |
           set -euo pipefail
