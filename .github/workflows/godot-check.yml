@@ -23,6 +23,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+      - name: Export exact original engine WAVs for source analysis
+        uses: actions/upload-artifact@v4
+        with:
+          name: original-engine-wavs-source-analysis
+          path: |
+            Subaru sound.wav
+            honda sound.wav
+          if-no-files-found: error
+          retention-days: 1
       - name: Prepare and validate vehicle idle engine loops from original WAVs
         run: python3 tools/prepare_engine_audio.py
       - name: Install Godot
