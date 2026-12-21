@@ -24,29 +24,55 @@ func _run_checks() -> void:
 		_fail("Expected 15 bundled DEM tiles.")
 		return
 
-	# Measure the natural cross-slope around the already diagnosed cement-plant
-	# descent before changing its geometry. This confirms the 200 m test window
-	# is genuinely on a transverse hillside rather than only a longitudinal grade.
+	# Verify the 200 m factory cut-and-fill trial against the untouched DEM.
 	const FACTORY_TEST_START_M := 2685.0
 	const FACTORY_TEST_END_M := 2885.0
-	var max_cross_slope := 0.0
-	var max_cross_slope_station := FACTORY_TEST_START_M
-	var max_cross_slope_signed := 0.0
-	for station in range(int(FACTORY_TEST_START_M) + 5, int(FACTORY_TEST_END_M) - 5, 5):
+	var max_natural_cross_delta := 0.0
+	var max_corrected_cross_delta := 0.0
+	var max_natural_station := FACTORY_TEST_START_M
+	var max_corrected_station := FACTORY_TEST_START_M
+	for station in range(int(FACTORY_TEST_START_M) + 15, int(FACTORY_TEST_END_M) - 15, 5):
 		var center := _sample_horizontal_route(route_points, float(station))
 		var tangent := _route_tangent_at_distance(route_points, float(station))
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
-		var left_height := terrain.mesh_height_for_local_position(center - side * 3.0)
-		var right_height := terrain.mesh_height_for_local_position(center + side * 3.0)
-		var cross_delta := right_height - left_height
-		if absf(cross_delta) > max_cross_slope:
-			max_cross_slope = absf(cross_delta)
-			max_cross_slope_station = float(station)
-			max_cross_slope_signed = cross_delta
-	print("FACTORY CROSS-SLOPE BASELINE: window=%.0f-%.0fm; max left/right 6m delta=%.2fm at %.0fm (right-minus-left=%+.2fm)." % [
-		FACTORY_TEST_START_M, FACTORY_TEST_END_M, max_cross_slope,
-		max_cross_slope_station, max_cross_slope_signed
+		var left_point := center - side * 3.0
+		var right_point := center + side * 3.0
+		var natural_delta := absf(
+			terrain._base_mesh_height_for_local_position(right_point) -
+			terrain._base_mesh_height_for_local_position(left_point)
+		)
+		var corrected_delta := absf(
+			terrain.mesh_height_for_local_position(right_point) -
+			terrain.mesh_height_for_local_position(left_point)
+		)
+		if natural_delta > max_natural_cross_delta:
+			max_natural_cross_delta = natural_delta
+			max_natural_station = float(station)
+		if corrected_delta > max_corrected_cross_delta:
+			max_corrected_cross_delta = corrected_delta
+			max_corrected_station = float(station)
+	print("FACTORY CUT-FILL CROSS-SLOPE: window=%.0f-%.0fm; natural max 6m cross-section delta=%.2fm at %.0fm; engineered max=%.2fm at %.0fm." % [
+		FACTORY_TEST_START_M, FACTORY_TEST_END_M, max_natural_cross_delta,
+		max_natural_station, max_corrected_cross_delta, max_corrected_station
 	])
+	if max_natural_cross_delta < 0.20:
+		_fail("Factory test window does not contain a meaningful natural cross-slope; choose a better 200 m hillside section.")
+		return
+	if max_corrected_cross_delta > 0.20:
+		_fail("Factory cut-and-fill did not level the road cross-section within the 0.20 m tolerance.")
+		return
+	var factory_center := _sample_horizontal_route(route_points, 2785.0)
+	var factory_tangent := _route_tangent_at_distance(route_points, 2785.0)
+	var factory_side := Vector3(-factory_tangent.z, 0.0, factory_tangent.x)
+	for side_sign in [-1.0, 1.0]:
+		var tie_in_point := factory_center + factory_side * side_sign * 19.0
+		var tie_in_delta := absf(
+			terrain.mesh_height_for_local_position(tie_in_point) -
+			terrain._base_mesh_height_for_local_position(tie_in_point)
+		)
+		if tie_in_delta > 0.001:
+			_fail("Factory cut-and-fill does not return to the original DEM beyond its tie-in boundary.")
+			return
 	for i in range(route_points.size()):
 		route_points[i].y = terrain.height_for_local_position(route_points[i]) + 0.14
 
