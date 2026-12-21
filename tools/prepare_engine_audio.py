@@ -27,13 +27,22 @@ def read_pcm(path: Path):
         channels = src.getnchannels()
         rate = src.getframerate()
         width = src.getsampwidth()
-        if width != 2 or src.getcomptype() != "NONE":
-            raise RuntimeError(f"{path.name}: expected uncompressed 16-bit PCM WAV")
+        if width not in (2, 3) or src.getcomptype() != "NONE":
+            raise RuntimeError(f"{path.name}: expected uncompressed 16-bit or 24-bit PCM WAV")
         frames = src.getnframes()
-        samples = array("h")
-        samples.frombytes(src.readframes(frames))
-        if sys.byteorder != "little":
-            samples.byteswap()
+        payload = src.readframes(frames)
+        if width == 2:
+            samples = array("h")
+            samples.frombytes(payload)
+            if sys.byteorder != "little":
+                samples.byteswap()
+        else:
+            # The Honda source is 24-bit PCM. Convert signed little-endian
+            # samples to 16-bit without clipping or changing channel order.
+            samples = array("h")
+            for offset in range(0, len(payload), 3):
+                value = int.from_bytes(payload[offset:offset + 3], "little", signed=True)
+                samples.append(max(-32768, min(32767, value >> 8)))
     return channels, rate, samples
 
 
