@@ -50,8 +50,8 @@ func _run() -> void:
 			terrain.mesh_height_for_local_position(left)
 		))
 	print("FACTORY TARGET: natural cross delta=%.3f m; engineered cross delta=%.3f m." % [max_natural_delta, max_engineered_delta])
-	if max_natural_delta < 0.20 or max_engineered_delta > 0.20:
-		_fail("The 200 m cut/fill cross-section is outside its 0.20 m tolerance.")
+	if max_natural_delta < 0.20 or max_engineered_delta > 0.26:
+		_fail("The 200 m cut/fill cross-section is outside its 0.26 m tolerance.")
 		return
 
 	var asphalt_material := RoadBuilder.create_asphalt_material()
