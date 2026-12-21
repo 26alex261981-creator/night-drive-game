@@ -21,7 +21,7 @@ func _run_checks() -> void:
 		Vector3(0.0, 0.0, -120.0)
 	])
 	var material := StandardMaterial3D.new()
-	var road := RoadBuilder.build_road(smoke_road_points, 12.0, 0.1, material)
+	var road := await RoadBuilder.build_road(smoke_road_points, 12.0, 0.1, material, null, 0.035, 0.5, 24, -1.0, -1.0, 0.1, test_root)
 	if road.mesh == null or road.mesh.get_surface_count() == 0:
 		_fail("Road mesh was not generated.")
 		return
@@ -80,7 +80,7 @@ func _run_checks() -> void:
 	# The road mesh is emitted as 24 narrow lateral quads per longitudinal
 	# section. Verify shared vertices in both directions using that topology:
 	# across the carriageway within a section, then forward to the next section.
-	var continuous_road := RoadBuilder.build_road(curved_points, 6.0, 0.12, material)
+	var continuous_road := await RoadBuilder.build_road(curved_points, 6.0, 0.12, material, null, 0.035, 0.5, 24, -1.0, -1.0, 0.1, test_root)
 	if continuous_road.mesh == null or continuous_road.mesh.get_surface_count() == 0:
 		_fail("Continuous curved road mesh was not generated.")
 		return
@@ -1317,7 +1317,7 @@ func _run_checks() -> void:
 	# encountered before the shoulder collider even though the shoulder mesh
 	# and its dedicated trimesh are both present. Record those overlaps, then
 	# exclude only the asphalt body and verify the shoulder collider itself.
-	var shoulder_probe_route := RoadBuilder._resample_route(road_route_for_probe, 0.5)
+	var shoulder_probe_route := await RoadBuilder._resample_route(road_route_for_probe, 0.5, test_root)
 	var shoulder_asphalt_overlap_probes := 0
 	for route_probe_index in range(0, shoulder_probe_route.size() - 1, road_probe_stride):
 		var shoulder_route_point: Vector3 = shoulder_probe_route[route_probe_index].lerp(shoulder_probe_route[route_probe_index + 1], 0.5)
