@@ -367,7 +367,8 @@ static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: f
 		var offset_outer := lerpf(inner_offset, outer_offset, cross_t1)
 		offsets.append(offset_inner)
 		offsets.append((offset_inner + offset_outer) * 0.5)
-	offsets.append(offset_outer) if cross_index == cross_count - 1 else null
+	if cross_index == cross_count - 1:
+		offsets.append(offset_outer)
 	for i in range(points.size() - 1):
 		var tangent := _segment_tangent(points, i)
 		if tangent.length_squared() < 0.0001:
