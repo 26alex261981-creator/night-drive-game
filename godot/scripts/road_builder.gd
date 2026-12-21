@@ -398,29 +398,55 @@ static func _total_length(points: PackedVector3Array) -> float:
 	return total
 
 
-static func _sample_at_distance(points: PackedVector3Array, distance: float) -> Vector3:
-	var remaining := maxf(distance, 0.0)
-	for i in range(points.size() - 1):
-		var segment_length := Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z).length()
-		if segment_length < 0.0001:
-			continue
-		if remaining <= segment_length:
-			return points[i].lerp(points[i + 1], remaining / segment_length)
-		remaining -= segment_length
-	return points[points.size() - 1]
+static func _build_distance_lookup(points: PackedVector3Array) -> PackedFloat32Array:
+	var cumulative := PackedFloat32Array()
+	cumulative.resize(points.size())
+	if points.is_empty():
+		return cumulative
+	cumulative[0] = 0.0
+	for i in range(1, points.size()):
+		var segment_length := Vector2(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z).length()
+		cumulative[i] = cumulative[i - 1] + segment_length
+	return cumulative
 
 
-static func _tangent_at_distance(points: PackedVector3Array, distance: float, total_length: float = -1.0) -> Vector3:
-	var route_length := total_length if total_length >= 0.0 else _total_length(points)
-	var before := _sample_at_distance(points, maxf(0.0, distance - 0.5))
-	var after := _sample_at_distance(points, minf(route_length, distance + 0.5))
+static func _sample_at_distance(points: PackedVector3Array, cumulative: PackedFloat32Array, distance: float) -> Vector3:
+	if points.is_empty():
+		return Vector3.ZERO
+	if distance <= 0.0:
+		return points[0]
+	if distance >= cumulative[cumulative.size() - 1]:
+		return points[points.size() - 1]
+	# The old implementation rescanned the route from vertex zero for every
+	# centre-line dash and guardrail sample. On the 5.5 km route that made these
+	# loops quadratic. Binary search keeps the same interpolation in O(log N).
+	var low := 1
+	var high := cumulative.size() - 1
+	while low < high:
+		var middle := int((low + high) / 2)
+		if cumulative[middle] < distance:
+			low = middle + 1
+		else:
+			high = middle
+	var segment_index := low
+	var segment_length := cumulative[segment_index] - cumulative[segment_index - 1]
+	if segment_length <= 0.0001:
+		return points[segment_index]
+	var weight := (distance - cumulative[segment_index - 1]) / segment_length
+	return points[segment_index - 1].lerp(points[segment_index], weight)
+
+
+static func _tangent_at_distance(points: PackedVector3Array, cumulative: PackedFloat32Array, distance: float, total_length: float) -> Vector3:
+	var before := _sample_at_distance(points, cumulative, maxf(0.0, distance - 0.5))
+	var after := _sample_at_distance(points, cumulative, minf(total_length, distance + 0.5))
 	var tangent := after - before
 	tangent.y = 0.0
 	return tangent.normalized()
 
 
 static func _add_broken_center_line(points: PackedVector3Array, y_offset: float, material: Material, parent: Node, terrain: TerrainBuilder = null, road_clearance: float = 0.35) -> void:
-	var total := _total_length(points)
+	var cumulative := _build_distance_lookup(points)
+	var total := cumulative[cumulative.size() - 1] if not cumulative.is_empty() else 0.0
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var dash_length := 3.0
@@ -435,11 +461,11 @@ static func _add_broken_center_line(points: PackedVector3Array, y_offset: float,
 		while segment_start < dash_end - 0.0001:
 			var segment_end := minf(segment_start + mesh_sample_step, dash_end)
 			var midpoint := (segment_start + segment_end) * 0.5
-			var tangent := _tangent_at_distance(points, midpoint, total)
+			var tangent := _tangent_at_distance(points, cumulative, midpoint, total)
 			if tangent.length_squared() > 0.0001:
 				var side := Vector3(-tangent.z, 0.0, tangent.x)
-				var a := _sample_at_distance(points, segment_start)
-				var b := _sample_at_distance(points, segment_end)
+				var a := _sample_at_distance(points, cumulative, segment_start)
+				var b := _sample_at_distance(points, cumulative, segment_end)
 				var a_left := a - side * half_line
 				var a_right := a + side * half_line
 				var b_left := b - side * half_line
@@ -469,7 +495,8 @@ static func _add_broken_center_line(points: PackedVector3Array, y_offset: float,
 	parent.add_child(line)
 
 static func _add_delineators(points: PackedVector3Array, lateral_offset: float, parent: Node, terrain: TerrainBuilder = null) -> void:
-	var total := _total_length(points)
+	var cumulative := _build_distance_lookup(points)
+	var total := cumulative[cumulative.size() - 1] if not cumulative.is_empty() else 0.0
 	var post_mesh := BoxMesh.new()
 	post_mesh.size = Vector3(0.10, 0.72, 0.10)
 	var post_multi := MultiMesh.new()
@@ -487,8 +514,8 @@ static func _add_delineators(points: PackedVector3Array, lateral_offset: float, 
 	var post_count := maxi(0, int(floor((total - 18.0) / 36.0)) + 1)
 	for post_index in range(post_count):
 		var distance := 18.0 + float(post_index) * 36.0
-		var position := _sample_at_distance(points, distance)
-		var tangent := _tangent_at_distance(points, distance, total)
+		var position := _sample_at_distance(points, cumulative, distance)
+		var tangent := _tangent_at_distance(points, cumulative, distance, total)
 		if tangent.length_squared() > 0.0001:
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
 			for sign_value in [-1.0, 1.0]:
@@ -608,7 +635,8 @@ static func add_flat_ground_collision(parent: Node, ground_size: Vector2, surfac
 static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: float, parent: Node, terrain: TerrainBuilder = null) -> void:
 	if points.size() < 3:
 		return
-	var total := _total_length(points)
+	var cumulative := _build_distance_lookup(points)
+	var total := cumulative[cumulative.size() - 1] if not cumulative.is_empty() else 0.0
 	var sample_step := 4.0
 	var sample_count := int(floor(total / sample_step)) + 1
 	var positions: Array[Vector3] = []
@@ -616,11 +644,11 @@ static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: fl
 	var active: Array[bool] = []
 	for sample_index in range(sample_count):
 		var distance := minf(float(sample_index) * sample_step, total)
-		var before := _tangent_at_distance(points, maxf(0.0, distance - 9.0), total)
-		var after := _tangent_at_distance(points, minf(total, distance + 9.0), total)
+		var before := _tangent_at_distance(points, cumulative, maxf(0.0, distance - 9.0), total)
+		var after := _tangent_at_distance(points, cumulative, minf(total, distance + 9.0), total)
 		var signed_turn := before.x * after.z - before.z * after.x
 		var turn_angle := absf(atan2(signed_turn, clampf(before.dot(after), -1.0, 1.0)))
-		var rail_position := _sample_at_distance(points, distance)
+		var rail_position := _sample_at_distance(points, cumulative, distance)
 		if terrain != null:
 			rail_position.y = terrain.mesh_height_for_local_position(rail_position)
 		positions.append(rail_position)
@@ -642,8 +670,8 @@ static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: fl
 	for i in range(sample_count - 1):
 		if not active[i] or not active[i + 1] or sides[i] != sides[i + 1]:
 			continue
-		var side := Vector3(-_tangent_at_distance(points, float(i) * sample_step, total).z, 0.0,
-			_tangent_at_distance(points, float(i) * sample_step, total).x) * float(sides[i])
+		var rail_tangent := _tangent_at_distance(points, cumulative, float(i) * sample_step, total)
+		var side := Vector3(-rail_tangent.z, 0.0, rail_tangent.x) * float(sides[i])
 		var a := positions[i] + side * lateral_offset + Vector3.UP * rail_height
 		var b := positions[i + 1] + side * lateral_offset + Vector3.UP * rail_height
 		var vertical := Vector3.UP * rail_half_height
