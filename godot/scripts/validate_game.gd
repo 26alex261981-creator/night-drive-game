@@ -15,6 +15,28 @@ func _run_checks() -> void:
 	test_root.name = "AutomatedSmokeTest"
 	root.add_child(test_root)
 
+	# Audio RPM must not flutter upward while a car is stationary with no input,
+	# but it must still respond to deliberate revs and rolling drivetrain RPM.
+	var audio_probe := VehicleController.new()
+	audio_probe.configure_vehicle(false)
+	audio_probe.motor_rpm = audio_probe.idle_rpm + 900.0
+	audio_probe.linear_velocity = Vector3.ZERO
+	audio_probe.throttle_input = 0.0
+	if not is_equal_approx(audio_probe._get_engine_audio_target_rpm(), audio_probe.idle_rpm):
+		_fail("Stationary engine audio RPM must stay at idle with no throttle input.")
+		return
+	audio_probe.throttle_input = 0.2
+	if not is_equal_approx(audio_probe._get_engine_audio_target_rpm(), audio_probe.motor_rpm):
+		_fail("Stationary engine audio must respond to deliberate throttle input.")
+		return
+	audio_probe.throttle_input = 0.0
+	audio_probe.linear_velocity = Vector3(0.0, 0.0, -5.0)
+	if not is_equal_approx(audio_probe._get_engine_audio_target_rpm(), audio_probe.motor_rpm):
+		_fail("Rolling engine audio must retain wheel-coupled motor RPM when coasting.")
+		return
+	audio_probe.free()
+	print("ENGINE AUDIO RPM: stationary idle lock, stationary rev response and rolling RPM coupling verified.")
+
 	print("SMOKE 2: building isolated road-builder fixture (not a game track)")
 	var smoke_road_points := PackedVector3Array([
 		Vector3(0.0, 0.0, 0.0),
