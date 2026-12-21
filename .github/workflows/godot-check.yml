@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+      - name: Prepare and validate vehicle idle engine loops from original WAVs
+        run: python3 tools/prepare_engine_audio.py
       - name: Install Godot
         uses: chickensoft-games/setup-godot@v2
         with:
