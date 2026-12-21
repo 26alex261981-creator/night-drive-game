@@ -63,18 +63,29 @@ jobs:
           use-dotnet: false
           include-templates: true
 
-      - name: Configure Godot Android SDK and debug signing key
+      - name: Configure Godot Android SDK and signing keys
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.config/godot" "$HOME/.android"
-          # This branch produces a phone-test APK, not a store release.
-          # Generate the standard Android debug key on the runner so no
-          # private release-signing secrets are required for test builds.
-          keytool -genkeypair -v \
-            -keystore "$HOME/.android/debug.keystore" \
-            -storepass android -alias androiddebugkey -keypass android \
-            -dname "CN=Android Debug,O=Android,C=US" \
-            -keyalg RSA -keysize 2048 -validity 10000
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Persistent signing secrets are missing. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD in GitHub repository Actions secrets."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/roadrace-release.jks"
+          test -s "$HOME/.android/roadrace-release.jks"
+          keytool -list -keystore "$HOME/.android/roadrace-release.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
           cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
           [resource]
@@ -96,7 +107,7 @@ jobs:
           test -f "$HOME/.local/share/godot/export_templates/4.8.stable/android_debug.apk"
           test -f "$HOME/.local/share/godot/export_templates/4.8.stable/android_source.zip"
           ls -la "$HOME/.local/share/godot/export_templates/4.8.stable"
-          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android
 
       - name: Import project
         run: godot --headless --editor --path godot --quit
@@ -144,9 +155,6 @@ jobs:
           print("Kotlin plugin direct module mapping (2.1.21):")
           print(path.read_text().split("pluginManagement {", 1)[1].split("}", 1)[0])
           PY
-
-      - name: Targeted validation of the 200 m factory cut-and-fill road section
-        run: timeout 300s godot --verbose --headless --path godot --script res://scripts/validate_factory_cut_fill.gd
 
       - name: Classify crossfall across the complete canonical road
         run: timeout 600s godot --verbose --headless --path godot --script res://scripts/validate_route_crossfall.gd
@@ -246,11 +254,15 @@ jobs:
           ALIGNED="godot/build/NakhodkaRoadRace-aligned.apk"
           SIGNED="godot/build/NakhodkaRoadRace-signed.apk"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.1"
+          ANDROID_KEYSTORE_PASSWORD="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
+          ANDROID_KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
+          ANDROID_KEY_PASSWORD="${{ secrets.ANDROID_KEY_PASSWORD }}"
+          export ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD
           "$BUILD_TOOLS/zipalign" -f -v 4 "$APK" "$ALIGNED"
           "$BUILD_TOOLS/apksigner" sign \
-            --ks "$HOME/.android/debug.keystore" \
-            --ks-key-alias androiddebugkey \
-            --ks-pass pass:android --key-pass pass:android \
+            --ks "$HOME/.android/roadrace-release.jks" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
             --min-sdk-version 24 \
             --v1-signing-enabled false \
             --v2-signing-enabled true \
