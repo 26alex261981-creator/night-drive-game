@@ -8,23 +8,25 @@ func _run_checks() -> void:
 	root_node.name = "OfflineEnvironmentValidation"
 	root.add_child(root_node)
 
+	# Load the route before terrain generation so the validator exercises the
+	# same localized cement-plant grade correction as the actual game runtime.
+	var route_points := RouteLoader.load_route("res://tracks/nakhodka/route.geojson")
+	if route_points.size() < 100:
+		_fail("Canonical route was not available for roadside vegetation placement.")
+		return
+
 	var terrain := TerrainBuilder.new()
-	var terrain_result: Dictionary = await terrain.build(132.851921, 42.782296, root_node)
+	var terrain_result: Dictionary = await terrain.build(132.851921, 42.782296, root_node, route_points)
 	if not terrain_result.get("ok", false):
 		_fail("Bundled offline DEM failed: " + str(terrain_result.get("error", "unknown")))
 		return
 	if int(terrain_result.get("tile_count", 0)) != 15:
 		_fail("Expected 15 bundled DEM tiles.")
 		return
-
-	var route_points := RouteLoader.load_route("res://tracks/nakhodka/route.geojson")
-	if route_points.size() < 100:
-		_fail("Canonical route was not available for roadside vegetation placement.")
-		return
 	for i in range(route_points.size()):
 		route_points[i].y = terrain.height_for_local_position(route_points[i]) + 0.14
 
-	var context: Dictionary = NakhodkaContextBuilder.build_context(
+	var context: Dictionary = await NakhodkaContextBuilder.build_context(
 		132.851921, 42.782296, terrain, root_node, route_points
 	)
 	if not context.get("ok", false):
@@ -47,7 +49,7 @@ func _run_checks() -> void:
 		_fail("Combined roadside tree mesh has no geometry.")
 		return
 	var tree_ground_positions: PackedVector3Array = trees.get_meta("tree_ground_positions", PackedVector3Array())
-	var clearance_polygons := NakhodkaContextBuilder._load_building_clearance_polygons(132.851921, 42.782296)
+	var clearance_polygons: Dictionary = context.get("building_clearance", {})
 	for tree_position in tree_ground_positions:
 		if terrain.slope_for_local_position(tree_position) > 0.63:
 			_fail("A roadside tree was placed on a steep DEM slope.")

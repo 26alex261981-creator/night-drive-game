@@ -23,6 +23,24 @@ const GRADE_SMOOTHING_LATERAL_FULL_M := 6.0
 const GRADE_SMOOTHING_LATERAL_FADE_M := 20.0
 
 var _tiles: Dictionary = {}
+# Terrarium elevations are decoded once into compact float arrays. Road and
+# shoulder mesh generation samples the same DEM pixels millions of times;
+# avoiding Image.get_pixel() in that hot path keeps every sampled height exact
+# while substantially reducing GDScript/engine-call overhead.
+var _height_tiles: Dictionary = {}
+# Row-major tile array for the hot DEM sampling path; avoids constructing
+# Vector2i keys and hashing a Dictionary entry for every sampled corner.
+var _height_tile_data: Array[PackedFloat32Array] = []
+# Cached final terrain-mesh vertex heights. Road and shoulder sampling hits this
+# grid millions of times; using it avoids four DEM tile lookups and grade-index
+# queries per sample while preserving the exact piecewise-triangle surface.
+var _mesh_height_grid := PackedFloat64Array()
+var _mesh_grid_columns := 0
+var _mesh_grid_rows := 0
+var _mesh_grid_start_x := 0.0
+var _mesh_grid_start_y := 0.0
+var _mesh_grid_end_x := 0.0
+var _mesh_grid_end_y := 0.0
 var _origin_pixel := Vector2.ZERO
 var _pixel_scale := float((1 << TILE_ZOOM) * TILE_SIZE) / EARTH_CIRCUMFERENCE
 var _ground_scale := 1.0
@@ -34,12 +52,27 @@ var _grade_smoothing_segment_starts := PackedVector3Array()
 var _grade_smoothing_segment_ends := PackedVector3Array()
 var _grade_smoothing_segment_distances := PackedFloat32Array()
 var _grade_smoothing_segment_lengths := PackedFloat32Array()
+# Spatial hash for the short cement-plant grade-correction corridor.
+# Queries inspect only segments whose expanded bounds touch the local 32 m cell.
+var _grade_smoothing_segment_spatial_index: Dictionary = {}
+const GRADE_SEGMENT_INDEX_CELL_SIZE := 32.0
 var _grade_smoothing_distances := PackedFloat32Array()
 var _grade_smoothing_corrections := PackedFloat32Array()
 var _grade_smoothing_ready := false
+var _stone_texture_cache: Texture2D
+var _grade_smoothing_min_x := INF
+var _grade_smoothing_max_x := -INF
+var _grade_smoothing_min_z := INF
+var _grade_smoothing_max_z := -INF
 
 func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route_points: PackedVector3Array = PackedVector3Array()) -> Dictionary:
+	var stage_started_msec := Time.get_ticks_msec()
 	_tiles.clear()
+	_height_tiles.clear()
+	_height_tile_data.clear()
+	_mesh_height_grid.clear()
+	_mesh_grid_columns = 0
+	_mesh_grid_rows = 0
 	_ground_scale = cos(deg_to_rad(clampf(route_origin_lat, -85.0, 85.0)))
 	_origin_pixel = _geo_to_global_pixel(route_origin_lon, route_origin_lat)
 
@@ -60,35 +93,71 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 			if image.get_width() != TILE_SIZE or image.get_height() != TILE_SIZE:
 				return {"ok": false, "error": "Неверный размер DEM-тайла (ожидается 256x256): " + path}
 			_tiles[key] = image
+			# Decode the 256x256 Terrarium tile into a flat float array once.
+			# RGBA8 conversion preserves the original 8-bit channel values exactly.
+			image.convert(Image.FORMAT_RGBA8)
+			var pixel_bytes: PackedByteArray = image.get_data()
+			var elevations := PackedFloat32Array()
+			elevations.resize(TILE_SIZE * TILE_SIZE)
+			for pixel_index in range(elevations.size()):
+				var byte_index := pixel_index * 4
+				elevations[pixel_index] = (
+					float(pixel_bytes[byte_index]) * 256.0 +
+					float(pixel_bytes[byte_index + 1]) +
+					float(pixel_bytes[byte_index + 2]) / 256.0 - 32768.0
+				)
+			_height_tiles[key] = elevations
+			_height_tile_data.append(elevations)
 
+	print("STARTUP: DEM TILE LOAD + DECODE: %.2f s (%d tiles)" % [float(Time.get_ticks_msec() - stage_started_msec) / 1000.0, _tiles.size()])
+	stage_started_msec = Time.get_ticks_msec()
 	var min_px := TILE_X_MIN * TILE_SIZE
 	var max_px := (TILE_X_MAX + 1) * TILE_SIZE - 1
 	var min_py := TILE_Y_MIN * TILE_SIZE
 	var max_py := (TILE_Y_MAX + 1) * TILE_SIZE - 1
+	var scan_row := 0
 	for py in range(min_py, max_py + 1, PIXEL_STEP):
 		for px in range(min_px, max_px + 1, PIXEL_STEP):
 			var h := _height_at_global_pixel(px, py)
 			_min_height = minf(_min_height, h)
 			_max_height = maxf(_max_height, h)
+		scan_row += 1
+		if scan_row % 16 == 0:
+			await parent.get_tree().process_frame
+	print("STARTUP: DEM MIN/MAX SCAN: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	if not is_finite(_min_height) or not is_finite(_max_height) or _max_height - _min_height < 0.5:
 		return {"ok": false, "error": "DEM содержит недостоверный диапазон высот"}
 	_base_height = _min_height
+	stage_started_msec = Time.get_ticks_msec()
 	_configure_cement_plant_grade_smoothing(route_points)
+	print("STARTUP: DEM GRADE SMOOTHING SETUP: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 
-	var mesh_instance := _create_mesh()
+	stage_started_msec = Time.get_ticks_msec()
+	var mesh_instance := await _create_mesh(parent)
+	print("STARTUP: DEM TERRAIN MESH: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	mesh_instance.name = "DEM_Terrain_15_Offline"
+	var material_started_msec := Time.get_ticks_msec()
 	var material := ShaderMaterial.new()
 	material.shader = _create_terrain_blend_shader()
-	material.set_shader_parameter("grass_texture", _create_grass_ground_texture())
-	material.set_shader_parameter("stone_texture", create_stone_texture())
+	var grass_texture_started_msec := Time.get_ticks_msec()
+	var grass_texture := _create_grass_ground_texture()
+	print("STARTUP: GRASS TEXTURE GENERATION: %.2f s" % (float(Time.get_ticks_msec() - grass_texture_started_msec) / 1000.0))
+	var stone_texture_started_msec := Time.get_ticks_msec()
+	var stone_texture := get_stone_texture()
+	print("STARTUP: STONE TEXTURE GENERATION: %.2f s" % (float(Time.get_ticks_msec() - stone_texture_started_msec) / 1000.0))
+	material.set_shader_parameter("grass_texture", grass_texture)
+	material.set_shader_parameter("stone_texture", stone_texture)
 	material.set_shader_parameter("texture_scale", 0.42)
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
+	print("STARTUP: TERRAIN MATERIAL SETUP: %.2f s" % (float(Time.get_ticks_msec() - material_started_msec) / 1000.0))
 
 	var terrain_body := StaticBody3D.new()
 	terrain_body.name = "DEM_Terrain_Collision"
 	var collision := CollisionShape3D.new()
+	var collision_started_msec := Time.get_ticks_msec()
 	var terrain_shape := mesh_instance.mesh.create_trimesh_shape() as ConcavePolygonShape3D
+	print("STARTUP: DEM COLLISION SHAPE: %.2f s" % (float(Time.get_ticks_msec() - collision_started_msec) / 1000.0))
 	if terrain_shape != null:
 		terrain_shape.backface_collision = true
 	collision.shape = terrain_shape
@@ -117,6 +186,34 @@ func height_for_local_position(local_position: Vector3) -> float:
 ## This keeps the road and vehicle spawn heights aligned with the coarse terrain mesh,
 ## rather than with the higher-resolution raw DEM samples.
 func mesh_height_for_local_position(local_position: Vector3) -> float:
+	if _mesh_grid_columns > 1 and _mesh_grid_rows > 1 and _mesh_height_grid.size() == _mesh_grid_columns * _mesh_grid_rows:
+		var px := clampf(_origin_pixel.x + local_position.x * _pixel_scale / _ground_scale, _mesh_grid_start_x, _mesh_grid_end_x)
+		var py := clampf(_origin_pixel.y + local_position.z * _pixel_scale / _ground_scale, _mesh_grid_start_y, _mesh_grid_end_y)
+		var column := clampi(floori((px - _mesh_grid_start_x) / float(PIXEL_STEP)), 0, _mesh_grid_columns - 2)
+		var row := clampi(floori((py - _mesh_grid_start_y) / float(PIXEL_STEP)), 0, _mesh_grid_rows - 2)
+		var x0 := _mesh_grid_start_x + float(column * PIXEL_STEP)
+		var x1 := minf(x0 + float(PIXEL_STEP), _mesh_grid_end_x)
+		var y0 := _mesh_grid_start_y + float(row * PIXEL_STEP)
+		var y1 := minf(y0 + float(PIXEL_STEP), _mesh_grid_end_y)
+		var fx := clampf((px - x0) / maxf(x1 - x0, 0.001), 0.0, 1.0)
+		var fy := clampf((py - y0) / maxf(y1 - y0, 0.001), 0.0, 1.0)
+		var row_start := row * _mesh_grid_columns
+		var h00 := _mesh_height_grid[row_start + column]
+		var h10 := _mesh_height_grid[row_start + column + 1]
+		var h01 := _mesh_height_grid[row_start + _mesh_grid_columns + column]
+		var h11 := _mesh_height_grid[row_start + _mesh_grid_columns + column + 1]
+		if fx + fy <= 1.0:
+			return h00 + fy * (h01 - h00) + fx * (h10 - h00)
+		return h11 + (1.0 - fy) * (h10 - h11) + (1.0 - fx) * (h01 - h11)
+	return _mesh_height_for_local_position_from_dem(local_position)
+
+
+## Reference sampler retained for deterministic equivalence checks.
+func mesh_height_for_local_position_reference(local_position: Vector3) -> float:
+	return _mesh_height_for_local_position_from_dem(local_position)
+
+
+func _mesh_height_for_local_position_from_dem(local_position: Vector3) -> float:
 	var px := clampf(_origin_pixel.x + local_position.x * _pixel_scale / _ground_scale,
 		float(TILE_X_MIN * TILE_SIZE), float((TILE_X_MAX + 1) * TILE_SIZE - 1))
 	var py := clampf(_origin_pixel.y + local_position.z * _pixel_scale / _ground_scale,
@@ -135,16 +232,50 @@ func mesh_height_for_local_position(local_position: Vector3) -> float:
 	var y1 := minf(y0 + float(PIXEL_STEP), end_y)
 	var fx := clampf((px - x0) / maxf(x1 - x0, 0.001), 0.0, 1.0)
 	var fy := clampf((py - y0) / maxf(y1 - y0, 0.001), 0.0, 1.0)
-	var h00 := _height_at_global_pixel(x0, y0)
-	var h10 := _height_at_global_pixel(x1, y0)
-	var h01 := _height_at_global_pixel(x0, y1)
-	var h11 := _height_at_global_pixel(x1, y1)
+	# x0/x1/y0/y1 are DEM mesh-grid vertices (integer pixel coordinates).
+	# Sampling them through _height_at_global_pixel() needlessly performs four
+	# integer-pixel reads and bilinear interpolation for each corner. Read the
+	# exact corner pixel directly; the resulting terrain height is unchanged.
+	var h00 := _height_at_integer_pixel(int(x0), int(y0))
+	var h10 := _height_at_integer_pixel(int(x1), int(y0))
+	var h01 := _height_at_integer_pixel(int(x0), int(y1))
+	var h11 := _height_at_integer_pixel(int(x1), int(y1))
 	var height := 0.0
 	if fx + fy <= 1.0:
 		height = h00 + fy * (h01 - h00) + fx * (h10 - h00)
 	else:
 		height = h11 + (1.0 - fy) * (h10 - h11) + (1.0 - fx) * (h01 - h11)
-	return height - _base_height + _grade_correction_for_local_position(local_position)
+
+	# Grade smoothing is confined to a small, known corridor. Almost all road
+	# and scenery samples are outside it; skip four spatial-index lookups and
+	# temporary corner vectors when the DEM cell cannot intersect that corridor.
+	if not _grade_smoothing_ready:
+		return height - _base_height
+	var local_x0 := (x0 - _origin_pixel.x) / _pixel_scale * _ground_scale
+	var local_x1 := (x1 - _origin_pixel.x) / _pixel_scale * _ground_scale
+	var local_z0 := (y0 - _origin_pixel.y) / _pixel_scale * _ground_scale
+	var local_z1 := (y1 - _origin_pixel.y) / _pixel_scale * _ground_scale
+	if local_x1 < _grade_smoothing_min_x or local_x0 > _grade_smoothing_max_x or local_z1 < _grade_smoothing_min_z or local_z0 > _grade_smoothing_max_z:
+		return height - _base_height
+
+	# The rendered DEM mesh stores grade correction at its grid vertices and
+	# interpolates it across the same two triangles as the raw elevation. Sample
+	# that interpolated correction here too; adding the exact nonlinear correction
+	# at the query point would make road vertices disagree with the visible ground.
+	var corner_00 := Vector3((x0 - _origin_pixel.x) / _pixel_scale * _ground_scale, 0.0, (y0 - _origin_pixel.y) / _pixel_scale * _ground_scale)
+	var corner_10 := Vector3((x1 - _origin_pixel.x) / _pixel_scale * _ground_scale, 0.0, (y0 - _origin_pixel.y) / _pixel_scale * _ground_scale)
+	var corner_01 := Vector3((x0 - _origin_pixel.x) / _pixel_scale * _ground_scale, 0.0, (y1 - _origin_pixel.y) / _pixel_scale * _ground_scale)
+	var corner_11 := Vector3((x1 - _origin_pixel.x) / _pixel_scale * _ground_scale, 0.0, (y1 - _origin_pixel.y) / _pixel_scale * _ground_scale)
+	var correction_00 := _grade_correction_for_local_position(corner_00)
+	var correction_10 := _grade_correction_for_local_position(corner_10)
+	var correction_01 := _grade_correction_for_local_position(corner_01)
+	var correction_11 := _grade_correction_for_local_position(corner_11)
+	var grade_correction := 0.0
+	if fx + fy <= 1.0:
+		grade_correction = correction_00 + fy * (correction_01 - correction_00) + fx * (correction_10 - correction_00)
+	else:
+		grade_correction = correction_11 + (1.0 - fy) * (correction_10 - correction_11) + (1.0 - fx) * (correction_01 - correction_11)
+	return height - _base_height + grade_correction
 
 ## Returns local ground gradient magnitude (rise/run) from central DEM samples.
 ## Used by scenery placement to keep trees off exposed, very steep terrain.
@@ -189,11 +320,18 @@ func _height_at_integer_pixel(global_px: int, global_py: int) -> float:
 	var sample_y := clampi(global_py, min_py, max_py)
 	var tile_x := floori(float(sample_x) / TILE_SIZE)
 	var tile_y := floori(float(sample_y) / TILE_SIZE)
-	var image: Image = _tiles.get(Vector2i(tile_x, tile_y))
-	if image == null:
-		return 0.0
 	var pixel_x := posmod(sample_x, TILE_SIZE)
 	var pixel_y := posmod(sample_y, TILE_SIZE)
+	var key := Vector2i(tile_x, tile_y)
+	var tile_columns := TILE_X_MAX - TILE_X_MIN + 1
+	var tile_index := (tile_y - TILE_Y_MIN) * tile_columns + (tile_x - TILE_X_MIN)
+	if tile_index >= 0 and tile_index < _height_tile_data.size():
+		var elevations: PackedFloat32Array = _height_tile_data[tile_index]
+		return elevations[pixel_y * TILE_SIZE + pixel_x]
+	# Keep a safe fallback for diagnostics or partially initialized builders.
+	var image: Image = _tiles.get(key)
+	if image == null:
+		return 0.0
 	var color := image.get_pixel(pixel_x, pixel_y)
 	# Mapzen Terrarium encoding: elevation = R*256 + G + B/256 - 32768.
 	return color.r * 255.0 * 256.0 + color.g * 255.0 + color.b * 255.0 / 256.0 - 32768.0
@@ -273,9 +411,15 @@ void fragment() {
 	return shader
 
 
+func get_stone_texture() -> Texture2D:
+	if _stone_texture_cache == null:
+		_stone_texture_cache = create_stone_texture()
+	return _stone_texture_cache
+
+
 static func create_stone_texture() -> Texture2D:
 	# Layered mineral grain, fine fractures and restrained warm/cool stone variation.
-	const texture_size := 128
+	const texture_size := 512
 	var broad := FastNoiseLite.new()
 	broad.seed = 73191
 	broad.frequency = 0.038
@@ -302,28 +446,33 @@ static func create_stone_texture() -> Texture2D:
 
 
 static func _create_grass_ground_texture() -> Texture2D:
-	# Small seamless procedural texture: subdued grass fibres and natural mottling.
-	# 128x128 keeps memory and import cost negligible; triplanar mapping avoids UV seams.
-	const texture_size := 128
+	# Higher-resolution procedural ground texture: grass fibres and natural mottling.
+	# Mipmaps and triplanar mapping keep detail stable on mobile and avoid UV seams.
+	const texture_size := 512
 	var image := Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
 	var broad := FastNoiseLite.new()
 	broad.seed = 61241
 	broad.frequency = 0.035
-	broad.fractal_octaves = 2
+	broad.fractal_octaves = 3
 	var fine := FastNoiseLite.new()
 	fine.seed = 61242
 	fine.frequency = 0.19
 	fine.fractal_octaves = 2
+	var micro := FastNoiseLite.new()
+	micro.seed = 61243
+	micro.frequency = 0.57
+	micro.fractal_octaves = 2
 	for y in range(texture_size):
 		for x in range(texture_size):
 			var broad_value := broad.get_noise_2d(float(x), float(y))
 			var fine_value := fine.get_noise_2d(float(x), float(y))
-			var fibre := 1.0 - smoothstep(0.025, 0.22, absf(sin(float(x) * 0.47 + sin(float(y) * 0.075) * 1.3)))
-			var variation := broad_value * 0.072 + fine_value * 0.048 - fibre * 0.095
+			var micro_value := micro.get_noise_2d(float(x), float(y))
+			var fibre := 1.0 - smoothstep(0.02, 0.20, absf(sin(float(x) * 0.47 + sin(float(y) * 0.075) * 1.3)))
+			var variation := broad_value * 0.082 + fine_value * 0.062 + micro_value * 0.028 - fibre * 0.115
 			image.set_pixel(x, y, Color(
-				clampf(0.82 + variation * 0.90, 0.58, 0.96),
-				clampf(0.91 + variation * 1.12, 0.64, 1.0),
-				clampf(0.72 + variation * 0.95, 0.48, 0.90),
+				clampf(0.80 + variation * 0.92, 0.54, 0.98),
+				clampf(0.89 + variation * 1.14, 0.60, 1.0),
+				clampf(0.69 + variation * 0.98, 0.44, 0.92),
 				1.0
 			))
 	image.generate_mipmaps()
@@ -363,9 +512,14 @@ func _configure_cement_plant_grade_smoothing(route_points: PackedVector3Array) -
 	_grade_smoothing_segment_ends.clear()
 	_grade_smoothing_segment_distances.clear()
 	_grade_smoothing_segment_lengths.clear()
+	_grade_smoothing_segment_spatial_index.clear()
 	_grade_smoothing_distances.clear()
 	_grade_smoothing_corrections.clear()
 	_grade_smoothing_ready = false
+	_grade_smoothing_min_x = INF
+	_grade_smoothing_max_x = -INF
+	_grade_smoothing_min_z = INF
+	_grade_smoothing_max_z = -INF
 	if route_points.size() < 2:
 		return
 
@@ -382,6 +536,30 @@ func _configure_cement_plant_grade_smoothing(route_points: PackedVector3Array) -
 			_grade_smoothing_segment_ends.append(b)
 			_grade_smoothing_segment_distances.append(route_distance)
 			_grade_smoothing_segment_lengths.append(segment_length)
+			# Register the segment in every cell touched by its bounds expanded
+			# by the lateral fade distance. Any point within the correction
+			# corridor is therefore guaranteed to find this segment in its cell.
+			var segment_index := _grade_smoothing_segment_starts.size() - 1
+			var expanded_min := Vector2(minf(a.x, b.x), minf(a.z, b.z)) - Vector2.ONE * GRADE_SMOOTHING_LATERAL_FADE_M
+			var expanded_max := Vector2(maxf(a.x, b.x), maxf(a.z, b.z)) + Vector2.ONE * GRADE_SMOOTHING_LATERAL_FADE_M
+			var min_cell := Vector2i(
+				floori(expanded_min.x / GRADE_SEGMENT_INDEX_CELL_SIZE),
+				floori(expanded_min.y / GRADE_SEGMENT_INDEX_CELL_SIZE)
+			)
+			var max_cell := Vector2i(
+				floori(expanded_max.x / GRADE_SEGMENT_INDEX_CELL_SIZE),
+				floori(expanded_max.y / GRADE_SEGMENT_INDEX_CELL_SIZE)
+			)
+			for cell_x in range(min_cell.x, max_cell.x + 1):
+				for cell_z in range(min_cell.y, max_cell.y + 1):
+					var cell := Vector2i(cell_x, cell_z)
+					var bucket: Array = _grade_smoothing_segment_spatial_index.get(cell, [])
+					bucket.append(segment_index)
+					_grade_smoothing_segment_spatial_index[cell] = bucket
+			_grade_smoothing_min_x = minf(_grade_smoothing_min_x, minf(a.x, b.x) - GRADE_SMOOTHING_LATERAL_FADE_M)
+			_grade_smoothing_max_x = maxf(_grade_smoothing_max_x, maxf(a.x, b.x) + GRADE_SMOOTHING_LATERAL_FADE_M)
+			_grade_smoothing_min_z = minf(_grade_smoothing_min_z, minf(a.z, b.z) - GRADE_SMOOTHING_LATERAL_FADE_M)
+			_grade_smoothing_max_z = maxf(_grade_smoothing_max_z, maxf(a.z, b.z) + GRADE_SMOOTHING_LATERAL_FADE_M)
 		route_distance = segment_end_distance
 
 	if _grade_smoothing_segment_starts.is_empty():
@@ -443,9 +621,19 @@ func _sample_horizontal_route(points: PackedVector3Array, target_distance: float
 func _grade_correction_for_local_position(local_position: Vector3) -> float:
 	if not _grade_smoothing_ready or _grade_smoothing_distances.is_empty() or _grade_smoothing_segment_starts.is_empty():
 		return 0.0
+	# The correction is strictly local to a short road section. Most DEM vertices
+	# are far outside this bounding box, so skip the segment search entirely.
+	if local_position.x < _grade_smoothing_min_x or local_position.x > _grade_smoothing_max_x or local_position.z < _grade_smoothing_min_z or local_position.z > _grade_smoothing_max_z:
+		return 0.0
 	var nearest_distance := INF
 	var nearest_route_distance := -1.0
-	for i in range(_grade_smoothing_segment_starts.size()):
+	var query_cell := Vector2i(
+		floori(local_position.x / GRADE_SEGMENT_INDEX_CELL_SIZE),
+		floori(local_position.z / GRADE_SEGMENT_INDEX_CELL_SIZE)
+	)
+	var candidate_segments: Array = _grade_smoothing_segment_spatial_index.get(query_cell, [])
+	for segment_index in candidate_segments:
+		var i := int(segment_index)
 		var a := _grade_smoothing_segment_starts[i]
 		var b := _grade_smoothing_segment_ends[i]
 		var segment := Vector2(b.x - a.x, b.z - a.z)
@@ -481,17 +669,25 @@ func _grade_correction_for_local_position(local_position: Vector3) -> float:
 	var lateral_weight := 1.0 - lateral_t * lateral_t * (3.0 - 2.0 * lateral_t)
 	return correction * lateral_weight
 
-func _create_mesh() -> MeshInstance3D:
+func _create_mesh(parent: Node) -> MeshInstance3D:
 	var start_x := TILE_X_MIN * TILE_SIZE
 	var end_x := (TILE_X_MAX + 1) * TILE_SIZE - 1
 	var start_y := TILE_Y_MIN * TILE_SIZE
 	var end_y := (TILE_Y_MAX + 1) * TILE_SIZE - 1
 	var columns := int(ceil(float(end_x - start_x) / PIXEL_STEP)) + 1
 	var rows := int(ceil(float(end_y - start_y) / PIXEL_STEP)) + 1
+	_mesh_grid_start_x = float(start_x)
+	_mesh_grid_start_y = float(start_y)
+	_mesh_grid_end_x = float(end_x)
+	_mesh_grid_end_y = float(end_y)
+	_mesh_grid_columns = columns
+	_mesh_grid_rows = rows
+	_mesh_height_grid.resize(columns * rows)
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
+	var mesh_stage_started_msec := Time.get_ticks_msec()
 	vertices.resize(columns * rows)
 	normals.resize(columns * rows)
 	colors.resize(columns * rows)
@@ -517,10 +713,15 @@ func _create_mesh() -> MeshInstance3D:
 			var dz := (south - north) / (2.0 * meters_per_sample)
 			var slope := Vector2(dx, dz).length()
 			var index := row * columns + column
+			_mesh_height_grid[index] = elevation
 			vertices[index] = Vector3(local_x, elevation, local_z)
 			normals[index] = Vector3(-dx, 1.0, -dz).normalized()
 			colors[index] = _terrain_color(_height_at_global_pixel(px, py), slope, local_x, local_z)
+		if row % 8 == 0:
+			await parent.get_tree().process_frame
 
+	print("STARTUP: DEM MESH VERTEX/HEIGHT/NORMAL PASS: %.2f s (%d vertices)" % [float(Time.get_ticks_msec() - mesh_stage_started_msec) / 1000.0, vertices.size()])
+	mesh_stage_started_msec = Time.get_ticks_msec()
 	for row in range(rows - 1):
 		for column in range(columns - 1):
 			var a := row * columns + column
@@ -528,7 +729,11 @@ func _create_mesh() -> MeshInstance3D:
 			var c := a + columns
 			var d := c + 1
 			indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
+		if row % 32 == 0:
+			await parent.get_tree().process_frame
 
+	print("STARTUP: DEM MESH INDEX PASS: %.2f s (%d triangles)" % [float(Time.get_ticks_msec() - mesh_stage_started_msec) / 1000.0, indices.size() / 3])
+	mesh_stage_started_msec = Time.get_ticks_msec()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -537,6 +742,7 @@ func _create_mesh() -> MeshInstance3D:
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var array_mesh := ArrayMesh.new()
 	array_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	print("STARTUP: DEM ARRAYMESH UPLOAD: %.2f s" % (float(Time.get_ticks_msec() - mesh_stage_started_msec) / 1000.0))
 	var instance := MeshInstance3D.new()
 	instance.mesh = array_mesh
 	return instance

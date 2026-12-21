@@ -1,4 +1,4 @@
-# Vehicle asset manifest — 19 December 2026
+# Vehicle asset manifest — 20 December 2026
 
 ## Active approved production assets
 These are the only vehicle visuals used by the current race and showroom scenes.

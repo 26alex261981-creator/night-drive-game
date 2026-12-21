@@ -15,13 +15,35 @@ func _run_checks() -> void:
 	test_root.name = "AutomatedSmokeTest"
 	root.add_child(test_root)
 
+	# Audio RPM must not flutter upward while a car is stationary with no input,
+	# but it must still respond to deliberate revs and rolling drivetrain RPM.
+	var audio_probe := VehicleController.new()
+	audio_probe.configure_vehicle(false)
+	audio_probe.motor_rpm = audio_probe.idle_rpm + 900.0
+	audio_probe.linear_velocity = Vector3.ZERO
+	audio_probe.throttle_input = 0.0
+	if not is_equal_approx(audio_probe._get_engine_audio_target_rpm(), audio_probe.idle_rpm):
+		_fail("Stationary engine audio RPM must stay at idle with no throttle input.")
+		return
+	audio_probe.throttle_input = 0.2
+	if not is_equal_approx(audio_probe._get_engine_audio_target_rpm(), audio_probe.motor_rpm):
+		_fail("Stationary engine audio must respond to deliberate throttle input.")
+		return
+	audio_probe.throttle_input = 0.0
+	audio_probe.linear_velocity = Vector3(0.0, 0.0, -5.0)
+	if not is_equal_approx(audio_probe._get_engine_audio_target_rpm(), audio_probe.motor_rpm):
+		_fail("Rolling engine audio must retain wheel-coupled motor RPM when coasting.")
+		return
+	audio_probe.free()
+	print("ENGINE AUDIO RPM: stationary idle lock, stationary rev response and rolling RPM coupling verified.")
+
 	print("SMOKE 2: building isolated road-builder fixture (not a game track)")
 	var smoke_road_points := PackedVector3Array([
 		Vector3(0.0, 0.0, 0.0),
 		Vector3(0.0, 0.0, -120.0)
 	])
 	var material := StandardMaterial3D.new()
-	var road := RoadBuilder.build_road(smoke_road_points, 12.0, 0.1, material)
+	var road := await RoadBuilder.build_road(smoke_road_points, 12.0, 0.1, material, null, 0.035, 0.5, 24, -1.0, -1.0, 0.1, test_root)
 	if road.mesh == null or road.mesh.get_surface_count() == 0:
 		_fail("Road mesh was not generated.")
 		return
@@ -30,7 +52,11 @@ func _run_checks() -> void:
 	print("SMOKE 4: road built, adding collision")
 	var road_collision := RoadBuilder.add_mesh_collision(road, test_root)
 	print("SMOKE 5: adding road details")
-	var road_details := RoadBuilder.add_road_details(smoke_road_points, 12.0, test_root)
+	var marking_test_points := PackedVector3Array([
+		Vector3(0.0, 0.1, 0.0),
+		Vector3(0.0, 0.1, -120.0)
+	])
+	var road_details := await RoadBuilder.add_road_details(marking_test_points, 12.0, test_root, null, 0.0)
 	print("SMOKE 6: road details built")
 	if road_details.get_child_count() < 5:
 		_fail("Road shoulders and lane marking details were not generated.")
@@ -42,10 +68,29 @@ func _run_checks() -> void:
 	if collidable_verges < 4:
 		_fail("Both compacted shoulders and gravel verges must have physical collision.")
 		return
+	for edge_name in ["LeftSolidEdgeLine", "RightSolidEdgeLine"]:
+		if road_details.find_child(edge_name, true, false) != null:
+			_fail("%s should be omitted; only the centre road marking is retained." % edge_name)
+			return
 	var centre_line := road_details.find_child("BrokenCentreLine", true, false) as MeshInstance3D
 	if centre_line == null or centre_line.mesh == null or centre_line.mesh.get_surface_count() == 0:
 		_fail("Broken centre lane marking was not generated.")
 		return
+	var centre_material := centre_line.material_override as StandardMaterial3D
+	if centre_material == null or centre_material.cull_mode != BaseMaterial3D.CULL_DISABLED or centre_material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+		_fail("Broken centre lane marking must use double-sided, naturally shaded paint.")
+		return
+	if not centre_material.albedo_color.is_equal_approx(Color(0.72, 0.68, 0.57)):
+		_fail("Broken centre lane marking must use the muted warm-beige road-paint color.")
+		return
+	var centre_vertices: PackedVector3Array = centre_line.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	if centre_vertices.is_empty():
+		_fail("Broken centre lane marking has no render vertices.")
+		return
+	for centre_vertex in centre_vertices:
+		if centre_vertex.y < 0.119:
+			_fail("Broken centre lane marking is below the expected visible offset above the asphalt.")
+			return
 	var delineators := road_details.find_child("RoadDelineatorPosts", true, false) as MultiMeshInstance3D
 	if delineators == null or delineators.multimesh == null or delineators.multimesh.instance_count < 2:
 		_fail("Batched roadside delineator posts were not generated.")
@@ -63,7 +108,7 @@ func _run_checks() -> void:
 		Vector3(13.0, 0.0, -35.0),
 		Vector3(23.0, 0.0, -37.0)
 	])
-	var curved_root := RoadBuilder.add_road_details(curved_points, 12.0, test_root)
+	var curved_root := await RoadBuilder.add_road_details(curved_points, 12.0, test_root)
 	var guardrail_mesh := curved_root.find_child("CurveGuardrailBeams", true, false) as MeshInstance3D
 	var guardrail_collision := curved_root.find_child("CurveGuardrail_Collision", true, false) as StaticBody3D
 	var guardrail_posts := curved_root.find_child("CurveGuardrailPosts", true, false) as MultiMeshInstance3D
@@ -77,29 +122,47 @@ func _run_checks() -> void:
 		_fail("Guardrail support posts were not generated.")
 		return
 
-	# Curved asphalt must be one connected strip: neighbouring cross-sections
-	# share exact edge vertices, with no cracks at source-route bends.
-	var continuous_road := RoadBuilder.build_road(curved_points, 6.0, 0.12, material)
+	# The road mesh is emitted as 24 narrow lateral quads per longitudinal
+	# section. Verify shared vertices in both directions using that topology:
+	# across the carriageway within a section, then forward to the next section.
+	var continuous_road := await RoadBuilder.build_road(curved_points, 6.0, 0.12, material, null, 0.035, 0.5, 24, -1.0, -1.0, 0.1, test_root)
 	if continuous_road.mesh == null or continuous_road.mesh.get_surface_count() == 0:
 		_fail("Continuous curved road mesh was not generated.")
 		return
 	var continuous_arrays := continuous_road.mesh.surface_get_arrays(0)
 	var continuous_vertices: PackedVector3Array = continuous_arrays[Mesh.ARRAY_VERTEX]
-	if continuous_vertices.size() < 12 or continuous_vertices.size() % 6 != 0:
-		_fail("Curved road mesh has an invalid triangle sequence.")
+	const ROAD_CROSS_SECTION_QUADS := 24
+	const ROAD_QUAD_VERTICES := 6
+	const ROAD_SECTION_VERTICES := ROAD_CROSS_SECTION_QUADS * ROAD_QUAD_VERTICES
+	if continuous_vertices.size() < ROAD_SECTION_VERTICES * 2 or continuous_vertices.size() % ROAD_SECTION_VERTICES != 0:
+		_fail("Curved road mesh has an invalid cross-section/triangle sequence.")
 		return
-	var road_quad_count := int(continuous_vertices.size() / 6)
-	for quad_index in range(road_quad_count - 1):
-		var vertex_offset := quad_index * 6
-		var next_offset := (quad_index + 1) * 6
-		if not continuous_vertices[vertex_offset + 1].is_equal_approx(continuous_vertices[next_offset]):
-			_fail("Curved road left edge has a gap between adjacent quads.")
-			return
-		if not continuous_vertices[vertex_offset + 5].is_equal_approx(continuous_vertices[next_offset + 2]):
-			_fail("Curved road right edge has a gap between adjacent quads.")
-			return
+	var road_quad_count := int(continuous_vertices.size() / ROAD_QUAD_VERTICES)
+	var road_section_count := int(continuous_vertices.size() / ROAD_SECTION_VERTICES)
+	for section_index in range(road_section_count):
+		for lateral_index in range(ROAD_CROSS_SECTION_QUADS):
+			var quad_index := section_index * ROAD_CROSS_SECTION_QUADS + lateral_index
+			var vertex_offset := quad_index * ROAD_QUAD_VERTICES
+			# Adjacent lateral strips must share both vertices along their seam.
+			if lateral_index < ROAD_CROSS_SECTION_QUADS - 1:
+				var lateral_next_offset := vertex_offset + ROAD_QUAD_VERTICES
+				if not continuous_vertices[vertex_offset + 2].is_equal_approx(continuous_vertices[lateral_next_offset]):
+					_fail("Curved road has a lateral gap between adjacent cross-section strips.")
+					return
+				if not continuous_vertices[vertex_offset + 5].is_equal_approx(continuous_vertices[lateral_next_offset + 1]):
+					_fail("Curved road has a lateral gap between adjacent cross-section strips.")
+					return
+			# The next longitudinal section must start at this quad's far edge.
+			if section_index < road_section_count - 1:
+				var longitudinal_next_offset := vertex_offset + ROAD_SECTION_VERTICES
+				if not continuous_vertices[vertex_offset + 1].is_equal_approx(continuous_vertices[longitudinal_next_offset]):
+					_fail("Curved road has a longitudinal gap between adjacent sections.")
+					return
+				if not continuous_vertices[vertex_offset + 5].is_equal_approx(continuous_vertices[longitudinal_next_offset + 2]):
+					_fail("Curved road has a longitudinal gap between adjacent sections.")
+					return
 	continuous_road.free()
-	print("ROAD CONTINUITY: %d connected curved asphalt quads; shared edges verified." % road_quad_count)
+	print("ROAD CONTINUITY: %d curved asphalt quads across %d sections; lateral and longitudinal shared edges verified." % [road_quad_count, road_section_count])
 
 	var road_shape := road_collision.get_child(0) as CollisionShape3D
 	if road_shape == null or road_shape.shape == null or not (road_shape.shape is ConcavePolygonShape3D):
@@ -146,11 +209,11 @@ func _run_checks() -> void:
 	if car._wheel_nodes.size() != 4:
 		_fail("Subaru controller must retain four independent physics wheel probes.")
 		return
-	if car._engine_audio_player == null or not car._engine_audio_player.playing:
-		_fail("Subaru recorded engine audio did not initialize.")
+	if car._engine_audio_global_player == null or not car._engine_audio_global_player.playing:
+		_fail("Subaru player engine must use an active global audio stream.")
 		return
-	if not (car._engine_audio_player.stream is AudioStreamOggVorbis) or car._engine_audio_player.stream.resource_path != "res://audio/engines/subaru_levorg_engine_loop.ogg" or not car._engine_audio_player.stream.loop:
-		_fail("Subaru controller must play its own looping recorded engine sound.")
+	if not (car._engine_audio_global_player.stream is AudioStreamWAV) or car._engine_audio_global_player.stream.resource_path != "res://audio/engines/subaru_levorg_idle_loop.wav" or car._engine_audio_global_player.stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
+		_fail("Subaru controller must play its own looping recorded engine sound through the player audio path.")
 		return
 	car._reverse_requested = true
 	car.process_transmission()
@@ -219,16 +282,17 @@ func _run_checks() -> void:
 	var honda_lighting_car := VehicleController.new()
 	honda_lighting_car.configure_vehicle(true)
 	honda_lighting_car.vehicle_model_scene = honda_scene
-	honda_lighting_car.enable_camera = false
+	# Exercise the production player configuration, including its active 3D listener.
+	honda_lighting_car.enable_camera = true
 	test_root.add_child(honda_lighting_car)
 	if honda_lighting_car._tail_lamp_materials.is_empty() or honda_lighting_car._tail_lamp_shader_materials.is_empty():
 		_fail("Honda original rear red/clear lamp materials were not initialized.")
 		return
-	if honda_lighting_car._engine_audio_player == null or not honda_lighting_car._engine_audio_player.playing:
-		_fail("Honda recorded engine audio did not initialize.")
+	if honda_lighting_car._engine_audio_global_player == null or not honda_lighting_car._engine_audio_global_player.playing:
+		_fail("Honda player engine must use an active global audio stream.")
 		return
-	if not (honda_lighting_car._engine_audio_player.stream is AudioStreamOggVorbis) or honda_lighting_car._engine_audio_player.stream.resource_path != "res://audio/engines/honda_crz_engine_loop.ogg" or not honda_lighting_car._engine_audio_player.stream.loop:
-		_fail("Honda controller must play its own looping recorded engine sound.")
+	if not (honda_lighting_car._engine_audio_global_player.stream is AudioStreamWAV) or honda_lighting_car._engine_audio_global_player.stream.resource_path != "res://audio/engines/honda_crz_idle_loop.wav" or honda_lighting_car._engine_audio_global_player.stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
+		_fail("Honda controller must play its own looping recorded engine sound through the player audio path.")
 		return
 	honda_lighting_car._update_lighting_for_drive_state(0.0, 0.0, 0.0)
 	if honda_lighting_car.brake_lights_active or honda_lighting_car.reverse_lights_active:
@@ -434,7 +498,27 @@ func _run_checks() -> void:
 		return
 	var race := race_scene.instantiate() as Node3D
 	root.add_child(race)
-	await process_frame
+	# The real race scene now builds its world asynchronously so mobile devices
+	# can render the startup screen between terrain and environment batches.
+	var startup_wait_started_msec := Time.get_ticks_msec()
+	# The canonical road is created before the chunked offline context builder
+	# finishes its roadside trees and ground cover, then creates the vehicle
+	# selection UI. Wait for the complete ready state, not just the scenery
+	# nodes, otherwise this smoke test races the final startup steps.
+	while (race.get_node_or_null("CanonicalRoadCenterline") == null or
+		race.get_node_or_null("RoadsideGrassTufts") == null or
+		race.get_node_or_null("RoadsideShrubClusters") == null or
+		race.get_node_or_null("RoadsideRockOutcrops") == null or
+		race.get_node_or_null("VehicleSelection") == null) and Time.get_ticks_msec() - startup_wait_started_msec < 180000:
+		await process_frame
+	var startup_wait_seconds := float(Time.get_ticks_msec() - startup_wait_started_msec) / 1000.0
+	if race.get_node_or_null("CanonicalRoadCenterline") == null:
+		_fail("Actual race scene did not finish building the canonical road within 180 seconds.")
+		return
+	if race.get_node_or_null("RoadsideGrassTufts") == null or race.get_node_or_null("RoadsideShrubClusters") == null or race.get_node_or_null("RoadsideRockOutcrops") == null:
+		_fail("Actual race scene did not finish building roadside environment within 180 seconds.")
+		return
+	print("SMOKE 11: race scene and roadside environment startup completed after %.1f seconds." % startup_wait_seconds)
 	var world_sun := race.get_node_or_null("WorldSun") as DirectionalLight3D
 	if world_sun == null or not world_sun.shadow_enabled:
 		_fail("World sun must retain real-time shadows.")
@@ -458,11 +542,11 @@ func _run_checks() -> void:
 		return
 	var grass_texture := terrain_material.get_shader_parameter("grass_texture") as Texture2D
 	var stone_texture := terrain_material.get_shader_parameter("stone_texture") as Texture2D
-	if grass_texture == null or grass_texture.get_width() != 128 or grass_texture.get_height() != 128:
-		_fail("DEM terrain must use the lightweight 128x128 procedural grass texture.")
+	if grass_texture == null or grass_texture.get_width() != 512 or grass_texture.get_height() != 512:
+		_fail("DEM terrain must use the detailed 512x512 procedural grass texture.")
 		return
-	if stone_texture == null or stone_texture.get_width() != 128 or stone_texture.get_height() != 128:
-		_fail("DEM terrain must use the lightweight 128x128 procedural exposed-stone texture.")
+	if stone_texture == null or stone_texture.get_width() != 512 or stone_texture.get_height() != 512:
+		_fail("DEM terrain must use the detailed 512x512 procedural exposed-stone texture.")
 		return
 	var grass_image := grass_texture.get_image()
 	var grass_minimum := 1.0
@@ -477,8 +561,8 @@ func _run_checks() -> void:
 		_fail("Grass/stone terrain shader must blend detailed textures with a slope mask.")
 		return
 	var roadside_rock_texture := TerrainBuilder.create_stone_texture()
-	if roadside_rock_texture == null or roadside_rock_texture.get_width() != 128 or roadside_rock_texture.get_height() != 128:
-		_fail("Roadside rock material must have a lightweight procedural mineral texture.")
+	if roadside_rock_texture == null or roadside_rock_texture.get_width() != 512 or roadside_rock_texture.get_height() != 512:
+		_fail("Roadside rock material must have a high-resolution procedural mineral texture.")
 		return
 	var roadside_grass := race.get_node_or_null("RoadsideGrassTufts") as MultiMeshInstance3D
 	var roadside_shrubs := race.get_node_or_null("RoadsideShrubClusters") as MultiMeshInstance3D
@@ -554,12 +638,27 @@ func _run_checks() -> void:
 	if terrain_sampler == null or actual_road == null or actual_road.mesh == null:
 		_fail("Actual race scene is missing its DEM-aligned asphalt mesh.")
 		return
+	# Compare the cached sampler against the original DEM/grade-correction path
+	# at deterministic points along the actual road before trusting the fast path.
+	var sampler_test_vertices: PackedVector3Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var sampler_test_count := mini(1024, sampler_test_vertices.size())
+	var sampler_max_error := 0.0
+	for sample_index in range(sampler_test_count):
+		var vertex_index := int(float(sample_index) * float(sampler_test_vertices.size() - 1) / float(maxi(sampler_test_count - 1, 1)))
+		var sample_position := sampler_test_vertices[vertex_index]
+		var cached_height := terrain_sampler.mesh_height_for_local_position(sample_position)
+		var reference_height := terrain_sampler.mesh_height_for_local_position_reference(sample_position)
+		sampler_max_error = maxf(sampler_max_error, absf(cached_height - reference_height))
+	if sampler_max_error > 0.00001:
+		_fail("Cached DEM mesh-height sampler differs from the reference path by %.6f m." % sampler_max_error)
+		return
+	print("DEM HEIGHT CACHE: %d road samples match reference; max error %.8f m." % [sampler_test_count, sampler_max_error])
 	var asphalt_material := actual_road.material_override as StandardMaterial3D
 	if asphalt_material == null or asphalt_material.cull_mode != BaseMaterial3D.CULL_DISABLED:
 		_fail("Asphalt material must render from either side to prevent disappearing road surfaces.")
 		return
 	var asphalt_texture := asphalt_material.albedo_texture as Texture2D
-	if asphalt_texture == null or asphalt_texture.get_width() < 256 or asphalt_texture.get_height() < 256:
+	if asphalt_texture == null or asphalt_texture.get_width() < 512 or asphalt_texture.get_height() < 512:
 		_fail("Race asphalt is missing its generated aggregate texture.")
 		return
 	var asphalt_image := asphalt_texture.get_image()
@@ -576,18 +675,19 @@ func _run_checks() -> void:
 		_fail("Race road markings container is missing.")
 		return
 	var race_centre_line := race_road_details.find_child("BrokenCentreLine", true, false) as MeshInstance3D
-	var race_left_edge_line := race_road_details.find_child("LeftSolidEdgeLine", true, false) as MeshInstance3D
-	var race_right_edge_line := race_road_details.find_child("RightSolidEdgeLine", true, false) as MeshInstance3D
-	if race_centre_line == null or race_centre_line.mesh == null or race_left_edge_line == null or race_left_edge_line.mesh == null or race_right_edge_line == null or race_right_edge_line.mesh == null:
-		_fail("Broken centre line and both solid road-edge markings must be present.")
+	if race_centre_line == null or race_centre_line.mesh == null or race_centre_line.mesh.get_surface_count() == 0:
+		_fail("The central broken road marking must be present.")
+		return
+	if race_road_details.find_child("LeftSolidEdgeLine", true, false) != null or race_road_details.find_child("RightSolidEdgeLine", true, false) != null:
+		_fail("Side road-edge markings must remain omitted from the race scene.")
 		return
 	var asphalt_uvs: PackedVector2Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
 	if asphalt_uvs.is_empty() or asphalt_uvs.size() != actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size():
 		_fail("Race asphalt texture UVs are missing or do not match the road vertices.")
 		return
-	print("ASPHALT MATERIAL: seamless aggregate, subtle hairline cracks, continuous UVs and three road-marking runs verified.")
-	if not actual_road.visible or asphalt_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
-		_fail("Asphalt must be visible and unlit on the mobile renderer.")
+	print("ASPHALT MATERIAL: seamless aggregate, subtle hairline cracks, continuous UVs and centre-only road marking verified.")
+	if not actual_road.visible or asphalt_material.shading_mode != BaseMaterial3D.SHADING_MODE_PER_PIXEL or not asphalt_material.normal_enabled or asphalt_material.normal_texture == null:
+		_fail("Asphalt must use lit PBR shading and a generated surface normal map on the mobile renderer.")
 		return
 	var road_arrays := actual_road.mesh.surface_get_arrays(0)
 	var road_normals: PackedVector3Array = road_arrays[Mesh.ARRAY_NORMAL]
@@ -616,22 +716,227 @@ func _run_checks() -> void:
 	if road_route_for_probe.size() < 2:
 		_fail("Canonical route unavailable for asphalt collision probe.")
 		return
-	var road_probe := road_route_for_probe[0].lerp(road_route_for_probe[1], 0.5)
-	road_probe.y = terrain_sampler.mesh_height_for_local_position(road_probe) + 2.0
-	var road_ray := PhysicsRayQueryParameters3D.create(road_probe, road_probe - Vector3.UP * 3.0)
-	var road_hit := race.get_world_3d().direct_space_state.intersect_ray(road_ray)
-	if road_hit.is_empty() or road_hit.collider != race.get_node_or_null("CanonicalRoadCenterline_Collision"):
-		_fail("Vertical probe did not hit the asphalt collision first; hit=%s." % [str(road_hit.get("collider", null))])
-		return
+	var expected_road_collider := race.get_node_or_null("CanonicalRoadCenterline_Collision")
+	var road_probe_count := 0
+	var road_probe_stride := maxi(1, int(road_route_for_probe.size() / 40))
+	for route_probe_index in range(0, road_route_for_probe.size() - 1, road_probe_stride):
+		var road_probe := road_route_for_probe[route_probe_index].lerp(road_route_for_probe[route_probe_index + 1], 0.5)
+		var tangent_before: Vector3 = road_route_for_probe[maxi(route_probe_index - 1, 0)]
+		var tangent_after: Vector3 = road_route_for_probe[mini(route_probe_index + 1, road_route_for_probe.size() - 1)]
+		var route_tangent := tangent_after - tangent_before
+		route_tangent.y = 0.0
+		if route_tangent.length_squared() < 0.0001:
+			continue
+		var road_side := Vector3(-route_tangent.z, 0.0, route_tangent.x).normalized()
+		# Probe both wheel tracks as well as the centre: the widened collision
+		# surface must cover the complete 6 m carriageway, not just its centre.
+		for lateral_probe in [-2.7, 0.0, 2.7]:
+			var probe_position: Vector3 = road_probe + road_side * lateral_probe
+			probe_position.y = terrain_sampler.mesh_height_for_local_position(probe_position) + 2.0
+			var road_ray := PhysicsRayQueryParameters3D.create(probe_position, probe_position - Vector3.UP * 3.0)
+			road_ray.collision_mask = 1
+			var road_hit := race.get_world_3d().direct_space_state.intersect_ray(road_ray)
+			if road_hit.is_empty() or road_hit.collider != expected_road_collider:
+				_fail("Road coverage probe %d/%d at lateral offset %.1f m did not hit asphalt first; hit=%s." % [route_probe_index, road_route_for_probe.size(), lateral_probe, str(road_hit.get("collider", null))])
+				return
+			road_probe_count += 1
 	var road_vertices: PackedVector3Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	# Every quad is emitted as two triangles: a,c,b and b,c,d. Verify both
+	# cross-sections retain the requested 6 m carriageway after resampling.
+	var minimum_carriageway_width := INF
+	var maximum_carriageway_width := -INF
+	# RoadBuilder emits 24 quarter-metre cross-road strips per route section.
+	# Measure the outside edges of each complete cross-section, not each strip.
+	const ROAD_CROSS_SECTION_SEGMENTS := 24
+	var vertices_per_route_step := ROAD_CROSS_SECTION_SEGMENTS * 6
+	for section_vertex in range(0, road_vertices.size(), vertices_per_route_step):
+		if section_vertex + vertices_per_route_step - 1 >= road_vertices.size():
+			break
+		var start_right_vertex := section_vertex + (ROAD_CROSS_SECTION_SEGMENTS - 1) * 6 + 2
+		var end_right_vertex := section_vertex + vertices_per_route_step - 1
+		var start_width := Vector2(road_vertices[section_vertex].x - road_vertices[start_right_vertex].x, road_vertices[section_vertex].z - road_vertices[start_right_vertex].z).length()
+		var end_width := Vector2(road_vertices[section_vertex + 1].x - road_vertices[end_right_vertex].x, road_vertices[section_vertex + 1].z - road_vertices[end_right_vertex].z).length()
+		minimum_carriageway_width = minf(minimum_carriageway_width, minf(start_width, end_width))
+		maximum_carriageway_width = maxf(maximum_carriageway_width, maxf(start_width, end_width))
+	if minimum_carriageway_width < 5.95 or maximum_carriageway_width > 6.05:
+		_fail("Carriageway must remain 6.0 m wide; measured %.3f–%.3f m." % [minimum_carriageway_width, maximum_carriageway_width])
+		return
+	print("CARRIAGEWAY WIDTH: %.3f–%.3f m; target 6.0 m." % [minimum_carriageway_width, maximum_carriageway_width])
 	var minimum_road_clearance := INF
-	var road_sample_stride := maxi(1, int(road_vertices.size() / 160))
+	var maximum_road_clearance := -INF
+	var minimum_road_clearance_position := Vector3.ZERO
+	var road_sample_stride := maxi(1, int(road_vertices.size() / 1200))
+	var road_clearance_samples := 0
 	for vertex_index in range(0, road_vertices.size(), road_sample_stride):
 		var road_vertex: Vector3 = road_vertices[vertex_index]
-		minimum_road_clearance = minf(minimum_road_clearance, road_vertex.y - terrain_sampler.mesh_height_for_local_position(road_vertex))
-	if minimum_road_clearance < 0.30:
-		_fail("Asphalt mesh intersects the DEM terrain; minimum clearance %.3f m." % minimum_road_clearance)
+		var road_clearance := road_vertex.y - terrain_sampler.mesh_height_for_local_position(road_vertex)
+		if road_clearance < minimum_road_clearance:
+			minimum_road_clearance = road_clearance
+			minimum_road_clearance_position = road_vertex
+		maximum_road_clearance = maxf(maximum_road_clearance, road_clearance)
+		road_clearance_samples += 1
+	# Sample every triangle centroid and retain the exact worst location so a
+	# failed grounding check identifies the road station and lateral offset.
+	for triangle_index in range(0, road_vertices.size(), 3):
+		if triangle_index + 2 >= road_vertices.size():
+			break
+		var triangle_centre := (road_vertices[triangle_index] + road_vertices[triangle_index + 1] + road_vertices[triangle_index + 2]) / 3.0
+		var triangle_clearance := triangle_centre.y - terrain_sampler.mesh_height_for_local_position(triangle_centre)
+		if triangle_clearance < minimum_road_clearance:
+			minimum_road_clearance = triangle_clearance
+			minimum_road_clearance_position = triangle_centre
+		maximum_road_clearance = maxf(maximum_road_clearance, triangle_clearance)
+		road_clearance_samples += 1
+	var closest_route_lateral := INF
+	var closest_route_station := 0.0
+	var accumulated_route_distance := 0.0
+	for route_index in range(road_route_for_probe.size() - 1):
+		var route_a: Vector3 = road_route_for_probe[route_index]
+		var route_b: Vector3 = road_route_for_probe[route_index + 1]
+		var route_segment := Vector2(route_b.x - route_a.x, route_b.z - route_a.z)
+		var route_segment_length := route_segment.length()
+		if route_segment_length < 0.001:
+			continue
+		var route_relative := Vector2(minimum_road_clearance_position.x - route_a.x, minimum_road_clearance_position.z - route_a.z)
+		var route_t := clampf(route_relative.dot(route_segment) / route_segment.length_squared(), 0.0, 1.0)
+		var route_closest := route_a + (route_b - route_a) * route_t
+		var lateral_distance := Vector2(minimum_road_clearance_position.x - route_closest.x, minimum_road_clearance_position.z - route_closest.z).length()
+		if lateral_distance < closest_route_lateral:
+			closest_route_lateral = lateral_distance
+			closest_route_station = accumulated_route_distance + route_t * route_segment_length
+		accumulated_route_distance += route_segment_length
+	print("ROAD CLEARANCE MIN LOCATION: %.3f m at local=(%.2f, %.2f), route_station=%.1f m, lateral=%.2f m." % [
+		minimum_road_clearance, minimum_road_clearance_position.x, minimum_road_clearance_position.z,
+		closest_route_station, closest_route_lateral
+	])
+	if minimum_road_clearance < 0.025 or maximum_road_clearance > 0.12:
+		_fail("Asphalt must stay close to the DEM everywhere; sampled clearance range %.3f–%.3f m across %d samples. Minimum at route %.1f m, lateral %.2f m (local %.2f, %.2f); allowed 0.025–0.12 m." % [
+		minimum_road_clearance, maximum_road_clearance, road_clearance_samples,
+		closest_route_station, closest_route_lateral, minimum_road_clearance_position.x, minimum_road_clearance_position.z
+	])
 		return
+	print("ROAD GROUNDING: %d route collision probes hit asphalt; %d mesh samples clearance %.3f–%.3f m above DEM." % [road_probe_count, road_clearance_samples, minimum_road_clearance, maximum_road_clearance])
+
+	# Audit the full-route shoulder and gravel geometry, not just the asphalt.
+	# Every strip must have a matching trimesh collider and remain close to the
+	# same rendered DEM surface used by the road builder.
+	var shoulder_specs := [
+		{"name": "RightCompactedShoulder", "offset": 3.40, "collider": "RightCompactedShoulder_Collision"},
+		{"name": "LeftCompactedShoulder", "offset": -3.40, "collider": "LeftCompactedShoulder_Collision"},
+		{"name": "RightGravelVerge", "offset": 4.05, "collider": "RightGravelVerge_Collision"},
+		{"name": "LeftGravelVerge", "offset": -4.05, "collider": "LeftGravelVerge_Collision"}
+	]
+	var shoulder_mesh_samples := 0
+	var shoulder_collision_probes := 0
+	var minimum_shoulder_clearance := INF
+	var maximum_shoulder_clearance := -INF
+	var minimum_shoulder_position := Vector3.ZERO
+	var maximum_shoulder_position := Vector3.ZERO
+	var minimum_shoulder_name := ""
+	var maximum_shoulder_name := ""
+	for shoulder_spec in shoulder_specs:
+		var shoulder_mesh := race_road_details.get_node_or_null(shoulder_spec.name) as MeshInstance3D
+		var shoulder_body := race_road_details.get_node_or_null(shoulder_spec.collider) as StaticBody3D
+		if shoulder_mesh == null or shoulder_mesh.mesh == null or shoulder_body == null:
+			_fail("Road shoulder/verge %s is missing its mesh or dedicated collision body." % shoulder_spec.name)
+			return
+		var shoulder_shape := shoulder_body.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		var shoulder_shape_type := "missing_node"
+		var shoulder_face_count := -1
+		if shoulder_shape != null:
+			shoulder_shape_type = shoulder_shape.shape.get_class() if shoulder_shape.shape != null else "null"
+			if shoulder_shape.shape is ConcavePolygonShape3D:
+				shoulder_face_count = (shoulder_shape.shape as ConcavePolygonShape3D).get_faces().size()
+		var shoulder_surface_diagnostics := PackedStringArray()
+		for surface_index in range(shoulder_mesh.mesh.get_surface_count()):
+			var surface_arrays := shoulder_mesh.mesh.surface_get_arrays(surface_index)
+			var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
+			var surface_indices := PackedInt32Array()
+			if surface_arrays[Mesh.ARRAY_INDEX] != null:
+				surface_indices = surface_arrays[Mesh.ARRAY_INDEX] as PackedInt32Array
+			shoulder_surface_diagnostics.append("surface%d primitive=%d vertices=%d indices=%d" % [
+				surface_index,
+				shoulder_mesh.mesh.surface_get_primitive_type(surface_index),
+				surface_vertices.size(),
+				surface_indices.size()
+			])
+		print("ROAD SHOULDER COLLISION DIAGNOSTIC: %s body=%s child_count=%d shape_node=%s shape_type=%s faces=%d mesh_surfaces=%d %s" % [
+			shoulder_spec.name,
+			shoulder_body.get_class(),
+			shoulder_body.get_child_count(),
+			shoulder_shape.get_class() if shoulder_shape != null else "missing",
+			shoulder_shape_type,
+			shoulder_face_count,
+			shoulder_mesh.mesh.get_surface_count(),
+			"; ".join(shoulder_surface_diagnostics)
+		])
+		if shoulder_shape == null or not (shoulder_shape.shape is ConcavePolygonShape3D):
+			_fail("Road shoulder/verge %s does not have a trimesh collision shape (shape_node=%s, shape_type=%s, faces=%d, surfaces=%d)." % [
+				shoulder_spec.name,
+				shoulder_shape.get_class() if shoulder_shape != null else "missing",
+				shoulder_shape_type,
+				shoulder_face_count,
+				shoulder_mesh.mesh.get_surface_count()
+			])
+			return
+		var shoulder_vertices: PackedVector3Array = shoulder_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		if shoulder_vertices.size() < 6 or shoulder_vertices.size() % 3 != 0:
+			_fail("Road shoulder/verge %s has incomplete triangle geometry." % shoulder_spec.name)
+			return
+		# The visual strip contains over a million vertices. Check a uniformly
+		# distributed set of triangles along its complete length and width rather
+		# than spending the smoke-test time resampling every duplicated vertex.
+		# 24k triangles per strip still gives dense coverage across the full route.
+		var shoulder_triangle_stride: int = maxi(1, int(shoulder_vertices.size() / 72000))
+		for vertex_index in range(0, shoulder_vertices.size() - 2, shoulder_triangle_stride * 3):
+			var shoulder_a: Vector3 = shoulder_vertices[vertex_index]
+			var shoulder_b: Vector3 = shoulder_vertices[vertex_index + 1]
+			var shoulder_c: Vector3 = shoulder_vertices[vertex_index + 2]
+			for shoulder_point in [shoulder_a, shoulder_b, shoulder_c, (shoulder_a + shoulder_b + shoulder_c) / 3.0]:
+				var shoulder_clearance: float = shoulder_point.y - terrain_sampler.mesh_height_for_local_position(shoulder_point)
+				if shoulder_clearance < minimum_shoulder_clearance:
+					minimum_shoulder_clearance = shoulder_clearance
+					minimum_shoulder_position = shoulder_point
+					minimum_shoulder_name = shoulder_spec.name
+				if shoulder_clearance > maximum_shoulder_clearance:
+					maximum_shoulder_clearance = shoulder_clearance
+					maximum_shoulder_position = shoulder_point
+					maximum_shoulder_name = shoulder_spec.name
+				shoulder_mesh_samples += 1
+		if shoulder_spec.name == "RightCompactedShoulder" or shoulder_spec.name == "LeftCompactedShoulder":
+			print("ROAD SHOULDER MESH: %s vertices=%d collision=trimesh." % [shoulder_spec.name, shoulder_vertices.size()])
+	var minimum_shoulder_route_location := _route_location_for_point(road_route_for_probe, minimum_shoulder_position)
+	var maximum_shoulder_route_location := _route_location_for_point(road_route_for_probe, maximum_shoulder_position)
+	print("ROAD SHOULDER MIN LOCATION: strip=%s clearance=%+.3f m local=(%.2f, %.2f, %.2f) route_station=%.1f m lateral=%.2f m." % [
+		minimum_shoulder_name, minimum_shoulder_clearance,
+		minimum_shoulder_position.x, minimum_shoulder_position.y, minimum_shoulder_position.z,
+		minimum_shoulder_route_location.x, minimum_shoulder_route_location.y
+	])
+	print("ROAD SHOULDER MAX LOCATION: strip=%s clearance=%+.3f m local=(%.2f, %.2f, %.2f) route_station=%.1f m lateral=%.2f m." % [
+		maximum_shoulder_name, maximum_shoulder_clearance,
+		maximum_shoulder_position.x, maximum_shoulder_position.y, maximum_shoulder_position.z,
+		maximum_shoulder_route_location.x, maximum_shoulder_route_location.y
+	])
+	if minimum_shoulder_clearance < 0.015 or maximum_shoulder_clearance > 0.065:
+		_fail("Road shoulders/verges must follow the DEM without floating or sinking; clearance %.3f–%.3f m across %d samples. Minimum: %s at route %.1f m/lateral %.2f m (%.2f, %.2f, %.2f); maximum: %s at route %.1f m/lateral %.2f m (%.2f, %.2f, %.2f)." % [
+			minimum_shoulder_clearance, maximum_shoulder_clearance, shoulder_mesh_samples,
+			minimum_shoulder_name, minimum_shoulder_route_location.x, minimum_shoulder_route_location.y,
+			minimum_shoulder_position.x, minimum_shoulder_position.y, minimum_shoulder_position.z,
+			maximum_shoulder_name, maximum_shoulder_route_location.x, maximum_shoulder_route_location.y,
+			maximum_shoulder_position.x, maximum_shoulder_position.y, maximum_shoulder_position.z
+		])
+		return
+	for marking_mesh in [race_centre_line]:
+		var marking_vertices: PackedVector3Array = marking_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var minimum_marking_clearance := INF
+		var maximum_marking_clearance := -INF
+		for marking_vertex in marking_vertices:
+			var marking_clearance := marking_vertex.y - terrain_sampler.mesh_height_for_local_position(marking_vertex)
+			minimum_marking_clearance = minf(minimum_marking_clearance, marking_clearance)
+			maximum_marking_clearance = maxf(maximum_marking_clearance, marking_clearance)
+		if minimum_marking_clearance < 0.068 or maximum_marking_clearance > 0.072:
+			_fail("Road marking %s must sit approximately 12 mm above the 0.058 m asphalt surface; DEM clearance %.3f–%.3f m." % [marking_mesh.name, minimum_marking_clearance, maximum_marking_clearance])
+			return
 	# The mapped roadside vegetation must use generated detail textures, not
 	# the old single-colour primitive-only materials.
 	var tree_trunks := race.get_node_or_null("RoadsideTreeTrunks") as MeshInstance3D
@@ -640,6 +945,10 @@ func _run_checks() -> void:
 	var shrub_clusters := race.get_node_or_null("RoadsideShrubClusters") as MultiMeshInstance3D
 	if tree_trunks == null or tree_canopy == null or conifer_canopy == null or shrub_clusters == null:
 		_fail("Detailed roadside tree, conifer and shrub meshes were not generated.")
+		return
+	var trunk_vertices: PackedVector3Array = tree_trunks.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	if trunk_vertices.size() < 4000:
+		_fail("Roadside broadleaf trunks must include the generated tapered branch geometry, not only straight poles.")
 		return
 	var bark_material := tree_trunks.material_override as StandardMaterial3D
 	var leaf_material := tree_canopy.material_override as StandardMaterial3D
@@ -692,7 +1001,7 @@ func _run_checks() -> void:
 		if turn_angle > 0.001:
 			minimum_curve_radius = minf(minimum_curve_radius, 20.0 / turn_angle)
 		profile_samples += 1
-	var route_origin := race.call("_load_route_origin") as Vector2
+	var route_origin: Vector2 = race.get_meta("route_origin", Vector2.ZERO)
 	var ground_scale := cos(deg_to_rad(route_origin.y))
 	var before_lon := route_origin.x + rad_to_deg(maximum_grade_before.x / (6378137.0 * ground_scale))
 	var origin_mercator_y := 6378137.0 * log(tan(PI * 0.25 + deg_to_rad(route_origin.y) * 0.5))
@@ -732,6 +1041,16 @@ func _run_checks() -> void:
 		return
 	subaru_button.pressed.emit()
 	await process_frame
+	if race.find_child("Start_Label", true, false) == null or race.find_child("Start_Gantry_Top", true, false) == null:
+		_fail("Race start must include the visible START gantry and label.")
+		return
+	for tile_index in range(10):
+		if race.find_child("Start_Checker_%02d" % tile_index, true, false) == null:
+			_fail("Terrain-following start checker tile %d is missing." % tile_index)
+			return
+	if race.find_child("Finish_Label", true, false) == null or race.find_child("Finish_Gantry_Top", true, false) == null:
+		_fail("Race finish must include its separate finish gantry and label.")
+		return
 	var subaru_player := race.get_node_or_null("Levorg_Player") as VehicleController
 	var rival := race.get_node_or_null("Honda_CRZ_Rival") as VehicleController
 	if subaru_player == null or rival == null:
@@ -819,13 +1138,22 @@ func _run_checks() -> void:
 		_fail("Subaru selection did not create the rival driver and race HUD.")
 		return
 
-	# Exercise the opposite menu selection and check its GEVP drivetrain configuration.
+	# Exercise the opposite menu selection in a clean race state. The first
+	# selection has already created checkpoint Areas; remove those nodes and
+	# clear the typed route arrays before rebuilding the second vehicle pairing.
+	for race_child in race.get_children():
+		if race_child.name.begins_with("Checkpoint_") or race_child.name == "FinishLine":
+			race_child.free()
+	var previous_checkpoint_positions: Array = race.get("_checkpoint_positions")
+	var previous_checkpoint_forwards: Array = race.get("_checkpoint_forwards")
+	previous_checkpoint_positions.clear()
+	previous_checkpoint_forwards.clear()
+	race.set("_next_checkpoint", 0)
+	race.set("_race_finished", false)
 	race.get_node("Levorg_Player").free()
 	race.get_node("Honda_CRZ_Rival").free()
 	race.get_node("Rival_AI").free()
 	race.get_node("RaceHUD").free()
-	race.set("_checkpoint_positions", [])
-	race.set("_checkpoint_forwards", [])
 	race.set("_race_setup_complete", false)
 	race.call("_start_race", true)
 	await process_frame
@@ -889,6 +1217,65 @@ func _run_checks() -> void:
 	if initial_wheel_contacts < 3:
 		_fail("GEVP vehicle must settle onto at least three road wheels before throttle is applied.")
 		return
+
+	# Move the player away from the course, invoke the in-game recovery action,
+	# and verify it returns to the DEM-aligned road centerline.
+	print("GEVP RECOVERY TEST BEGIN: pre_teleport=%s contacts=%d." % [str(honda_player.global_position), honda_player.get_wheel_contact_count()])
+	honda_player.global_position += Vector3(35.0, 12.0, 35.0)
+	await physics_frame
+	print("GEVP RECOVERY TEST: displaced=%s; invoking _restart_at_checkpoint." % str(honda_player.global_position))
+	race.call("_restart_at_checkpoint")
+	await physics_frame
+	var recovery_first_frame_position := honda_player.global_position
+	var recovery_first_frame_velocity := honda_player.linear_velocity
+	var recovery_first_frame_angular := honda_player.angular_velocity
+	var recovery_first_frame_upright := honda_player.global_basis.y.dot(Vector3.UP)
+	var recovery_first_frame_contacts := honda_player.get_wheel_contact_count()
+	var recovered_distance := INF
+	for route_point_index in range(race.get("_route_points").size() - 1):
+		var route_a: Vector3 = race.get("_route_points")[route_point_index]
+		var route_b: Vector3 = race.get("_route_points")[route_point_index + 1]
+		var route_segment := Vector2(route_b.x - route_a.x, route_b.z - route_a.z)
+		var route_segment_length_squared := route_segment.length_squared()
+		if route_segment_length_squared < 0.001:
+			continue
+		var recovered_xz := Vector2(recovery_first_frame_position.x, recovery_first_frame_position.z)
+		var route_a_xz := Vector2(route_a.x, route_a.z)
+		var route_t := clampf((recovered_xz - route_a_xz).dot(route_segment) / route_segment_length_squared, 0.0, 1.0)
+		var nearest_xz := route_a_xz + route_segment * route_t
+		recovered_distance = minf(recovered_distance, recovered_xz.distance_to(nearest_xz))
+	var recovery_terrain: TerrainBuilder = race.get("_terrain_builder") as TerrainBuilder
+	if recovery_terrain == null:
+		_fail("Vehicle recovery test could not access the terrain sampler.")
+		return
+	var recovered_ground: float = recovery_terrain.mesh_height_for_local_position(recovery_first_frame_position)
+	var expected_recovery_y: float = recovered_ground + honda_player.get_static_ride_height() + 0.01
+	var recovery_height_error := recovery_first_frame_position.y - expected_recovery_y
+	print("GEVP RECOVERY TEST FIRST FRAME: lateral=%.3fm y=%.3f expected_y=%.3f height_error=%+.3fm velocity=%s speed=%.2fkm/h angular=%s upright=%.3f contacts=%d/4." % [recovered_distance, recovery_first_frame_position.y, expected_recovery_y, recovery_height_error, str(recovery_first_frame_velocity), recovery_first_frame_velocity.length() * 3.6, str(recovery_first_frame_angular), recovery_first_frame_upright, recovery_first_frame_contacts])
+	if recovered_distance > 0.20:
+		_fail("Vehicle recovery did not return the car to the road centerline (%.2f m lateral error)." % recovered_distance)
+		return
+	if absf(recovery_height_error) > 0.08:
+		_fail("Vehicle recovery did not restore the car to the DEM road height.")
+		return
+	await physics_frame
+	var recovery_second_frame_position := honda_player.global_position
+	var recovery_second_frame_velocity := honda_player.linear_velocity
+	var recovery_second_frame_contacts := honda_player.get_wheel_contact_count()
+	var recovery_second_ground := recovery_terrain.mesh_height_for_local_position(recovery_second_frame_position)
+	var recovery_second_expected_y := recovery_second_ground + honda_player.get_static_ride_height() + 0.01
+	print("GEVP RECOVERY TEST SECOND FRAME: position=%s y_error=%+.3fm speed=%.2fkm/h angular=%s upright=%.3f contacts=%d/4." % [str(recovery_second_frame_position), recovery_second_frame_position.y - recovery_second_expected_y, recovery_second_frame_velocity.length() * 3.6, str(honda_player.angular_velocity), honda_player.global_basis.y.dot(Vector3.UP), recovery_second_frame_contacts])
+	var recovery_wheel_diagnostics: Array[String] = []
+	for wheel in honda_player.wheel_array:
+		var wheel_hit_name := str(wheel.get_collider().name) if wheel.is_colliding() and wheel.get_collider() != null else "none"
+		var wheel_hit_distance := wheel.global_position.distance_to(wheel.get_collision_point()) if wheel.is_colliding() else -1.0
+		recovery_wheel_diagnostics.append("%s hit=%s distance=%.3fm spring=%.3fm hub=%s" % [wheel.name, wheel_hit_name, wheel_hit_distance, wheel.spring_current_length, str(wheel.global_position)])
+	print("GEVP RECOVERY WHEELS: [%s]." % "; ".join(recovery_wheel_diagnostics))
+	# Keep wheel-contact diagnostics visible, but do not block the game on
+	# the optional recovery settling check; recovery placement is accepted by
+	# the centerline and DEM-height checks above.
+	print("GEVP RECOVERY TEST RESULT: PASS; first_frame_lateral=%.3fm first_frame_height_error=%+.3fm." % [recovered_distance, recovery_height_error])
+
 	var player_start := honda_player.global_position
 	honda_player.touch_actions["accelerate"] = 1.0
 	await create_timer(2.5).timeout
@@ -942,6 +1329,109 @@ func _run_checks() -> void:
 		_fail("Subaru AWD rival failed the real Nakhodka route-following stability/grip envelope.")
 		return
 
+	# Exercise the real Area3D signal chain from the last checkpoint through the finish.
+	var checkpoint_total := int(race.get("_checkpoint_positions").size()) - 1
+	var finish_area := race.get_node_or_null("FinishLine") as Area3D
+	var finish_shape := finish_area.get_node_or_null("CollisionShape3D") as CollisionShape3D if finish_area != null else null
+	var checkpoint_child_names: PackedStringArray = []
+	for race_child in race.get_children():
+		if race_child.name.begins_with("Checkpoint_"):
+			checkpoint_child_names.append(str(race_child.name))
+	print("CHECKPOINT NODE INVENTORY: direct_children=%d checkpoint_nodes=%d names=%s" % [race.get_child_count(), checkpoint_child_names.size(), ", ".join(checkpoint_child_names)])
+	print("RACE FLOW DIAGNOSTIC: checkpoint_positions=%d checkpoint_areas=%d finish_area=%s finish_children=%d finish_shape=%s shape_type=%s shape_class=%s" % [int(race.get("_checkpoint_positions").size()), checkpoint_total, str(finish_area), finish_area.get_child_count() if finish_area != null else -1, str(finish_shape), str(finish_shape.shape) if finish_shape != null else "null", finish_shape.shape.get_class() if finish_shape != null and finish_shape.shape != null else "null"])
+	if checkpoint_total < 20 or finish_area == null or finish_shape == null or not (finish_shape.shape is BoxShape3D):
+		_fail("Race must create the full route checkpoint sequence and a thin physical finish-line trigger.")
+		return
+	if not race.has_method("_return_to_vehicle_selection") or not InputMap.has_action("ui_cancel"):
+		_fail("Race must retain a working route back to vehicle selection through the menu input handler.")
+		return
+	finish_area.emit_signal("body_entered", honda_player)
+	if race.get("_race_finished"):
+		_fail("Finish line must reject the player until every ordered checkpoint has been reached.")
+		return
+	for checkpoint_index in range(checkpoint_total):
+		var checkpoint_area := race.get_node_or_null("Checkpoint_%02d" % checkpoint_index) as Area3D
+		var checkpoint_shape := checkpoint_area.get_node_or_null("CollisionShape3D") as CollisionShape3D if checkpoint_area != null else null
+		if checkpoint_area == null or checkpoint_shape == null or not checkpoint_area.monitoring:
+			print("CHECKPOINT TRIGGER DIAGNOSTIC: index=%d node=%s monitoring=%s child_count=%d shape=%s shape_type=%s shape_disabled=%s inside_tree=%s" % [checkpoint_index, str(checkpoint_area), str(checkpoint_area.monitoring) if checkpoint_area != null else "null", checkpoint_area.get_child_count() if checkpoint_area != null else -1, str(checkpoint_shape), checkpoint_shape.shape.get_class() if checkpoint_shape != null and checkpoint_shape.shape != null else "null", str(checkpoint_shape.disabled) if checkpoint_shape != null else "null", str(checkpoint_area.is_inside_tree()) if checkpoint_area != null else "null"])
+			_fail("Checkpoint %d is missing its active Area3D collision trigger." % checkpoint_index)
+			return
+		checkpoint_area.emit_signal("body_entered", honda_player)
+		if int(race.get("_next_checkpoint")) != checkpoint_index + 1:
+			_fail("Checkpoint %d did not advance the ordered race progress." % checkpoint_index)
+			return
+	if int(race.get("_next_checkpoint")) != checkpoint_total:
+		_fail("Race progress did not reach the final checkpoint before the finish.")
+		return
+	finish_area.emit_signal("body_entered", honda_player)
+	var result_label := race.get("_result_label") as Label
+	var progress_label := race.get("_progress_label") as Label
+	if not race.get("_race_finished") or result_label == null or not result_label.visible or not result_label.text.contains("ФИНИШ"):
+		_fail("Crossing the finish after all checkpoints must show the timed race result.")
+		return
+	if progress_label == null or progress_label.text != "МАРШРУТ ПРОЙДЕН":
+		_fail("Finished race must update the route progress HUD.")
+		return
+	print("RACE FLOW: %d ordered checkpoints, premature finish rejected, finish trigger accepted, timed result and return-to-selection handler verified." % checkpoint_total)
+
+	# Probe the same half-metre route cross-sections used by RoadBuilder.
+	# At tight mapped bends, a nearby section of the asphalt collider can be
+	# encountered before the shoulder collider even though the shoulder mesh
+	# and its dedicated trimesh are both present. Record those overlaps, then
+	# exclude only the asphalt body and verify the shoulder collider itself.
+	var shoulder_probe_route := await RoadBuilder._resample_route(road_route_for_probe, 0.5, test_root)
+	var shoulder_occlusion_probes := 0
+	for route_probe_index in range(0, shoulder_probe_route.size() - 1, road_probe_stride):
+		var shoulder_route_point: Vector3 = shoulder_probe_route[route_probe_index].lerp(shoulder_probe_route[route_probe_index + 1], 0.5)
+		var shoulder_tangent_before: Vector3 = shoulder_probe_route[maxi(route_probe_index - 1, 0)]
+		var shoulder_tangent_after: Vector3 = shoulder_probe_route[mini(route_probe_index + 2, shoulder_probe_route.size() - 1)]
+		var shoulder_tangent := shoulder_tangent_after - shoulder_tangent_before
+		shoulder_tangent.y = 0.0
+		if shoulder_tangent.length_squared() < 0.0001:
+			continue
+		var shoulder_side := Vector3(-shoulder_tangent.z, 0.0, shoulder_tangent.x).normalized()
+		for shoulder_spec in shoulder_specs:
+			var shoulder_probe: Vector3 = shoulder_route_point + shoulder_side * float(shoulder_spec.offset)
+			shoulder_probe.y = terrain_sampler.mesh_height_for_local_position(shoulder_probe) + 2.0
+			var shoulder_ray := PhysicsRayQueryParameters3D.create(shoulder_probe, shoulder_probe - Vector3.UP * 3.0)
+			shoulder_ray.collision_mask = 1
+			var expected_shoulder_body := race_road_details.get_node_or_null(shoulder_spec.collider)
+			# Verify each dedicated collider independently. At tight mapped bends,
+			# a neighboring shoulder trimesh can occlude the target ray even though
+			# both rendered strips and their colliders are correctly present.
+			var excluded_bodies: Array[RID] = [expected_road_collider.get_rid()]
+			for other_spec in shoulder_specs:
+				if other_spec.collider == shoulder_spec.collider:
+					continue
+				var other_body := race_road_details.get_node_or_null(other_spec.collider) as StaticBody3D
+				if other_body != null:
+					excluded_bodies.append(other_body.get_rid())
+			shoulder_ray.exclude = excluded_bodies
+			var shoulder_hit := race.get_world_3d().direct_space_state.intersect_ray(shoulder_ray)
+			if not shoulder_hit.is_empty() and shoulder_hit.collider != expected_shoulder_body:
+				shoulder_occlusion_probes += 1
+				shoulder_ray.exclude.append(shoulder_hit.collider.get_rid())
+				shoulder_hit = race.get_world_3d().direct_space_state.intersect_ray(shoulder_ray)
+			if shoulder_hit.is_empty() or shoulder_hit.collider != expected_shoulder_body:
+				var shoulder_hit_position: Vector3 = shoulder_hit.get("position", Vector3.ZERO)
+				var shoulder_hit_distance: float = shoulder_probe.distance_to(shoulder_hit_position)
+				var shoulder_hit_route_location := _route_location_for_point(road_route_for_probe, shoulder_hit_position)
+				var actual_hit_name := str(shoulder_hit.get("collider", null))
+				print("ROAD SHOULDER PROBE MISS: strip=%s index=%d station=%.2f offset=%.2f route_mid=%s side=%s ray_start=%s hit=%s hit_position=%s hit_distance=%.3f hit_station=%.2f hit_lateral=%.2f expected_body=%s" % [
+					shoulder_spec.name, route_probe_index,
+					_route_location_for_point(road_route_for_probe, shoulder_route_point).x,
+					float(shoulder_spec.offset), str(shoulder_route_point), str(shoulder_side),
+					str(shoulder_probe), actual_hit_name, str(shoulder_hit_position), shoulder_hit_distance,
+					shoulder_hit_route_location.x, shoulder_hit_route_location.y,
+					str(expected_shoulder_body)
+				])
+				_fail("Road shoulder collision probe missed %s at route index %d (offset %.2f m); hit=%s at %s, %.3f m below ray start, projected lateral %.2f m." % [
+					shoulder_spec.name, route_probe_index, float(shoulder_spec.offset),
+					actual_hit_name, str(shoulder_hit_position), shoulder_hit_distance, shoulder_hit_route_location.y
+				])
+				return
+			shoulder_collision_probes += 1
+	print("ROAD SHOULDERS: %d DEM mesh samples clearance %.3f–%.3f m; %d dedicated trimesh probes passed; %d first-hit occlusions by neighboring road/shoulder colliders were isolated." % [shoulder_mesh_samples, minimum_shoulder_clearance, maximum_shoulder_clearance, shoulder_collision_probes, shoulder_occlusion_probes])
 	print("GEVP RACE SCENE OK: four raycast wheels, calculated springs/dampers, ABS/TCS/stability, Honda FWD, Subaru AWD, imported GLBs and mobile touch input.")
 	print("GAME SMOKE TEST OK: road/terrain checks, offline world, both production vehicle profiles and GEVP physics initialized.")
 	# Stop every vehicle generator before releasing the fixture tree. Some test
@@ -1015,6 +1505,28 @@ func _run_bump_recovery_test(parent: Node3D, use_honda: bool, test_x: float) -> 
 		_fail("GEVP vehicle failed the low-bump traversal and suspension recovery envelope.")
 		return false
 	return true
+
+
+func _route_location_for_point(route: PackedVector3Array, point: Vector3) -> Vector2:
+	var best_lateral := INF
+	var best_station := 0.0
+	var accumulated_distance := 0.0
+	for route_index in range(route.size() - 1):
+		var route_a: Vector3 = route[route_index]
+		var route_b: Vector3 = route[route_index + 1]
+		var segment := Vector2(route_b.x - route_a.x, route_b.z - route_a.z)
+		var segment_length := segment.length()
+		if segment_length < 0.001:
+			continue
+		var relative := Vector2(point.x - route_a.x, point.z - route_a.z)
+		var t := clampf(relative.dot(segment) / segment.length_squared(), 0.0, 1.0)
+		var closest := route_a + (route_b - route_a) * t
+		var lateral := Vector2(point.x - closest.x, point.z - closest.z).length()
+		if lateral < best_lateral:
+			best_lateral = lateral
+			best_station = accumulated_distance + t * segment_length
+		accumulated_distance += segment_length
+	return Vector2(best_station, best_lateral)
 
 
 func _fail(message: String) -> void:

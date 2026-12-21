@@ -52,6 +52,21 @@ try:
         if len(dem_ctex) < 15:
             fail(f"expected at least 15 imported DEM textures in APK, found {len(dem_ctex)}")
         print(f"PACKAGED DEM: manifest tiles={len(tiles)}, imported height textures={len(dem_ctex)}")
+
+        imported_audio = [
+            n for n in names
+            if n.startswith("assets/.godot/imported/") and n.endswith(".sample")
+        ]
+        for stem, label in [
+            ("subaru_levorg_idle_loop.wav-", "Subaru recorded engine loop"),
+            ("honda_crz_idle_loop.wav-", "Honda recorded engine loop"),
+        ]:
+            matches = [n for n in imported_audio if PurePosixPath(n).name.startswith(stem)]
+            if len(matches) != 1:
+                fail(f"{label} must be present exactly once in imported APK audio resources; found {len(matches)}")
+            if apk.getinfo(matches[0]).file_size <= 1024:
+                fail(f"{label} imported sample is unexpectedly small: {matches[0]}")
+            print(f"PACKAGED {label}: {apk.getinfo(matches[0]).file_size} bytes")
 except zipfile.BadZipFile:
     fail(f"not a valid APK/ZIP archive: {apk_path}")
 

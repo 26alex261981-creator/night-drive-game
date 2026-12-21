@@ -1,59 +1,55 @@
-# Workflow — Nakhodka Road Race
+# WORKFLOW — обязательный порядок работы
 
-## Branch policy
-- Current integration branch: `work/dec18-baseline`.
-- Baseline working branch: `work/dec18-baseline`.
-- The changes in this integration branch must be validated before they are considered release-ready.
-- Do not modify `main` without a separate explicit request.
-- Preserve `backup/vehicles-original-no-lighting`; never rewrite it.
+## 0. Перед любым изменением
+1. Прочитать `CURRENT/README.md`, `CURRENT/WORKFLOW.md`, `CURRENT/manifest.json` и `PROJECT_STATUS.md`.
+2. Получить список веток и открытых PR с GitHub, затем проверить HEAD целевой ветки.
+3. Сверить HEAD с этим манифестом. Если SHA отличается — обновить фактическое состояние до начала правок.
+4. Открывать исходники только из явно указанной рабочей ветки. Всегда передавать точное имя `ref`; не полагаться на default branch.
+5. Перед правками проверить связанные сцены, ресурсы, скрипты, тесты и workflow. Не делать вывод по одному файлу.
 
-## Active project
-- Godot 4.8 project: `godot/`.
-- Main scene: `res://scenes/main.tscn`.
-- Android package: `com.nakhodka.roadrace`.
-- Runtime is offline; all required assets must be packaged in the project.
+## 1. Источники истины и ветки
+- Последняя установленная контрольная сборка: #185, run `50577891010`, SHA `643bba64836301681838a39204f46871f515b49e`, ветка `fix/reverse-audio-rideheight-controls`.
+- Базовая ветка текущей серии: `fix/reverse-audio-rideheight-controls`.
+- Рабочая ветка текущей доработки: `feature/road-grounding-environment-textures`.
+- PR #15: `feature/road-grounding-environment-textures` → `fix/reverse-audio-rideheight-controls`.
+- Текущий branch HEAD на момент обновления: `7dbf97ac9d8621e4dfef51a9dcd01c7a6cd88c32` (документация после настройки workflow); APK workflow source SHA: `3d860a9d668fd97d34c9caf595b96ca1b111fed3`; последний игровой исходник: `09fbc414289a94220bd90ff63883f5c7d9f46a28`.
+- `main` не менять без отдельного прямого разрешения.
+- Другие старые ветки и PR — только история/архив. Не брать из них файлы автоматически и не считать их актуальной версией.
+- Не удалять/переписывать ветки без проверки, что важные коммиты и материалы сохранены. Если инструмент не поддерживает удаление refs, честно сообщить об ограничении.
 
-## Active vehicle assets
-- Subaru Levorg VM4 2014: `godot/assets/vehicles/subaru_levorg_vm4_2014_E8H.glb`, E8H, plate Р490ОК 125.
-- Honda CR-Z ZF2 2013: `godot/assets/vehicles/honda_crz_zf2_2013_B584P.glb`, B584P, plate Т717СЕ 125.
-- Active wrappers are the `*_glb.tscn` scenes.
-- Procedural blockouts are archived in `archive/legacy-procedural/` and must not be reconnected to the live race scene.
+## 2. Runtime-контент — хранить в проекте
+Все необходимые игре ресурсы должны оставаться в репозитории в `godot/`:
+- `godot/project.godot`, `godot/export_presets.cfg`, `godot/scenes/`;
+- `godot/scripts/` — игровые скрипты и runtime-валидаторы;
+- `godot/assets/vehicles/` — утверждённые GLB и манифест моделей;
+- `godot/audio/engines/` — генерируемые WAV-петли холостого хода из оригинальных записей;
+- `godot/assets/ui/` — меню и загрузочная заставка;
+- `godot/data/dem/` — все DEM PNG тайлы и manifest;
+- `godot/data/nakhodka-roads.geojson`, `godot/data/nakhodka-buildings.geojson`;
+- `godot/tracks/nakhodka/` — маршрут, anchors, projection, forks и отчёты проверки;
+- `godot/addons/gevp/` — используемый аддон физики и его лицензия.
+Корневой `data/route-centerline.geojson` и `tools/` — исходные/генераторные материалы для воспроизводимости. Их не удалять при уборке.
 
-## Route contract
-- Use `godot/tracks/nakhodka/route.geojson` and 41 original anchors.
-- Current report: 178 vertices, ~5472.93 m, mean step ~30.92 m, max step ~146.78 m, max anchor offset ~9.807 m.
-- No interpolation or RDP simplification was used.
-- Do not replace the real road with placeholder geometry.
+## 3. Не-runtime и архив
+- `archive/legacy-procedural/` — прежние процедурные машины; не подключать в live-сцены.
+- Корневые WAV — оригинальные пользовательские записи; игровые idle-петли генерируются `tools/prepare_engine_audio.py` в WAV перед импортом Godot/Android-сборкой. Старые OGG не считать источником актуального звука двигателя.
+- `tools/` — генераторы/валидаторы/утилиты разработки.
+- Документация `CURRENT/`, `PROJECT_STATUS.md`, README и notices не входят в runtime.
+- Не перемещать активные файлы ради визуального порядка, если это ломает Godot resource paths. Для порядка использовать документацию и манифест, не менять пути без массового обновления ссылок и проверки импорта.
 
-## Splash screen
-- Local artwork: `godot/assets/ui/nakhodka_loading_splash.jpg.b64`.
-- The runtime decodes the base64 JPEG locally; no network access is required.
-- Test file existence, JPEG decode, texture creation, title display and vehicle-selection buttons.
+## 4. Проверка изменений
+1. Убедиться, что все изменённые ресурсы существуют и ссылки на них корректны.
+2. Запустить Godot 4.8 headless import/parse.
+3. Запустить offline terrain/road/building validation и route validation.
+4. Запустить smoke test. Если падает — прочитать точную строку и лог; не маскировать проверку и не объявлять успех. Известную проблему `LeftGravelVerge` около route station 1609.79 м пока не исправлять по просьбе пользователя. Для APK workflow разрешено узкое исключение только для подтверждённой пары сообщений: `LeftGravelVerge`, index 3219, station 1609.79 м, offset -4.05 м, и соответствующий `GAME SMOKE TEST FAILED`. Обязательны маркеры `ROAD GROUNDING`, `GEVP REAL ROUTE AI` и `RACE FLOW`; любые другие Godot errors или отсутствие маркеров блокируют сборку. Исключение реализовано отдельным Python-классификатором лога, а не широким grep-фильтром.
+5. Для дороги отдельно проверить DEM высоты, поперечный уклон, стыки сегментов, края/разметку, коллизии и отсутствие парения/провалов.
+6. Для текстур проверить все назначенные материалы: асфальт, грунт/трава, камень, кора, кроны, хвойные, кусты/папоротники, здания. Проверить mipmaps/VRAM/мобильную производительность.
+7. Пользователь явно запросил APK 21.12.2026. Android workflow включён для активной ветки. Сборка #186 (`50719905425`) остановилась на обработке ожидаемой отложенной ошибки; исправлен классификатор smoke-test лога. Сборка #187 (`50720670182`) запущена на SHA `acfd66178f7ac2114a227e911c9f7928ec53dce1`; ждать завершения и проверять только её артефакт.
+8. Для APK: собрать на том же source SHA, проверить APK/signature/package/assets, указать run ID, SHA-256 и прямую ссылку. Исключение для известной обочины не означает, что геометрия/коллизия обочины исправна.
+9. Проверку на физическом телефоне записывать отдельно от CI. APK #185 — только старая контрольная версия; не путать с текущим артефактом.
 
-## Driving and rear lamps — explicit behavior
-- Reverse driving remains enabled. Negative drive input and the Android touch button «НАЗАД» must continue to move the vehicle backwards.
-- White reverse-lamp illumination is intentionally disabled. Reverse input must not illuminate white sections of either imported rear lamp.
-- Red brake lamps remain active and brighten when the brake input is pressed.
-- Test these as separate conditions for Subaru and Honda, for player and AI where applicable:
-  1. forward driving;
-  2. reverse drive input moves the car backwards;
-  3. reverse lamp shader level remains zero;
-  4. braking brightens red brake sections;
-  5. releasing the brake returns red lamps to idle.
-
-## Vehicle geometry and known limitation
-The imported GLBs contain merged wheel geometry. Four physics wheel probes, suspension and steering remain active, but independent visual wheel spin/steering is not currently available. Do not claim visual wheel animation is complete.
-
-## Validation and release
-1. Confirm exact branch HEAD.
-2. Run Godot 4.8 import/headless validation and smoke tests.
-3. Run Android APK export and integrity checks on the same commit SHA.
-4. Inspect the exact generated APK and report its run number and SHA.
-5. Test installation, launch, menu, both cars, road, camera, reverse drive and brake lamps on a physical Android device. CI is not a substitute for this test.
-6. Update `CURRENT/manifest.json` only after the checks finish; never pre-mark a pending build as verified.
-
-## Archive and cleanup policy
-- Keep only active production GLBs in the live vehicle scenes.
-- Old procedural prototypes are retained under `archive/legacy-procedural/` for recovery/reference.
-- Keep route source data, DEM, local map data, validation scripts and build tools; these are active development inputs, not junk.
-- Do not delete history, backup branches, source map anchors, offline resources or validation tools as part of cleanup.
+## 5. Обновление документации
+- После изменения branch/HEAD обновлять этот документ и `CURRENT/manifest.json`.
+- Manifest отражает только завершённые проверки. Незавершённые проверки обозначать `PENDING` или `FAILED`, не выдавать за success.
+- В каждом отчёте указывать ветку, commit SHA, PR, CI run и факт APK/no APK.
+- Любой новый чат/сессия начинается с чтения CURRENT-документов, получения актуальных refs и сверки SHA. Никогда не выбирать ветку по дате имени или памяти без проверки GitHub.

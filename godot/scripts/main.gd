@@ -3,7 +3,7 @@ extends Node3D
 const ROUTE_PATH := "res://tracks/nakhodka/route.geojson"
 const SPLASH_IMAGE_PATH := "res://assets/ui/main_menu_background.png"
 const LEGACY_SPLASH_IMAGE_PATH := "res://assets/ui/nakhodka_loading_splash.jpg.b64"
-const ROAD_WIDTH := 5.0
+const ROAD_WIDTH := 6.0
 const LEVORG_MODEL: PackedScene = preload("res://scenes/vehicles/levorg_vm4_glb.tscn")
 const HONDA_MODEL: PackedScene = preload("res://scenes/vehicles/honda_crz_zf2_glb.tscn")
 const CHECKPOINT_INTERVAL := 200.0
@@ -23,64 +23,160 @@ var _result_label: Label
 var _selection_layer: CanvasLayer
 var _race_setup_complete := false
 var _terrain_builder: TerrainBuilder
+var _loading_layer: CanvasLayer
+var _loading_label: Label
+var _loading_bar: ProgressBar
+var _startup_started_msec := 0
 
 func _ready() -> void:
+	_startup_started_msec = Time.get_ticks_msec()
+	var loading_screen_started_msec := Time.get_ticks_msec()
+	_create_startup_loading_screen()
+	_log_startup("DONE LOADING SCREEN SETUP: %.2f s" % (float(Time.get_ticks_msec() - loading_screen_started_msec) / 1000.0))
+	await _set_startup_stage("Подготовка окружения…", 0.03)
+	var stage_started_msec := Time.get_ticks_msec()
 	_setup_environment()
-	var route_points := RouteLoader.load_route(ROUTE_PATH)
+	_log_startup("DONE ENVIRONMENT SETUP: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	await _set_startup_stage("Чтение маршрута…", 0.08)
+	stage_started_msec = Time.get_ticks_msec()
+	var route_bundle := RouteLoader.load_route_data(ROUTE_PATH)
+	_log_startup("DONE ROUTE LOAD/PARSE: %.2f s (%d points)" % [float(Time.get_ticks_msec() - stage_started_msec) / 1000.0, int(route_bundle.get("points", PackedVector3Array()).size())])
+	var route_points: PackedVector3Array = route_bundle.get("points", PackedVector3Array())
 	if route_points.size() < 2:
+		if is_instance_valid(_loading_layer):
+			_loading_layer.queue_free()
+			_loading_layer = null
 		push_error("Validated real-road route is not bundled; refusing to load a placeholder track.")
 		_show_world_data_error("Не найдена проверенная геометрия трассы. Игра не подменяет её прямыми линиями или выдуманными точками.")
 		return
 
-	var route_data := _load_route_origin()
+	var route_data: Vector2 = route_bundle.get("origin", Vector2.ZERO)
+	set_meta("route_origin", route_data)
 	_terrain_builder = TerrainBuilder.new()
 	var terrain_builder := _terrain_builder
+	await _set_startup_stage("Загрузка высот DEM…", 0.12)
+	var terrain_started_msec := Time.get_ticks_msec()
 	var terrain_result: Dictionary = await terrain_builder.build(
 		float(route_data.x), float(route_data.y), self, route_points
 	)
+	_log_startup("DONE DEM: %.2f s" % (float(Time.get_ticks_msec() - terrain_started_msec) / 1000.0))
 	if not terrain_result.get("ok", false):
+		if is_instance_valid(_loading_layer):
+			_loading_layer.queue_free()
+			_loading_layer = null
 		push_error("DEM terrain unavailable: " + str(terrain_result.get("error", "unknown error")))
 		_show_world_data_error(str(terrain_result.get("error", "unknown error")))
 		return
 
+	await _set_startup_stage("Построение дороги…", 0.68)
+	stage_started_msec = Time.get_ticks_msec()
 	for i in range(route_points.size()):
 		route_points[i].y = terrain_builder.mesh_height_for_local_position(route_points[i]) + 0.468
+		if i % 128 == 0:
+			await get_tree().process_frame
 	_route_points = route_points
+	_log_startup("DONE ROUTE HEIGHT ALIGNMENT: %.2f s (%d points)" % [float(Time.get_ticks_msec() - stage_started_msec) / 1000.0, route_points.size()])
 
+	stage_started_msec = Time.get_ticks_msec()
 	var asphalt := RoadBuilder.create_asphalt_material()
-	var road := RoadBuilder.build_road(route_points, ROAD_WIDTH, 0.018, asphalt, terrain_builder, 0.45)
+	_log_startup("DONE ASPHALT TEXTURE/MATERIAL: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	# Refine only the 45 m stretch around the diagnosed road-clearance defect.
+	await _set_startup_stage("Формирование асфальтового полотна…", 0.695)
+	var road_started_msec := Time.get_ticks_msec()
+	var road := await RoadBuilder.build_road(
+		route_points, ROAD_WIDTH, 0.008, asphalt, terrain_builder, 0.050,
+		0.5, 24, 4560.0, 4605.0, 0.1, self
+	)
+	_log_startup("DONE ASPHALT MESH: %.2f s" % (float(Time.get_ticks_msec() - road_started_msec) / 1000.0))
 	road.name = "CanonicalRoadCenterline"
 	add_child(road)
+	await _set_startup_stage("Создание физики дорожного полотна…", 0.715)
+	var collision_started_msec := Time.get_ticks_msec()
 	RoadBuilder.add_mesh_collision(road, self)
-	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder, 0.45)
+	_log_startup("DONE ROAD COLLISION: %.2f s" % (float(Time.get_ticks_msec() - collision_started_msec) / 1000.0))
+	await _set_startup_stage("Формирование обочин и разметки…", 0.735)
+	var details_started_msec := Time.get_ticks_msec()
+	await RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder, 0.050)
+	_log_startup("DONE ROAD DETAILS: %.2f s" % (float(Time.get_ticks_msec() - details_started_msec) / 1000.0))
+	await _set_startup_stage("Загрузка зданий и окружения…", 0.76)
 
-	var context_result := NakhodkaContextBuilder.build_context(
-		float(route_data.x), float(route_data.y), terrain_builder, self, route_points
+	var context_started_msec := Time.get_ticks_msec()
+	var context_result := await NakhodkaContextBuilder.build_context(
+		float(route_data.x), float(route_data.y), terrain_builder, self, route_points, asphalt
 	)
+	_log_startup("DONE CONTEXT: %.2f s" % (float(Time.get_ticks_msec() - context_started_msec) / 1000.0))
 	if not context_result.get("ok", false):
 		push_warning("Local map context unavailable: " + str(context_result.get("error", "unknown error")))
 	else:
 		print("Loaded local mapped context: %d road/path segments, %d buildings, %d trees, %d grass tufts, %d shrubs and %d collidable rock outcrops." % [int(context_result.get("segments", 0)), int(context_result.get("buildings", 0)), int(context_result.get("vegetation", 0)), int(context_result.get("grass", 0)), int(context_result.get("shrubs", 0)), int(context_result.get("rocks", 0))])
 
+	await _set_startup_stage("Завершение загрузки…", 0.97)
+	stage_started_msec = Time.get_ticks_msec()
 	_show_vehicle_selection()
+	_log_startup("DONE VEHICLE SELECTION UI: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	if is_instance_valid(_loading_layer):
+		_loading_layer.queue_free()
+		_loading_layer = null
+	_log_startup("READY")
 	print("Loaded canonical route: %d vertices. DEM elevation range: %.1f–%.1f m." % [
 		route_points.size(),
 		float(terrain_result.min_height),
 		float(terrain_result.max_height)
 	])
 
-func _load_route_origin() -> Vector2:
-	var file := FileAccess.open(ROUTE_PATH, FileAccess.READ)
+
+func _create_startup_loading_screen() -> void:
+	_loading_layer = CanvasLayer.new()
+	_loading_layer.name = "StartupLoading"
+	_loading_layer.layer = 100
+	add_child(_loading_layer)
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.012, 0.025, 0.040, 1.0)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_loading_layer.add_child(backdrop)
+	var layout := VBoxContainer.new()
+	layout.anchor_left = 0.10
+	layout.anchor_top = 0.40
+	layout.anchor_right = 0.90
+	layout.anchor_bottom = 0.60
+	layout.add_theme_constant_override("separation", 18)
+	_loading_layer.add_child(layout)
+	var title := Label.new()
+	title.text = "NAKHODKA ROAD RACE"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	layout.add_child(title)
+	_loading_label = Label.new()
+	_loading_label.text = "Запуск игры…"
+	_loading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layout.add_child(_loading_label)
+	_loading_bar = ProgressBar.new()
+	_loading_bar.min_value = 0.0
+	_loading_bar.max_value = 1.0
+	_loading_bar.value = 0.0
+	_loading_bar.show_percentage = false
+	layout.add_child(_loading_bar)
+	_log_startup("BEGIN")
+
+func _set_startup_stage(message: String, progress: float) -> void:
+	if is_instance_valid(_loading_label):
+		_loading_label.text = message
+	if is_instance_valid(_loading_bar):
+		_loading_bar.value = clampf(progress, 0.0, 1.0)
+	_log_startup(message)
+	await get_tree().process_frame
+
+func _log_startup(message: String) -> void:
+	var file := FileAccess.open("user://startup.log", FileAccess.READ_WRITE)
 	if file == null:
-		return Vector2.ZERO
-	var parsed = JSON.parse_string(file.get_as_text())
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return Vector2.ZERO
-	for feature in parsed.get("features", []):
-		if feature.get("properties", {}).get("kind", "") == "route_centerline":
-			var first = feature.get("geometry", {}).get("coordinates", [])[0]
-			return Vector2(float(first[0]), float(first[1]))
-	return Vector2.ZERO
+		file = FileAccess.open("user://startup.log", FileAccess.WRITE)
+	if file == null:
+		return
+	file.seek_end()
+	var log_line := "[%d ms] %s" % [Time.get_ticks_msec() - _startup_started_msec, message]
+	print("STARTUP: " + log_line)
+	file.store_line(log_line)
+	file.close()
 
 func _setup_environment() -> void:
 	var world := WorldEnvironment.new()
@@ -157,7 +253,9 @@ func _show_vehicle_selection() -> void:
 	add_child(_selection_layer)
 
 	# Load the uploaded splash PNG; the legacy base64 artwork remains a fallback.
+	var splash_started_msec := Time.get_ticks_msec()
 	var splash_texture := _load_splash_texture()
+	_log_startup("DONE SPLASH IMAGE LOAD/DECODE: %.2f s" % (float(Time.get_ticks_msec() - splash_started_msec) / 1000.0))
 	if splash_texture != null:
 		var splash := TextureRect.new()
 		splash.name = "NakhodkaSplashBackground"
@@ -340,23 +438,75 @@ func _add_start_car(start: Vector3, next_point: Vector3, choose_honda: bool) -> 
 
 func _add_start_grid_markings(start: Vector3, forward: Vector3, side: Vector3) -> void:
 	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(0.96, 0.91, 0.72)
+	paint.albedo_color = Color(0.96, 0.96, 0.91)
 	paint.roughness = 0.82
 	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var accent := StandardMaterial3D.new()
 	accent.albedo_color = Color(1.0, 0.66, 0.12)
 	accent.roughness = 0.8
 	accent.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color(0.035, 0.04, 0.045)
+	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var basis := Basis.looking_at(forward, Vector3.UP)
-	var slot_centers := [start - side * 1.25, start + side * 1.25]
+	var road_level := start
+	if _terrain_builder != null:
+		road_level.y = _terrain_builder.mesh_height_for_local_position(start) + 0.055
+	else:
+		road_level.y += 0.055
+	var slot_centers := [road_level - side * 1.25, road_level + side * 1.25]
 	for slot_index in range(slot_centers.size()):
-		var center: Vector3 = slot_centers[slot_index] + Vector3.UP * 0.10
+		var center: Vector3 = slot_centers[slot_index]
 		var line_material: Material = paint if slot_index == 0 else accent
-		_add_start_marking_box("Grid_%d_Left" % slot_index, center - side * 1.03, basis, Vector3(0.10, 0.045, 6.8), line_material)
-		_add_start_marking_box("Grid_%d_Right" % slot_index, center + side * 1.03, basis, Vector3(0.10, 0.045, 6.8), line_material)
-		_add_start_marking_box("Grid_%d_Front" % slot_index, center + forward * 3.35, basis, Vector3(2.06, 0.045, 0.10), line_material)
-		_add_start_marking_box("Grid_%d_Back" % slot_index, center - forward * 3.35, basis, Vector3(2.06, 0.045, 0.10), line_material)
-	_add_start_marking_box("Start_Line", start + forward * 4.35 + Vector3.UP * 0.105, basis, Vector3(4.6, 0.055, 0.24), paint)
+		_add_start_marking_box("Grid_%d_Left" % slot_index, center - side * 1.03, basis, Vector3(0.10, 0.035, 6.8), line_material)
+		_add_start_marking_box("Grid_%d_Right" % slot_index, center + side * 1.03, basis, Vector3(0.10, 0.035, 6.8), line_material)
+		_add_start_marking_box("Grid_%d_Front" % slot_index, center + forward * 3.35, basis, Vector3(2.06, 0.035, 0.10), line_material)
+		_add_start_marking_box("Grid_%d_Back" % slot_index, center - forward * 3.35, basis, Vector3(2.06, 0.035, 0.10), line_material)
+
+	# A black/white checker stripe makes the start unmistakable and follows
+	# the DEM cross-slope tile by tile instead of hovering as one flat slab.
+	var tile_count := 10
+	var tile_width := (ROAD_WIDTH + 0.2) / float(tile_count)
+	for tile_index in range(tile_count):
+		var lateral := -ROAD_WIDTH * 0.5 - 0.1 + tile_width * (float(tile_index) + 0.5)
+		var tile_position := road_level + side * lateral + forward * 4.35
+		if _terrain_builder != null:
+			tile_position.y = _terrain_builder.mesh_height_for_local_position(tile_position) + 0.035
+		_add_start_marking_box("Start_Checker_%02d" % tile_index, tile_position, basis,
+			Vector3(tile_width, 0.035, 0.42), paint if tile_index % 2 == 0 else black)
+	var accent_position := road_level - forward * 4.0
+	if _terrain_builder != null:
+		accent_position.y = _terrain_builder.mesh_height_for_local_position(accent_position) + 0.035
+	_add_start_marking_box("Start_Grid_Accent", accent_position, basis, Vector3(4.8, 0.035, 0.10), accent)
+
+	# Lightweight visual gantry: posts sit outside the driving lane and the
+	# overhead sign is high enough for both approved car models to pass under.
+	var gantry_material := StandardMaterial3D.new()
+	gantry_material.albedo_color = Color(0.95, 0.66, 0.12)
+	gantry_material.roughness = 0.72
+	var post_offset := ROAD_WIDTH * 0.5 + 0.72
+	for post_index in range(2):
+		var lateral := -post_offset if post_index == 0 else post_offset
+		var post_base := road_level + side * lateral
+		if _terrain_builder != null:
+			post_base.y = _terrain_builder.mesh_height_for_local_position(post_base) + 0.055
+		_add_start_marking_box("Start_Gantry_Post_%d" % post_index,
+			post_base + forward * 4.35 + Vector3.UP * 1.75, basis,
+			Vector3(0.22, 3.5, 0.22), gantry_material)
+	var top_position := road_level + forward * 4.35 + Vector3.UP * 3.48
+	_add_start_marking_box("Start_Gantry_Top", top_position, basis,
+		Vector3(ROAD_WIDTH + 1.65, 0.24, 0.24), gantry_material)
+	var start_label := Label3D.new()
+	start_label.name = "Start_Label"
+	start_label.text = "СТАРТ"
+	start_label.font_size = 72
+	start_label.modulate = Color(1.0, 0.88, 0.42)
+	start_label.outline_size = 12
+	start_label.position = road_level + forward * 4.35 + Vector3.UP * 4.15
+	# Label3D's readable face points toward local -Z; reverse the gantry
+	# heading so approaching traffic sees the text from its front, not mirrored.
+	start_label.rotation = Vector3(0.0, atan2(forward.x, forward.z) + PI, 0.0)
+	add_child(start_label)
 
 func _add_start_marking_box(node_name: String, position: Vector3, basis: Basis, size: Vector3, material: Material) -> void:
 	var marking := MeshInstance3D.new()
@@ -448,6 +598,7 @@ func _add_checkpoint_area(position: Vector3, checkpoint_index: int) -> void:
 	area.collision_layer = 0
 	area.collision_mask = 1
 	var shape := CollisionShape3D.new()
+	shape.name = "CollisionShape3D"
 	var sphere := SphereShape3D.new()
 	sphere.radius = 9.0
 	shape.shape = sphere
@@ -456,18 +607,81 @@ func _add_checkpoint_area(position: Vector3, checkpoint_index: int) -> void:
 	add_child(area)
 
 func _add_finish_area(position: Vector3) -> void:
+	var forward := _route_tangent(_route_points, _route_length(_route_points))
+	var side := Vector3(-forward.z, 0.0, forward.x).normalized()
+	var ground_point := position
+	if _terrain_builder != null:
+		ground_point.y = _terrain_builder.mesh_height_for_local_position(position)
+	var basis := Basis.looking_at(forward, Vector3.UP)
+
+	# A thin, full-width trigger makes the finish a real line to cross rather
+	# than a large invisible sphere around the last route point.
 	var area := Area3D.new()
 	area.name = "FinishLine"
-	area.position = position
+	area.global_transform = Transform3D(basis, ground_point + Vector3.UP * 1.6)
 	area.collision_layer = 0
 	area.collision_mask = 1
 	var shape := CollisionShape3D.new()
-	var sphere := SphereShape3D.new()
-	sphere.radius = 12.0
-	shape.shape = sphere
+	shape.name = "CollisionShape3D"
+	var finish_box := BoxShape3D.new()
+	finish_box.size = Vector3(ROAD_WIDTH + 3.0, 4.0, 1.4)
+	shape.shape = finish_box
 	area.add_child(shape)
 	area.body_entered.connect(_on_finish_body_entered)
 	add_child(area)
+
+	# Sample each checker tile independently so the finish marking follows
+	# the rendered DEM cross-slope instead of floating on one flat plane.
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color(0.96, 0.96, 0.92)
+	white.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color(0.035, 0.04, 0.045)
+	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var tile_count := 10
+	var tile_width := (ROAD_WIDTH + 0.2) / float(tile_count)
+	for tile_index in range(tile_count):
+		var lateral := -ROAD_WIDTH * 0.5 - 0.1 + tile_width * (float(tile_index) + 0.5)
+		var tile_position := ground_point + side * lateral
+		if _terrain_builder != null:
+			tile_position.y = _terrain_builder.mesh_height_for_local_position(tile_position) + 0.035
+		else:
+			tile_position.y += 0.035
+		_add_start_marking_box("Finish_Checker_%02d" % tile_index, tile_position, basis,
+			Vector3(tile_width, 0.035, 0.58), white if tile_index % 2 == 0 else black)
+
+	# Keep both gantry feet on the sampled terrain. The crossbar is placed
+	# above the higher foot so the structure remains clear of the road.
+	var gantry_material := StandardMaterial3D.new()
+	gantry_material.albedo_color = Color(0.95, 0.66, 0.12)
+	gantry_material.roughness = 0.72
+	var post_offset := ROAD_WIDTH * 0.5 + 0.72
+	var highest_post_base_y := ground_point.y
+	for post_index in range(2):
+		var lateral := -post_offset if post_index == 0 else post_offset
+		var post_base := ground_point + side * lateral
+		if _terrain_builder != null:
+			post_base.y = _terrain_builder.mesh_height_for_local_position(post_base) + 0.055
+		else:
+			post_base.y += 0.055
+		highest_post_base_y = maxf(highest_post_base_y, post_base.y)
+		var post_position := post_base + Vector3.UP * 1.75
+		_add_start_marking_box("Finish_Gantry_Post_%d" % post_index, post_position, basis,
+			Vector3(0.22, 3.5, 0.22), gantry_material)
+	var top_position := ground_point
+	top_position.y = highest_post_base_y + 3.62
+	_add_start_marking_box("Finish_Gantry_Top", top_position, basis,
+		Vector3(ROAD_WIDTH + 1.65, 0.24, 0.24), gantry_material)
+	var finish_label := Label3D.new()
+	finish_label.name = "Finish_Label"
+	finish_label.text = "ФИНИШ"
+	finish_label.font_size = 72
+	finish_label.modulate = Color(1.0, 0.88, 0.42)
+	finish_label.outline_size = 12
+	finish_label.position = top_position + Vector3.UP * 0.67
+	finish_label.rotation = Vector3(0.0, atan2(forward.x, forward.z) + PI, 0.0)
+	add_child(finish_label)
+	print("FINISH LINE: trigger width=%.1f m; %d terrain-sampled checker tiles; gantry feet sampled against DEM." % [finish_box.size.x, tile_count])
 
 func _on_checkpoint_body_entered(body: Node3D, checkpoint_index: int) -> void:
 	if body != _player or _race_finished or checkpoint_index != _next_checkpoint:
@@ -493,17 +707,69 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_restart_at_checkpoint()
 
 func _restart_at_checkpoint() -> void:
-	if not is_instance_valid(_player) or _checkpoint_positions.is_empty():
+	if not is_instance_valid(_player) or _route_points.size() < 2 or _terrain_builder == null:
 		return
 	if _race_finished:
 		_race_finished = false
 		_result_label.visible = false
 		_race_started_msec = Time.get_ticks_msec()
-	var index := clampi(_next_checkpoint, 0, _checkpoint_positions.size() - 1)
-	_player.global_transform = Transform3D(Basis.looking_at(_checkpoint_forwards[index], Vector3.UP), _checkpoint_positions[index])
+	# Recover at the nearest point on the actual drivable route, not at the
+	# next checkpoint. This also works after a fall or when the car is far
+	# outside the road corridor.
+	var nearest_distance := 0.0
+	var nearest_distance_squared := INF
+	var accumulated_distance := 0.0
+	var player_xz := Vector2(_player.global_position.x, _player.global_position.z)
+	for segment_index in range(_route_points.size() - 1):
+		var a := _route_points[segment_index]
+		var b := _route_points[segment_index + 1]
+		var a_xz := Vector2(a.x, a.z)
+		var segment_xz := Vector2(b.x - a.x, b.z - a.z)
+		var segment_length := segment_xz.length()
+		if segment_length < 0.001:
+			continue
+		var t := clampf((player_xz - a_xz).dot(segment_xz) / (segment_length * segment_length), 0.0, 1.0)
+		var closest_xz := a_xz + segment_xz * t
+		var distance_squared := player_xz.distance_squared_to(closest_xz)
+		if distance_squared < nearest_distance_squared:
+			nearest_distance_squared = distance_squared
+			nearest_distance = accumulated_distance + segment_length * t
+		accumulated_distance += segment_length
+	# Try the nearest route point first, then nearby alternatives in both
+	# directions. Avoid recovering inside a roadside object or another car.
+	var total_route_distance := _route_length(_route_points)
+	var safe_recovery_distance := -1.0
+	for step_index in range(8):
+		var offset := float(step_index) * 5.0
+		var candidate_distances: Array[float] = [nearest_distance]
+		if step_index > 0:
+			candidate_distances = [
+				clampf(nearest_distance - offset, 0.0, total_route_distance),
+				clampf(nearest_distance + offset, 0.0, total_route_distance)
+			]
+		for candidate_distance in candidate_distances:
+			var candidate_point := _sample_route(_route_points, candidate_distance)
+			var candidate_forward := _route_tangent(_route_points, candidate_distance)
+			if candidate_forward.length_squared() < 0.5:
+				continue
+			if _is_start_slot_clear(candidate_point, candidate_forward, 0.0, _player):
+				safe_recovery_distance = candidate_distance
+				break
+		if safe_recovery_distance >= 0.0:
+			break
+	if safe_recovery_distance < 0.0:
+		push_warning("No collision-free road segment was found for vehicle recovery; keeping the current position.")
+		return
+	var recovery_point := _sample_route(_route_points, safe_recovery_distance)
+	var recovery_forward := _route_tangent(_route_points, safe_recovery_distance)
+	recovery_point.y = _terrain_builder.mesh_height_for_local_position(recovery_point) + _player.get_static_ride_height() + 0.01
+	_player.global_transform = Transform3D(Basis.looking_at(recovery_forward, Vector3.UP), recovery_point)
 	_player.linear_velocity = Vector3.ZERO
 	_player.angular_velocity = Vector3.ZERO
 	_player.sleeping = false
+	# Recovery moves the rigid body discontinuously; refresh wheel raycasts and
+	# damper history at the destination before the next physics integration.
+	_player.reset_suspension_after_teleport()
 
 func _route_length(points: PackedVector3Array) -> float:
 	# Race distance is measured along the map plane, not in 3D space.
@@ -534,7 +800,7 @@ func _route_tangent(points: PackedVector3Array, target_distance: float) -> Vecto
 	tangent.y = 0.0
 	return tangent.normalized()
 
-func _is_start_slot_clear(center: Vector3, forward: Vector3, lane_offset: float) -> bool:
+func _is_start_slot_clear(center: Vector3, forward: Vector3, lane_offset: float, exclude_body: CollisionObject3D = null) -> bool:
 	var side := Vector3(-forward.z, 0.0, forward.x)
 	var car_position := center + side * lane_offset
 	var query := PhysicsShapeQueryParameters3D.new()
@@ -547,6 +813,8 @@ func _is_start_slot_clear(center: Vector3, forward: Vector3, lane_offset: float)
 	)
 	query.collision_mask = 1
 	query.margin = 0.02
+	if exclude_body != null and is_instance_valid(exclude_body):
+		query.exclude = [exclude_body.get_rid()]
 	var overlaps := get_world_3d().direct_space_state.intersect_shape(query, 16)
 	return overlaps.is_empty()
 
