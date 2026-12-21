@@ -11,7 +11,7 @@
 ## Текущая работа
 - PR #15: https://github.com/26alex261981-creator/night-drive-game/pull/15
 - Рабочая ветка: `feature/road-grounding-environment-textures`.
-- Текущий HEAD: `1b39710b98c18c1b69824419458d9fef91c89e50`.
+- Текущий HEAD: `47d33c5aaa431692f93d226c6bf98a51630db07c` (последний commit — документация).
 - Последний игровой исходник: `9c676c53b8f235d0a5e9d4f5923fc4deb9a7fb9e`; последний commit меняет только CI timeout.
 - База: `fix/reverse-audio-rideheight-controls`.
 - `main` не менять, PR не сливать без отдельного разрешения.
