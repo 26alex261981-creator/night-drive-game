@@ -446,6 +446,15 @@ func _build_camera() -> void:
 	_camera.current = true
 	add_child(_camera)
 
+	# A current Camera3D does not itself register a 3D audio listener.
+	# Without AudioListener3D, both vehicle engine streams can play silently
+	# even though their AudioStreamPlayer3D nodes report playing=true.
+	var audio_listener := AudioListener3D.new()
+	audio_listener.name = "VehicleAudioListener"
+	_camera.add_child(audio_listener)
+	audio_listener.make_current()
+	print("VEHICLE AUDIO LISTENER READY: %s" % name)
+
 func _physics_process(delta: float) -> void:
 	var all_suspension_seeded := true
 	for seeded in _suspension_seeded_wheels:
