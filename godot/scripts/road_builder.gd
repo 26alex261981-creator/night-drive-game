@@ -118,8 +118,8 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	instance.material_override = material
 	return instance
 
-## Adds collidable compacted shoulders and gravel verges, continuous edge lines,
-## a broken centre line and roadside delineators along the canonical route.
+## Adds collidable compacted shoulders and gravel verges, a broken centre
+## line and roadside delineators along the canonical route.
 static func _resample_route(points: PackedVector3Array, spacing: float, parent: Node) -> PackedVector3Array:
 	var result := PackedVector3Array()
 	if points.size() < 2:
