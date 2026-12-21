@@ -829,104 +829,15 @@ func _terrain_color(height: float, slope: float, local_x: float, local_z: float)
 	var stone_mask := smoothstep(0.48, 0.98, slope)
 	return Color(color.r, color.g, color.b, stone_mask)
 
-func _configure_cement_plant_grade_smoothing(route_points: PackedVector3Array) -> void:
-	_grade_smoothing_route_points = route_points
-	_grade_smoothing_segment_starts.clear()
-	_grade_smoothing_segment_ends.clear()
-	_grade_smoothing_segment_distances.clear()
-	_grade_smoothing_segment_lengths.clear()
-	_grade_smoothing_segment_spatial_index.clear()
+func _configure_cement_plant_grade_smoothing(_route_points: PackedVector3Array) -> void:
+	# The canonical longitudinal profile comes from the original DEM/route
+	# samples and must never be smoothed by the crossfall correction system.
+	# Keep this setup hook as an explicit diagnostic so accidental re-enabling
+	# of longitudinal edits is visible in startup logs.
+	_grade_smoothing_ready = false
 	_grade_smoothing_distances.clear()
 	_grade_smoothing_corrections.clear()
-	_grade_smoothing_ready = false
-	_grade_smoothing_min_x = INF
-	_grade_smoothing_max_x = -INF
-	_grade_smoothing_min_z = INF
-	_grade_smoothing_max_z = -INF
-	if route_points.size() < 2:
-		return
-
-	var route_distance := 0.0
-	for i in range(route_points.size() - 1):
-		var a := route_points[i]
-		var b := route_points[i + 1]
-		var segment_length := Vector2(b.x - a.x, b.z - a.z).length()
-		if segment_length < 0.01:
-			continue
-		var segment_end_distance := route_distance + segment_length
-		if segment_end_distance >= GRADE_SMOOTHING_CENTER_M - GRADE_SMOOTHING_PROFILE_HALF_RANGE_M - 10.0 and route_distance <= GRADE_SMOOTHING_CENTER_M + GRADE_SMOOTHING_PROFILE_HALF_RANGE_M + 10.0:
-			_grade_smoothing_segment_starts.append(a)
-			_grade_smoothing_segment_ends.append(b)
-			_grade_smoothing_segment_distances.append(route_distance)
-			_grade_smoothing_segment_lengths.append(segment_length)
-			# Register the segment in every cell touched by its bounds expanded
-			# by the lateral fade distance. Any point within the correction
-			# corridor is therefore guaranteed to find this segment in its cell.
-			var segment_index := _grade_smoothing_segment_starts.size() - 1
-			var expanded_min := Vector2(minf(a.x, b.x), minf(a.z, b.z)) - Vector2.ONE * GRADE_SMOOTHING_LATERAL_FADE_M
-			var expanded_max := Vector2(maxf(a.x, b.x), maxf(a.z, b.z)) + Vector2.ONE * GRADE_SMOOTHING_LATERAL_FADE_M
-			var min_cell := Vector2i(
-				floori(expanded_min.x / GRADE_SEGMENT_INDEX_CELL_SIZE),
-				floori(expanded_min.y / GRADE_SEGMENT_INDEX_CELL_SIZE)
-			)
-			var max_cell := Vector2i(
-				floori(expanded_max.x / GRADE_SEGMENT_INDEX_CELL_SIZE),
-				floori(expanded_max.y / GRADE_SEGMENT_INDEX_CELL_SIZE)
-			)
-			for cell_x in range(min_cell.x, max_cell.x + 1):
-				for cell_z in range(min_cell.y, max_cell.y + 1):
-					var cell := Vector2i(cell_x, cell_z)
-					var bucket: Array = _grade_smoothing_segment_spatial_index.get(cell, [])
-					bucket.append(segment_index)
-					_grade_smoothing_segment_spatial_index[cell] = bucket
-			_grade_smoothing_min_x = minf(_grade_smoothing_min_x, minf(a.x, b.x) - GRADE_SMOOTHING_LATERAL_FADE_M)
-			_grade_smoothing_max_x = maxf(_grade_smoothing_max_x, maxf(a.x, b.x) + GRADE_SMOOTHING_LATERAL_FADE_M)
-			_grade_smoothing_min_z = minf(_grade_smoothing_min_z, minf(a.z, b.z) - GRADE_SMOOTHING_LATERAL_FADE_M)
-			_grade_smoothing_max_z = maxf(_grade_smoothing_max_z, maxf(a.z, b.z) + GRADE_SMOOTHING_LATERAL_FADE_M)
-		route_distance = segment_end_distance
-
-	if _grade_smoothing_segment_starts.is_empty():
-		return
-
-	var raw_heights := PackedFloat32Array()
-	var sample_distance := GRADE_SMOOTHING_CENTER_M - GRADE_SMOOTHING_PROFILE_HALF_RANGE_M
-	while sample_distance <= GRADE_SMOOTHING_CENTER_M + GRADE_SMOOTHING_PROFILE_HALF_RANGE_M + 0.01:
-		var route_position := _sample_horizontal_route(route_points, sample_distance)
-		_grade_smoothing_distances.append(sample_distance)
-		raw_heights.append(mesh_height_for_local_position(route_position))
-		sample_distance += GRADE_SMOOTHING_SAMPLE_STEP_M
-
-	for i in range(_grade_smoothing_distances.size()):
-		var weighted_height := 0.0
-		var total_weight := 0.0
-		for j in range(_grade_smoothing_distances.size()):
-			var distance_delta: float = _grade_smoothing_distances[j] - _grade_smoothing_distances[i]
-			if absf(distance_delta) > GRADE_SMOOTHING_KERNEL_RADIUS_M:
-				continue
-			var normalized_delta := distance_delta / GRADE_SMOOTHING_GAUSSIAN_SIGMA_M
-			var weight := exp(-0.5 * normalized_delta * normalized_delta)
-			weighted_height += raw_heights[j] * weight
-			total_weight += weight
-		var smoothed_height := weighted_height / maxf(total_weight, 0.0001)
-		var offset_from_center := absf(_grade_smoothing_distances[i] - GRADE_SMOOTHING_CENTER_M)
-		var envelope := 1.0
-		if offset_from_center > GRADE_SMOOTHING_FULL_WEIGHT_RADIUS_M:
-			var fade_t := clampf(
-				(offset_from_center - GRADE_SMOOTHING_FULL_WEIGHT_RADIUS_M) /
-				(GRADE_SMOOTHING_FADE_RADIUS_M - GRADE_SMOOTHING_FULL_WEIGHT_RADIUS_M),
-				0.0, 1.0
-			)
-			envelope = 1.0 - fade_t * fade_t * (3.0 - 2.0 * fade_t)
-		_grade_smoothing_corrections.append((smoothed_height - raw_heights[i]) * envelope)
-	_grade_smoothing_ready = true
-
-	var maximum_correction := 0.0
-	for correction in _grade_smoothing_corrections:
-		maximum_correction = maxf(maximum_correction, absf(correction))
-	print("CEMENT PLANT ROAD PROFILE: localized Gaussian smoothing active at %.0fm; max terrain correction %.2fm; lateral fade %.1f–%.1fm." % [
-		GRADE_SMOOTHING_CENTER_M, maximum_correction,
-		GRADE_SMOOTHING_LATERAL_FULL_M, GRADE_SMOOTHING_LATERAL_FADE_M
-	])
+	print("CEMENT PLANT ROAD PROFILE: original longitudinal DEM profile preserved; longitudinal smoothing disabled.")
 
 func _sample_horizontal_route(points: PackedVector3Array, target_distance: float) -> Vector3:
 	var remaining := maxf(target_distance, 0.0)
@@ -941,56 +852,11 @@ func _sample_horizontal_route(points: PackedVector3Array, target_distance: float
 		remaining -= segment_length
 	return points[points.size() - 1]
 
-func _grade_correction_for_local_position(local_position: Vector3) -> float:
-	if not _grade_smoothing_ready or _grade_smoothing_distances.is_empty() or _grade_smoothing_segment_starts.is_empty():
-		return 0.0
-	# The correction is strictly local to a short road section. Most DEM vertices
-	# are far outside this bounding box, so skip the segment search entirely.
-	if local_position.x < _grade_smoothing_min_x or local_position.x > _grade_smoothing_max_x or local_position.z < _grade_smoothing_min_z or local_position.z > _grade_smoothing_max_z:
-		return 0.0
-	var nearest_distance := INF
-	var nearest_route_distance := -1.0
-	var query_cell := Vector2i(
-		floori(local_position.x / GRADE_SEGMENT_INDEX_CELL_SIZE),
-		floori(local_position.z / GRADE_SEGMENT_INDEX_CELL_SIZE)
-	)
-	var candidate_segments: Array = _grade_smoothing_segment_spatial_index.get(query_cell, [])
-	for segment_index in candidate_segments:
-		var i := int(segment_index)
-		var a := _grade_smoothing_segment_starts[i]
-		var b := _grade_smoothing_segment_ends[i]
-		var segment := Vector2(b.x - a.x, b.z - a.z)
-		var segment_length_squared := segment.length_squared()
-		if segment_length_squared < 0.0001:
-			continue
-		var relative := Vector2(local_position.x - a.x, local_position.z - a.z)
-		var t := clampf(relative.dot(segment) / segment_length_squared, 0.0, 1.0)
-		var closest := a + (b - a) * t
-		var lateral_distance := Vector2(local_position.x - closest.x, local_position.z - closest.z).length()
-		if lateral_distance < nearest_distance:
-			nearest_distance = lateral_distance
-			nearest_route_distance = _grade_smoothing_segment_distances[i] + t * _grade_smoothing_segment_lengths[i]
-	if nearest_route_distance < 0.0 or nearest_distance >= GRADE_SMOOTHING_LATERAL_FADE_M:
-		return 0.0
-
-	var sample_position := clampf(
-		(nearest_route_distance - _grade_smoothing_distances[0]) / GRADE_SMOOTHING_SAMPLE_STEP_M,
-		0.0, float(_grade_smoothing_distances.size() - 1)
-	)
-	var lower_index := clampi(floori(sample_position), 0, _grade_smoothing_corrections.size() - 1)
-	var upper_index := mini(lower_index + 1, _grade_smoothing_corrections.size() - 1)
-	var correction := lerpf(
-		_grade_smoothing_corrections[lower_index],
-		_grade_smoothing_corrections[upper_index],
-		sample_position - float(lower_index)
-	)
-	var lateral_t := clampf(
-		(nearest_distance - GRADE_SMOOTHING_LATERAL_FULL_M) /
-		(GRADE_SMOOTHING_LATERAL_FADE_M - GRADE_SMOOTHING_LATERAL_FULL_M),
-		0.0, 1.0
-	)
-	var lateral_weight := 1.0 - lateral_t * lateral_t * (3.0 - 2.0 * lateral_t)
-	return correction * lateral_weight
+func _grade_correction_for_local_position(_local_position: Vector3) -> float:
+	# Crossfall engineering is handled exclusively by _factory_cut_fill_height.
+	# This function intentionally returns zero to preserve every original
+	# longitudinal elevation sample along the route.
+	return 0.0
 
 func _create_mesh(parent: Node) -> MeshInstance3D:
 	var start_x := TILE_X_MIN * TILE_SIZE
