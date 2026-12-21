@@ -67,14 +67,17 @@ func _ready() -> void:
 
 	var asphalt := RoadBuilder.create_asphalt_material()
 	# Refine only the 45 m stretch around the diagnosed road-clearance defect.
-	var road := RoadBuilder.build_road(
+	await _set_startup_stage("Формирование асфальтового полотна…", 0.695)
+	var road := await RoadBuilder.build_road(
 		route_points, ROAD_WIDTH, 0.008, asphalt, terrain_builder, 0.050,
-		0.5, 24, 4560.0, 4605.0, 0.1
+		0.5, 24, 4560.0, 4605.0, 0.1, self
 	)
 	road.name = "CanonicalRoadCenterline"
 	add_child(road)
+	await _set_startup_stage("Создание физики дорожного полотна…", 0.715)
 	RoadBuilder.add_mesh_collision(road, self)
-	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder, 0.050)
+	await _set_startup_stage("Формирование обочин и разметки…", 0.735)
+	await RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder, 0.050)
 	await _set_startup_stage("Загрузка зданий и окружения…", 0.76)
 
 	var context_result := await NakhodkaContextBuilder.build_context(
