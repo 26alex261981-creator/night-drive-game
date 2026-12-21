@@ -23,6 +23,30 @@ func _run_checks() -> void:
 	if int(terrain_result.get("tile_count", 0)) != 15:
 		_fail("Expected 15 bundled DEM tiles.")
 		return
+
+	# Measure the natural cross-slope around the already diagnosed cement-plant
+	# descent before changing its geometry. This confirms the 200 m test window
+	# is genuinely on a transverse hillside rather than only a longitudinal grade.
+	const FACTORY_TEST_START_M := 2685.0
+	const FACTORY_TEST_END_M := 2885.0
+	var max_cross_slope := 0.0
+	var max_cross_slope_station := FACTORY_TEST_START_M
+	var max_cross_slope_signed := 0.0
+	for station in range(int(FACTORY_TEST_START_M) + 5, int(FACTORY_TEST_END_M) - 5, 5):
+		var center := _sample_horizontal_route(route_points, float(station))
+		var tangent := _route_tangent_at_distance(route_points, float(station))
+		var side := Vector3(-tangent.z, 0.0, tangent.x)
+		var left_height := terrain.mesh_height_for_local_position(center - side * 3.0)
+		var right_height := terrain.mesh_height_for_local_position(center + side * 3.0)
+		var cross_delta := right_height - left_height
+		if absf(cross_delta) > max_cross_slope:
+			max_cross_slope = absf(cross_delta)
+			max_cross_slope_station = float(station)
+			max_cross_slope_signed = cross_delta
+	print("FACTORY CROSS-SLOPE BASELINE: window=%.0f-%.0fm; max left/right 6m delta=%.2fm at %.0fm (right-minus-left=%+.2fm)." % [
+		FACTORY_TEST_START_M, FACTORY_TEST_END_M, max_cross_slope,
+		max_cross_slope_station, max_cross_slope_signed
+	])
 	for i in range(route_points.size()):
 		route_points[i].y = terrain.height_for_local_position(route_points[i]) + 0.14
 
@@ -76,3 +100,24 @@ func _run_checks() -> void:
 func _fail(message: String) -> void:
 	push_error("OFFLINE ENVIRONMENT FAILED: " + message)
 	quit(1)
+
+
+func _sample_horizontal_route(points: PackedVector3Array, target_distance: float) -> Vector3:
+	var remaining := maxf(target_distance, 0.0)
+	for i in range(points.size() - 1):
+		var a := points[i]
+		var b := points[i + 1]
+		var segment_length := Vector2(b.x - a.x, b.z - a.z).length()
+		if segment_length < 0.001:
+			continue
+		if remaining <= segment_length:
+			return a.lerp(b, clampf(remaining / segment_length, 0.0, 1.0))
+		remaining -= segment_length
+	return points[points.size() - 1]
+
+func _route_tangent_at_distance(points: PackedVector3Array, target_distance: float) -> Vector3:
+	var before := _sample_horizontal_route(points, maxf(target_distance - 1.0, 0.0))
+	var after := _sample_horizontal_route(points, target_distance + 1.0)
+	var tangent := after - before
+	tangent.y = 0.0
+	return tangent.normalized() if tangent.length_squared() > 0.0001 else Vector3.FORWARD
