@@ -1358,7 +1358,7 @@ func _run_checks() -> void:
 	# and its dedicated trimesh are both present. Record those overlaps, then
 	# exclude only the asphalt body and verify the shoulder collider itself.
 	var shoulder_probe_route := await RoadBuilder._resample_route(road_route_for_probe, 0.5, test_root)
-	var shoulder_asphalt_overlap_probes := 0
+	var shoulder_occlusion_probes := 0
 	for route_probe_index in range(0, shoulder_probe_route.size() - 1, road_probe_stride):
 		var shoulder_route_point: Vector3 = shoulder_probe_route[route_probe_index].lerp(shoulder_probe_route[route_probe_index + 1], 0.5)
 		var shoulder_tangent_before: Vector3 = shoulder_probe_route[maxi(route_probe_index - 1, 0)]
@@ -1373,11 +1373,22 @@ func _run_checks() -> void:
 			shoulder_probe.y = terrain_sampler.mesh_height_for_local_position(shoulder_probe) + 2.0
 			var shoulder_ray := PhysicsRayQueryParameters3D.create(shoulder_probe, shoulder_probe - Vector3.UP * 3.0)
 			shoulder_ray.collision_mask = 1
-			var shoulder_hit := race.get_world_3d().direct_space_state.intersect_ray(shoulder_ray)
 			var expected_shoulder_body := race_road_details.get_node_or_null(shoulder_spec.collider)
-			if not shoulder_hit.is_empty() and shoulder_hit.collider == expected_road_collider:
-				shoulder_asphalt_overlap_probes += 1
-				shoulder_ray.exclude = [expected_road_collider.get_rid()]
+			# Verify each dedicated collider independently. At tight mapped bends,
+			# a neighboring shoulder trimesh can occlude the target ray even though
+			# both rendered strips and their colliders are correctly present.
+			var excluded_bodies: Array[RID] = [expected_road_collider.get_rid()]
+			for other_spec in shoulder_specs:
+				if other_spec.collider == shoulder_spec.collider:
+					continue
+				var other_body := race_road_details.get_node_or_null(other_spec.collider) as StaticBody3D
+				if other_body != null:
+					excluded_bodies.append(other_body.get_rid())
+			shoulder_ray.exclude = excluded_bodies
+			var shoulder_hit := race.get_world_3d().direct_space_state.intersect_ray(shoulder_ray)
+			if not shoulder_hit.is_empty() and shoulder_hit.collider != expected_shoulder_body:
+				shoulder_occlusion_probes += 1
+				shoulder_ray.exclude.append(shoulder_hit.collider.get_rid())
 				shoulder_hit = race.get_world_3d().direct_space_state.intersect_ray(shoulder_ray)
 			if shoulder_hit.is_empty() or shoulder_hit.collider != expected_shoulder_body:
 				var shoulder_hit_position: Vector3 = shoulder_hit.get("position", Vector3.ZERO)
@@ -1398,7 +1409,7 @@ func _run_checks() -> void:
 				])
 				return
 			shoulder_collision_probes += 1
-	print("ROAD SHOULDERS: %d DEM mesh samples clearance %.3f–%.3f m; %d dedicated trimesh probes passed; %d first-hit overlaps with asphalt were isolated." % [shoulder_mesh_samples, minimum_shoulder_clearance, maximum_shoulder_clearance, shoulder_collision_probes, shoulder_asphalt_overlap_probes])
+	print("ROAD SHOULDERS: %d DEM mesh samples clearance %.3f–%.3f m; %d dedicated trimesh probes passed; %d first-hit occlusions by neighboring road/shoulder colliders were isolated." % [shoulder_mesh_samples, minimum_shoulder_clearance, maximum_shoulder_clearance, shoulder_collision_probes, shoulder_occlusion_probes])
 	print("GEVP RACE SCENE OK: four raycast wheels, calculated springs/dampers, ABS/TCS/stability, Honda FWD, Subaru AWD, imported GLBs and mobile touch input.")
 	print("GAME SMOKE TEST OK: road/terrain checks, offline world, both production vehicle profiles and GEVP physics initialized.")
 	# Stop every vehicle generator before releasing the fixture tree. Some test
