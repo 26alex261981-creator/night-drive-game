@@ -5,7 +5,7 @@ const SHOULDER_WIDTH := 1.25
 const MARKING_Y := 0.020
 const SHOULDER_Y := 0.017
 
-static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1, parent: Node = null, refined_range_2_start_m: float = -1.0, refined_range_2_end_m: float = -1.0, refined_longitudinal_spacing_2: float = 0.1, refined_ranges: Array[Vector2] = [], refined_ranges_spacing: float = 0.1, refined_ranges_cross_section_segments: int = 48, fine_refined_ranges: Array[Vector2] = [], fine_refined_ranges_spacing: float = 0.025, fine_refined_ranges_cross_section_segments: int = 96) -> MeshInstance3D:
+static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1, parent: Node = null, refined_range_2_start_m: float = -1.0, refined_range_2_end_m: float = -1.0, refined_longitudinal_spacing_2: float = 0.1, refined_ranges: Array[Vector2] = [], refined_ranges_spacing: float = 0.1) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "RoadSurface"
 	if points.size() < 2:
@@ -95,11 +95,8 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	print("STARTUP: ASPHALT CENTER RESAMPLING: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	stage_started_msec = Time.get_ticks_msec()
 	var lateral_segments := maxi(cross_section_segments, 1)
-	var refined_lateral_segments := maxi(refined_ranges_cross_section_segments, lateral_segments)
 	var cross_sections: Array[PackedVector3Array] = []
-	var cross_section_segment_counts := PackedInt32Array()
 	cross_sections.resize(sample_count + 1)
-	cross_section_segment_counts.resize(sample_count + 1)
 	var half_width := road_width * 0.5
 	for i in range(sample_count + 1):
 		var before := centers[maxi(i - 1, 0)]
@@ -110,19 +107,10 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 			tangent = Vector3.FORWARD
 		tangent = tangent.normalized()
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
-		var section_lateral_segments := lateral_segments
-		for refined_range in refined_ranges:
-			if sample_distances[i] >= refined_range.x - 0.0001 and sample_distances[i] <= refined_range.y + 0.0001:
-				section_lateral_segments = refined_lateral_segments
-				break
-		for fine_range in fine_refined_ranges:
-			if sample_distances[i] >= fine_range.x - 0.0001 and sample_distances[i] <= fine_range.y + 0.0001:
-				section_lateral_segments = maxi(refined_lateral_segments, fine_refined_ranges_cross_section_segments)
-				break
 		var section := PackedVector3Array()
-		section.resize(section_lateral_segments + 1)
-		for lateral_index in range(section_lateral_segments + 1):
-			var fraction := float(lateral_index) / float(section_lateral_segments)
+		section.resize(lateral_segments + 1)
+		for lateral_index in range(lateral_segments + 1):
+			var fraction := float(lateral_index) / float(lateral_segments)
 			var point := centers[i] + side * lerpf(-half_width, half_width, fraction)
 			if terrain != null:
 				point.y = terrain.mesh_height_for_local_position(point) + terrain_clearance + surface_y
@@ -130,7 +118,6 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 				point.y += surface_y
 			section[lateral_index] = point
 		cross_sections[i] = section
-		cross_section_segment_counts[i] = section_lateral_segments
 		if parent != null and i > 0 and i % 128 == 0:
 			await parent.get_tree().process_frame
 
@@ -138,24 +125,16 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	stage_started_msec = Time.get_ticks_msec()
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var interval_lateral_segments := PackedInt32Array()
-	interval_lateral_segments.resize(sample_count)
 	for i in range(sample_count):
 		var u0 := sample_distances[i] / 4.0
 		var u1 := sample_distances[i + 1] / 4.0
-		# Transition intervals use the denser of their two end sections. This
-		# keeps the lateral grid conforming when entering/leaving a refined zone.
-		var interval_segments := maxi(cross_section_segment_counts[i], cross_section_segment_counts[i + 1])
-		interval_lateral_segments[i] = interval_segments
-		for lateral_index in range(interval_segments):
-			var fraction0 := float(lateral_index) / float(interval_segments)
-			var fraction1 := float(lateral_index + 1) / float(interval_segments)
-			var a := _sample_cross_section(cross_sections[i], fraction0)
-			var b := _sample_cross_section(cross_sections[i], fraction1)
-			var c := _sample_cross_section(cross_sections[i + 1], fraction0)
-			var d := _sample_cross_section(cross_sections[i + 1], fraction1)
-			var v0 := fraction0 * road_width / 4.0
-			var v1 := fraction1 * road_width / 4.0
+		for lateral_index in range(lateral_segments):
+			var a := cross_sections[i][lateral_index]
+			var b := cross_sections[i][lateral_index + 1]
+			var c := cross_sections[i + 1][lateral_index]
+			var d := cross_sections[i + 1][lateral_index + 1]
+			var v0 := float(lateral_index) * road_width / float(lateral_segments) / 4.0
+			var v1 := float(lateral_index + 1) * road_width / float(lateral_segments) / 4.0
 			_append_upward_triangle(surface, a, c, b, Vector2(u0, v0), Vector2(u1, v0), Vector2(u0, v1))
 			_append_upward_triangle(surface, b, c, d, Vector2(u0, v1), Vector2(u1, v0), Vector2(u1, v1))
 		if parent != null and i > 0 and i % 128 == 0:
@@ -165,16 +144,7 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	instance.mesh = surface.commit()
 	print("STARTUP: ASPHALT MESH COMMIT: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	instance.material_override = material
-	instance.set_meta("road_interval_lateral_segments", interval_lateral_segments)
 	return instance
-
-static func _sample_cross_section(section: PackedVector3Array, fraction: float) -> Vector3:
-	if section.size() < 2:
-		return section[0] if not section.is_empty() else Vector3.ZERO
-	var position := clampf(fraction, 0.0, 1.0) * float(section.size() - 1)
-	var index := mini(floori(position), section.size() - 2)
-	return section[index].lerp(section[index + 1], position - float(index))
-
 
 ## Adds collidable compacted shoulders and gravel verges, a broken centre
 ## line and roadside delineators along the canonical route.
