@@ -84,7 +84,7 @@ func _run() -> void:
 		var raw_angle := rad_to_deg(atan(raw_delta / ROAD_WIDTH_M))
 		var final_angle := rad_to_deg(atan(final_delta / ROAD_WIDTH_M))
 		var category := 0
-		if final_angle > 5.0:
+		if final_angle > 15.0:
 			category = 2
 		elif final_angle > 5.0:
 			category = 1
