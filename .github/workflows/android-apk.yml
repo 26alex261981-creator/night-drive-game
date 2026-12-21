@@ -149,6 +149,12 @@ jobs:
           print(path.read_text().split("pluginManagement {", 1)[1].split("}", 1)[0])
           PY
 
+      - name: Targeted validation of the 200 m factory cut-and-fill road section
+        run: timeout 300s godot --verbose --headless --path godot --script res://scripts/validate_factory_cut_fill.gd
+
+      - name: Validate bundled offline terrain, roads and buildings
+        run: timeout 600s godot --verbose --headless --path godot --script res://scripts/validate_offline_environment.gd
+
       - name: Validate route
         run: godot --headless --path godot --script res://scripts/validate_route.gd
 
