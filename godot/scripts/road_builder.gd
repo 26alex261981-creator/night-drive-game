@@ -5,7 +5,7 @@ const SHOULDER_WIDTH := 1.25
 const MARKING_Y := 0.020
 const SHOULDER_Y := 0.017
 
-static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1, parent: Node = null, refined_range_2_start_m: float = -1.0, refined_range_2_end_m: float = -1.0, refined_longitudinal_spacing_2: float = 0.1) -> MeshInstance3D:
+static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1, parent: Node = null, refined_range_2_start_m: float = -1.0, refined_range_2_end_m: float = -1.0, refined_longitudinal_spacing_2: float = 0.1, refined_ranges: Array[Vector2] = [], refined_ranges_spacing: float = 0.1) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "RoadSurface"
 	if points.size() < 2:
@@ -35,6 +35,19 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		elif distance >= refined_range_2_start_m and distance < refined_range_2_end_m:
 			step = minf(step, maxf(refined_longitudinal_spacing_2, 0.05))
 			step = minf(step, refined_range_2_end_m - distance)
+		# Every engineered crossfall section and its tie-ins need dense road
+		# samples. Otherwise a 0.5 m asphalt triangle can bridge a DEM facet
+		# transition and either intersect the terrain or float above it.
+		for refined_range in refined_ranges:
+			var range_start := refined_range.x
+			var range_end := refined_range.y
+			if range_end <= range_start:
+				continue
+			if distance < range_start and distance + step > range_start:
+				step = minf(step, range_start - distance)
+			elif distance >= range_start and distance < range_end:
+				step = minf(step, maxf(refined_ranges_spacing, 0.05))
+				step = minf(step, range_end - distance)
 		distance = minf(distance + step, total_length)
 		if parent != null and sample_distances.size() % 1024 == 0:
 			await parent.get_tree().process_frame
