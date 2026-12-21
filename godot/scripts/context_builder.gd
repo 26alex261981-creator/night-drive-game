@@ -4,6 +4,7 @@ class_name NakhodkaContextBuilder
 const CONTEXT_PATH := "res://data/nakhodka-roads.geojson"
 const BUILDINGS_PATH := "res://data/nakhodka-buildings.geojson"
 const EARTH_RADIUS := 6378137.0
+const ROAD_BUILDER := preload("res://scripts/road_builder.gd")
 const ROAD_WIDTHS := {
 	"primary": 5.4,
 	"secondary": 4.6,
@@ -95,7 +96,7 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 		# race road. Their source elevations are not reliable enough to build
 		# free-standing strips: that was allowing secondary asphalt to float
 		# above the terrain and sometimes over the canonical road collision.
-		var mesh := await RoadBuilder.build_road(points, width, 0.0, material, terrain, 0.035, 1.5, 8, -1.0, -1.0, 0.1, parent)
+		var mesh := await ROAD_BUILDER.build_road(points, width, 0.0, material, terrain, 0.035, 1.5, 8, -1.0, -1.0, 0.1, parent)
 		mesh.name = "OSM_%s_%03d" % [highway, built]
 		root.add_child(mesh)
 		# Mapped roads are visual scenery only. Avoid hundreds of redundant
