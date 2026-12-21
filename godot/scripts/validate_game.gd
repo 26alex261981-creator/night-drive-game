@@ -264,7 +264,8 @@ func _run_checks() -> void:
 	var honda_lighting_car := VehicleController.new()
 	honda_lighting_car.configure_vehicle(true)
 	honda_lighting_car.vehicle_model_scene = honda_scene
-	honda_lighting_car.enable_camera = false
+	# Exercise the production player configuration, including its active 3D listener.
+	honda_lighting_car.enable_camera = true
 	test_root.add_child(honda_lighting_car)
 	if honda_lighting_car._tail_lamp_materials.is_empty() or honda_lighting_car._tail_lamp_shader_materials.is_empty():
 		_fail("Honda original rear red/clear lamp materials were not initialized.")
