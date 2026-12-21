@@ -71,7 +71,7 @@ func _ready() -> void:
 	await _set_startup_stage("Построение дороги…", 0.68)
 	stage_started_msec = Time.get_ticks_msec()
 	for i in range(route_points.size()):
-		route_points[i].y = terrain_builder.mesh_height_for_local_position(route_points[i]) + 0.468
+		route_points[i].y = terrain_builder.mesh_height_for_local_position(route_points[i]) + 0.035
 		if i % 128 == 0:
 			await get_tree().process_frame
 	_route_points = route_points
