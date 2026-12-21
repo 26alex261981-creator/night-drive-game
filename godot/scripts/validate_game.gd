@@ -1242,6 +1242,11 @@ func _run_checks() -> void:
 	var checkpoint_total := int(race.get("_checkpoint_positions").size()) - 1
 	var finish_area := race.get_node_or_null("FinishLine") as Area3D
 	var finish_shape := finish_area.get_node_or_null("CollisionShape3D") as CollisionShape3D if finish_area != null else null
+	var checkpoint_child_names: PackedStringArray = []
+	for race_child in race.get_children():
+		if race_child.name.begins_with("Checkpoint_"):
+			checkpoint_child_names.append(str(race_child.name))
+	print("CHECKPOINT NODE INVENTORY: direct_children=%d checkpoint_nodes=%d names=%s" % [race.get_child_count(), checkpoint_child_names.size(), ", ".join(checkpoint_child_names)])
 	print("RACE FLOW DIAGNOSTIC: checkpoint_positions=%d checkpoint_areas=%d finish_area=%s finish_children=%d finish_shape=%s shape_type=%s shape_class=%s" % [int(race.get("_checkpoint_positions").size()), checkpoint_total, str(finish_area), finish_area.get_child_count() if finish_area != null else -1, str(finish_shape), str(finish_shape.shape) if finish_shape != null else "null", finish_shape.shape.get_class() if finish_shape != null and finish_shape.shape != null else "null"])
 	if checkpoint_total < 20 or finish_area == null or finish_shape == null or not (finish_shape.shape is BoxShape3D):
 		_fail("Race must create the full route checkpoint sequence and a thin physical finish-line trigger.")
