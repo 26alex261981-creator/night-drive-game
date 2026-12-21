@@ -71,7 +71,7 @@ func _ready() -> void:
 	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder, 0.050)
 	await _set_startup_stage("Загрузка зданий и окружения…", 0.76)
 
-	var context_result := NakhodkaContextBuilder.build_context(
+	var context_result := await NakhodkaContextBuilder.build_context(
 		float(route_data.x), float(route_data.y), terrain_builder, self, route_points
 	)
 	if not context_result.get("ok", false):
