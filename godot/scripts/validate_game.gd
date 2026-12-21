@@ -844,12 +844,16 @@ func _run_checks() -> void:
 			maximum_shoulder_position.x, maximum_shoulder_position.y, maximum_shoulder_position.z
 		])
 		return
-	for route_probe_index in range(0, road_route_for_probe.size() - 1, road_probe_stride):
-		var shoulder_route_point: Vector3 = road_route_for_probe[route_probe_index].lerp(road_route_for_probe[route_probe_index + 1], 0.5)
+	# RoadBuilder creates shoulder meshes from a half-metre resampled route.
+	# Probe that exact route as well; using canonical source indices here would
+	# place the ray on a different cross-section at tight bends.
+	var shoulder_probe_route := RoadBuilder._resample_route(road_route_for_probe, 0.5)
+	for route_probe_index in range(0, shoulder_probe_route.size() - 1, road_probe_stride):
+		var shoulder_route_point: Vector3 = shoulder_probe_route[route_probe_index].lerp(shoulder_probe_route[route_probe_index + 1], 0.5)
 		# Match RoadBuilder._segment_tangent exactly so the probe is placed
 		# across the same local cross-section used to generate the shoulder mesh.
-		var shoulder_tangent_before: Vector3 = road_route_for_probe[maxi(route_probe_index - 1, 0)]
-		var shoulder_tangent_after: Vector3 = road_route_for_probe[mini(route_probe_index + 2, road_route_for_probe.size() - 1)]
+		var shoulder_tangent_before: Vector3 = shoulder_probe_route[maxi(route_probe_index - 1, 0)]
+		var shoulder_tangent_after: Vector3 = shoulder_probe_route[mini(route_probe_index + 2, shoulder_probe_route.size() - 1)]
 		var shoulder_tangent := shoulder_tangent_after - shoulder_tangent_before
 		shoulder_tangent.y = 0.0
 		if shoulder_tangent.length_squared() < 0.0001:
