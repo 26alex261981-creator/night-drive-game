@@ -213,14 +213,17 @@ func height_for_local_position(local_position: Vector3) -> float:
 func mesh_height_for_local_position(local_position: Vector3) -> float:
 	var base_height := _base_mesh_height_for_local_position(local_position)
 	if not _factory_cut_fill_enabled or _factory_cut_fill_refined_heights.is_empty():
-		return _factory_cut_fill_height(local_position, base_height)
+		return base_height
 	var px := clampf(_origin_pixel.x + local_position.x * _pixel_scale / _ground_scale, _mesh_grid_start_x, _mesh_grid_end_x)
 	var py := clampf(_origin_pixel.y + local_position.z * _pixel_scale / _ground_scale, _mesh_grid_start_y, _mesh_grid_end_y)
 	var column := clampi(floori((px - _mesh_grid_start_x) / float(PIXEL_STEP)), 0, _mesh_grid_columns - 2)
 	var row := clampi(floori((py - _mesh_grid_start_y) / float(PIXEL_STEP)), 0, _mesh_grid_rows - 2)
 	var refined_heights: PackedFloat32Array = _factory_cut_fill_refined_heights.get(Vector2i(column, row), PackedFloat32Array())
 	if refined_heights.is_empty():
-		return _factory_cut_fill_height(local_position, base_height)
+		# Unrefined cells are rendered with the base mesh triangles. Applying
+		# the engineered height here would make road sampling disagree with the
+		# visible/collidable terrain surface at refined-cell boundaries.
+		return base_height
 	var x0 := _mesh_grid_start_x + float(column * PIXEL_STEP)
 	var x1 := minf(x0 + float(PIXEL_STEP), _mesh_grid_end_x)
 	var y0 := _mesh_grid_start_y + float(row * PIXEL_STEP)
