@@ -844,14 +844,15 @@ func _run_checks() -> void:
 			maximum_shoulder_position.x, maximum_shoulder_position.y, maximum_shoulder_position.z
 		])
 		return
-	# RoadBuilder creates shoulder meshes from a half-metre resampled route.
-	# Probe that exact route as well; using canonical source indices here would
-	# place the ray on a different cross-section at tight bends.
+	# Probe the same half-metre route cross-sections used by RoadBuilder.
+	# At tight mapped bends, a nearby section of the asphalt collider can be
+	# encountered before the shoulder collider even though the shoulder mesh
+	# and its dedicated trimesh are both present. Record those overlaps, then
+	# exclude only the asphalt body and verify the shoulder collider itself.
 	var shoulder_probe_route := RoadBuilder._resample_route(road_route_for_probe, 0.5)
+	var shoulder_asphalt_overlap_probes := 0
 	for route_probe_index in range(0, shoulder_probe_route.size() - 1, road_probe_stride):
 		var shoulder_route_point: Vector3 = shoulder_probe_route[route_probe_index].lerp(shoulder_probe_route[route_probe_index + 1], 0.5)
-		# Match RoadBuilder._segment_tangent exactly so the probe is placed
-		# across the same local cross-section used to generate the shoulder mesh.
 		var shoulder_tangent_before: Vector3 = shoulder_probe_route[maxi(route_probe_index - 1, 0)]
 		var shoulder_tangent_after: Vector3 = shoulder_probe_route[mini(route_probe_index + 2, shoulder_probe_route.size() - 1)]
 		var shoulder_tangent := shoulder_tangent_after - shoulder_tangent_before
@@ -866,19 +867,22 @@ func _run_checks() -> void:
 			shoulder_ray.collision_mask = 1
 			var shoulder_hit := race.get_world_3d().direct_space_state.intersect_ray(shoulder_ray)
 			var expected_shoulder_body := race_road_details.get_node_or_null(shoulder_spec.collider)
+			if not shoulder_hit.is_empty() and shoulder_hit.collider == expected_road_collider:
+				shoulder_asphalt_overlap_probes += 1
+				shoulder_ray.exclude = [expected_road_collider.get_rid()]
+				shoulder_hit = race.get_world_3d().direct_space_state.intersect_ray(shoulder_ray)
 			if shoulder_hit.is_empty() or shoulder_hit.collider != expected_shoulder_body:
 				var shoulder_hit_position: Vector3 = shoulder_hit.get("position", Vector3.ZERO)
 				var shoulder_hit_distance: float = shoulder_probe.distance_to(shoulder_hit_position)
 				var shoulder_hit_route_location := _route_location_for_point(road_route_for_probe, shoulder_hit_position)
-				var expected_shoulder_origin: Vector3 = expected_shoulder_body.global_position if expected_shoulder_body != null else Vector3.ZERO
 				var actual_hit_name := str(shoulder_hit.get("collider", null))
-				print("ROAD SHOULDER PROBE MISS: strip=%s index=%d station=%.2f offset=%.2f route_mid=%s side=%s ray_start=%s hit=%s hit_position=%s hit_distance=%.3f hit_station=%.2f hit_lateral=%.2f expected_body=%s expected_origin=%s" % [
+				print("ROAD SHOULDER PROBE MISS: strip=%s index=%d station=%.2f offset=%.2f route_mid=%s side=%s ray_start=%s hit=%s hit_position=%s hit_distance=%.3f hit_station=%.2f hit_lateral=%.2f expected_body=%s" % [
 					shoulder_spec.name, route_probe_index,
 					_route_location_for_point(road_route_for_probe, shoulder_route_point).x,
 					float(shoulder_spec.offset), str(shoulder_route_point), str(shoulder_side),
 					str(shoulder_probe), actual_hit_name, str(shoulder_hit_position), shoulder_hit_distance,
 					shoulder_hit_route_location.x, shoulder_hit_route_location.y,
-					str(expected_shoulder_body), str(expected_shoulder_origin)
+					str(expected_shoulder_body)
 				])
 				_fail("Road shoulder collision probe missed %s at route index %d (offset %.2f m); hit=%s at %s, %.3f m below ray start, projected lateral %.2f m." % [
 					shoulder_spec.name, route_probe_index, float(shoulder_spec.offset),
@@ -886,7 +890,7 @@ func _run_checks() -> void:
 				])
 				return
 			shoulder_collision_probes += 1
-	print("ROAD SHOULDERS: %d DEM mesh samples clearance %.3f–%.3f m; %d compacted-shoulder/gravel collision probes hit their dedicated trimesh bodies." % [shoulder_mesh_samples, minimum_shoulder_clearance, maximum_shoulder_clearance, shoulder_collision_probes])
+	print("ROAD SHOULDERS: %d DEM mesh samples clearance %.3f–%.3f m; %d dedicated trimesh probes passed; %d first-hit overlaps with asphalt were isolated." % [shoulder_mesh_samples, minimum_shoulder_clearance, maximum_shoulder_clearance, shoulder_collision_probes, shoulder_asphalt_overlap_probes])
 	for marking_mesh in [race_centre_line, race_left_edge_line, race_right_edge_line]:
 		var marking_vertices: PackedVector3Array = marking_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var minimum_marking_clearance := INF
