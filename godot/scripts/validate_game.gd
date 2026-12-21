@@ -1353,6 +1353,9 @@ func _run_checks() -> void:
 	var ai_min_contacts := 4
 	var ai_min_uprightness := 1.0
 	var ai_max_lateral_slip := 0.0
+	# Observe rigid-body contacts without changing collision response or vehicle tuning.
+	honda_rival.contact_monitor = true
+	honda_rival.max_contacts_reported = 8
 	for frame_index in range(960):
 		await physics_frame
 		if frame_index % 12 == 0:
@@ -1372,14 +1375,22 @@ func _run_checks() -> void:
 			var wheel_trace := PackedStringArray()
 			for wheel in honda_rival.wheel_array:
 				var wheel_collider := str(wheel.get_collider().name) if wheel.is_colliding() and wheel.get_collider() != null else "none"
-				wheel_trace.append("%s:collider=%s spin=%.2f slip=(%.3f,%.3f)" % [wheel.name, wheel_collider, wheel.spin, wheel.slip_vector.x, wheel.slip_vector.y])
-			print("GEVP AI TRACE t=%.1fs progress=%.1fm error=%.2fm speed=%.1fkm/h forward=%.1fkm/h rpm=%.0f torque=%.1f throttle=%.3f/%.3f brake=%.3f steer=%.3f heading_dot=%.3f position=%s wheels=[%s]." % [
+				var wheel_groups := ",".join(PackedStringArray(wheel.get_collider().get_groups())) if wheel.is_colliding() and wheel.get_collider() != null else "none"
+				wheel_trace.append("%s:collider=%s groups=%s surface=%s local_v=%s spin=%.2f spin_diff=%.2f applied_torque=%.1f spring=%.1f slip=(%.3f,%.3f)" % [
+					wheel.name, wheel_collider, wheel_groups, wheel.surface_type, str(wheel.local_velocity),
+					wheel.spin, wheel.spin_velocity_diff, wheel.applied_torque, wheel.spring_force,
+					wheel.slip_vector.x, wheel.slip_vector.y
+				])
+			var body_contacts := PackedStringArray()
+			for contact_body in honda_rival.get_colliding_bodies():
+				body_contacts.append(str(contact_body.name))
+			print("GEVP AI TRACE t=%.1fs progress=%.1fm error=%.2fm speed=%.1fkm/h forward=%.1fkm/h rpm=%.0f torque=%.1f throttle=%.3f/%.3f brake=%.3f steer=%.3f heading_dot=%.3f position=%s body_contacts=[%s] wheels=[%s]." % [
 				float(frame_index) / 60.0, route_ai_driver.progress_distance - ai_start_distance,
 				diagnostic_error, honda_rival.linear_velocity.length() * 3.6,
 				honda_rival.linear_velocity.dot(-honda_rival.global_basis.z) * 3.6,
 				honda_rival.motor_rpm, honda_rival.clutch_torque, honda_rival.throttle_input,
 				honda_rival.ai_throttle, honda_rival.ai_brake, honda_rival.ai_steer,
-				diagnostic_heading_dot, str(honda_rival.global_position), "; ".join(wheel_trace)
+				diagnostic_heading_dot, str(honda_rival.global_position), ", ".join(body_contacts), "; ".join(wheel_trace)
 			])
 	var ai_progress := route_ai_driver.progress_distance - ai_start_distance
 	var ai_final_contacts := honda_rival.get_wheel_contact_count()
