@@ -992,9 +992,9 @@ func _run_checks() -> void:
 		_fail("Actual race scene loaded too few route points: %d." % live_route.size())
 		return
 
-	# Check both short DEM transitions and sustained road grade. A 5 m grade
-	# can spike where the route crosses a coarse DEM triangle; retain the strict
-	# 5 m rise limit, but judge drivability grade over a 20 m baseline.
+	# Record the authentic longitudinal profile for diagnostics only.
+	# Longitudinal elevations are source data and are not correction targets;
+	# the engineering acceptance gate is the transverse road crossfall.
 	var route_length: float = race.call("_route_length", live_route)
 	if absf(route_length - 5472.93) > 25.0:
 		_fail("Runtime route length must match the 5,472.93 m canonical ground-distance report; got %.1f m." % route_length)
@@ -1039,6 +1039,18 @@ func _run_checks() -> void:
 	print("NAKHODKA ROUTE PROFILE: length=%.0fm samples=%d max_sustained_grade=%.1f%% at %.0fm from (%.1f, %.1f, %.1f) [%.6f, %.6f] to (%.1f, %.1f, %.1f) [%.6f, %.6f]; max_5m_rise=%.2fm min_curve_radius=%.1fm." % [route_length, profile_samples, maximum_route_grade * 100.0, maximum_grade_distance, maximum_grade_before.x, maximum_grade_before.y, maximum_grade_before.z, before_lon, before_lat, maximum_grade_after.x, maximum_grade_after.y, maximum_grade_after.z, after_lon, after_lat, maximum_five_meter_rise, minimum_curve_radius])
 	var terrain_diagnostic := race.get("_terrain_builder") as TerrainBuilder
 	if terrain_diagnostic != null:
+		# The cut/fill plane must meet the original terrain profile at the
+		# route centerline. This proves that only lateral crossfall is changed.
+		var maximum_centerline_height_delta := 0.0
+		for station in range(0, int(route_length), 25):
+			var centerline_position: Vector3 = race.call("_sample_route", live_route, float(station))
+			var original_centerline_height := terrain_diagnostic._base_mesh_height_for_local_position(centerline_position)
+			var engineered_centerline_height := terrain_diagnostic.mesh_height_for_local_position(centerline_position)
+			maximum_centerline_height_delta = maxf(maximum_centerline_height_delta, absf(engineered_centerline_height - original_centerline_height))
+		print("LONGITUDINAL PROFILE INVARIANCE: max centerline height delta after transverse cut/fill=%.4fm (limit 0.0300m)." % maximum_centerline_height_delta)
+		if maximum_centerline_height_delta > 0.03:
+			_fail("Transverse cut/fill changed the original longitudinal route centerline profile.")
+			return
 		var raw_before := terrain_diagnostic.height_for_local_position(maximum_grade_before)
 		var raw_after := terrain_diagnostic.height_for_local_position(maximum_grade_after)
 		var mesh_before := terrain_diagnostic.mesh_height_for_local_position(maximum_grade_before)
