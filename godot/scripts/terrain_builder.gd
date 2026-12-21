@@ -22,6 +22,16 @@ const GRADE_SMOOTHING_FADE_RADIUS_M := 200.0
 const GRADE_SMOOTHING_LATERAL_FULL_M := 6.0
 const GRADE_SMOOTHING_LATERAL_FADE_M := 20.0
 
+# Temporary 200 m cut-and-fill trial around the cement-plant descent.
+const FACTORY_CUT_FILL_START_M := 2685.0
+const FACTORY_CUT_FILL_END_M := 2885.0
+const FACTORY_CUT_FILL_FADE_M := 12.0
+const FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M := 4.25
+const FACTORY_CUT_FILL_OUTER_WIDTH_M := 18.0
+const FACTORY_CUT_FILL_CROSS_SLOPE := 0.02
+const FACTORY_CUT_FILL_CELL_SUBDIVISIONS := 8
+const FACTORY_CUT_FILL_REFINE_MARGIN_M := 22.0
+
 var _tiles: Dictionary = {}
 # Terrarium elevations are decoded once into compact float arrays. Road and
 # shoulder mesh generation samples the same DEM pixels millions of times;
@@ -64,6 +74,11 @@ var _grade_smoothing_min_x := INF
 var _grade_smoothing_max_x := -INF
 var _grade_smoothing_min_z := INF
 var _grade_smoothing_max_z := -INF
+var _factory_cut_fill_enabled := false
+var _factory_cut_fill_min_x := INF
+var _factory_cut_fill_max_x := -INF
+var _factory_cut_fill_min_z := INF
+var _factory_cut_fill_max_z := -INF
 
 func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route_points: PackedVector3Array = PackedVector3Array()) -> Dictionary:
 	var stage_started_msec := Time.get_ticks_msec()
@@ -130,6 +145,7 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 	_base_height = _min_height
 	stage_started_msec = Time.get_ticks_msec()
 	_configure_cement_plant_grade_smoothing(route_points)
+	_configure_factory_cut_fill(route_points)
 	print("STARTUP: DEM GRADE SMOOTHING SETUP: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 
 	stage_started_msec = Time.get_ticks_msec()
@@ -186,6 +202,13 @@ func height_for_local_position(local_position: Vector3) -> float:
 ## This keeps the road and vehicle spawn heights aligned with the coarse terrain mesh,
 ## rather than with the higher-resolution raw DEM samples.
 func mesh_height_for_local_position(local_position: Vector3) -> float:
+	return _factory_cut_fill_height(
+		local_position,
+		_base_mesh_height_for_local_position(local_position)
+	)
+
+
+func _base_mesh_height_for_local_position(local_position: Vector3) -> float:
 	if _mesh_grid_columns > 1 and _mesh_grid_rows > 1 and _mesh_height_grid.size() == _mesh_grid_columns * _mesh_grid_rows:
 		var px := clampf(_origin_pixel.x + local_position.x * _pixel_scale / _ground_scale, _mesh_grid_start_x, _mesh_grid_end_x)
 		var py := clampf(_origin_pixel.y + local_position.z * _pixel_scale / _ground_scale, _mesh_grid_start_y, _mesh_grid_end_y)
@@ -205,7 +228,7 @@ func mesh_height_for_local_position(local_position: Vector3) -> float:
 		if fx + fy <= 1.0:
 			return h00 + fy * (h01 - h00) + fx * (h10 - h00)
 		return h11 + (1.0 - fy) * (h10 - h11) + (1.0 - fx) * (h01 - h11)
-	return _mesh_height_for_local_position_from_dem(local_position)
+	return _base_mesh_height_for_local_position_from_dem(local_position)
 
 
 ## Reference sampler retained for deterministic equivalence checks.
@@ -213,7 +236,126 @@ func mesh_height_for_local_position_reference(local_position: Vector3) -> float:
 	return _mesh_height_for_local_position_from_dem(local_position)
 
 
+func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
+	_factory_cut_fill_enabled = false
+	_factory_cut_fill_min_x = INF
+	_factory_cut_fill_max_x = -INF
+	_factory_cut_fill_min_z = INF
+	_factory_cut_fill_max_z = -INF
+	if route_points.size() < 2 or _grade_smoothing_segment_starts.is_empty():
+		return
+	var route_distance := 0.0
+	for i in range(route_points.size() - 1):
+		var a := route_points[i]
+		var b := route_points[i + 1]
+		var segment_length := Vector2(b.x - a.x, b.z - a.z).length()
+		var segment_end := route_distance + segment_length
+		if segment_end >= FACTORY_CUT_FILL_START_M - FACTORY_CUT_FILL_FADE_M and route_distance <= FACTORY_CUT_FILL_END_M + FACTORY_CUT_FILL_FADE_M:
+			_factory_cut_fill_min_x = minf(_factory_cut_fill_min_x, minf(a.x, b.x))
+			_factory_cut_fill_max_x = maxf(_factory_cut_fill_max_x, maxf(a.x, b.x))
+			_factory_cut_fill_min_z = minf(_factory_cut_fill_min_z, minf(a.z, b.z))
+			_factory_cut_fill_max_z = maxf(_factory_cut_fill_max_z, maxf(a.z, b.z))
+		route_distance = segment_end
+	if not is_finite(_factory_cut_fill_min_x):
+		return
+	var expansion := FACTORY_CUT_FILL_OUTER_WIDTH_M + FACTORY_CUT_FILL_REFINE_MARGIN_M
+	_factory_cut_fill_min_x -= expansion
+	_factory_cut_fill_max_x += expansion
+	_factory_cut_fill_min_z -= expansion
+	_factory_cut_fill_max_z += expansion
+	_factory_cut_fill_enabled = true
+	print("FACTORY CUT-FILL TRIAL: %.0f-%.0fm route station, %.1f%% crossfall, road+shoulder half-width %.2fm, terrain tie-in %.1fm." % [
+		FACTORY_CUT_FILL_START_M, FACTORY_CUT_FILL_END_M,
+		FACTORY_CUT_FILL_CROSS_SLOPE * 100.0,
+		FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M, FACTORY_CUT_FILL_OUTER_WIDTH_M
+	])
+
+
+func _factory_cut_fill_cell_needs_refinement(min_x: float, max_x: float, min_z: float, max_z: float) -> bool:
+	if not _factory_cut_fill_enabled:
+		return false
+	return not (
+		max_x < _factory_cut_fill_min_x or min_x > _factory_cut_fill_max_x or
+		max_z < _factory_cut_fill_min_z or min_z > _factory_cut_fill_max_z
+	)
+
+
+func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> float:
+	if not _factory_cut_fill_enabled:
+		return base_height
+	if (
+		local_position.x < _factory_cut_fill_min_x or local_position.x > _factory_cut_fill_max_x or
+		local_position.z < _factory_cut_fill_min_z or local_position.z > _factory_cut_fill_max_z
+	):
+		return base_height
+	var query_cell := Vector2i(
+		floori(local_position.x / GRADE_SEGMENT_INDEX_CELL_SIZE),
+		floori(local_position.z / GRADE_SEGMENT_INDEX_CELL_SIZE)
+	)
+	var candidate_segments: Array = _grade_smoothing_segment_spatial_index.get(query_cell, [])
+	var nearest_distance := INF
+	var nearest_route_distance := -1.0
+	var nearest_center := Vector3.ZERO
+	var nearest_side := Vector3.ZERO
+	for segment_value in candidate_segments:
+		var segment_index := int(segment_value)
+		var a := _grade_smoothing_segment_starts[segment_index]
+		var b := _grade_smoothing_segment_ends[segment_index]
+		var segment := Vector2(b.x - a.x, b.z - a.z)
+		var length_squared := segment.length_squared()
+		if length_squared < 0.0001:
+			continue
+		var relative := Vector2(local_position.x - a.x, local_position.z - a.z)
+		var t := clampf(relative.dot(segment) / length_squared, 0.0, 1.0)
+		var closest := a.lerp(b, t)
+		var lateral_distance := Vector2(local_position.x - closest.x, local_position.z - closest.z).length()
+		if lateral_distance < nearest_distance:
+			nearest_distance = lateral_distance
+			nearest_route_distance = _grade_smoothing_segment_distances[segment_index] + t * _grade_smoothing_segment_lengths[segment_index]
+			nearest_center = closest
+			var tangent := Vector3(segment.x, 0.0, segment.y).normalized()
+			nearest_side = Vector3(-tangent.z, 0.0, tangent.x)
+	if nearest_route_distance < FACTORY_CUT_FILL_START_M - FACTORY_CUT_FILL_FADE_M or nearest_route_distance > FACTORY_CUT_FILL_END_M + FACTORY_CUT_FILL_FADE_M:
+		return base_height
+	if nearest_distance >= FACTORY_CUT_FILL_OUTER_WIDTH_M:
+		return base_height
+	var signed_lateral := Vector2(
+		local_position.x - nearest_center.x,
+		local_position.z - nearest_center.z
+	).dot(Vector2(nearest_side.x, nearest_side.z))
+	var center_height := _base_mesh_height_for_local_position(nearest_center)
+	var left_probe := nearest_center - nearest_side * 12.0
+	var right_probe := nearest_center + nearest_side * 12.0
+	var left_height := _base_mesh_height_for_local_position(left_probe)
+	var right_height := _base_mesh_height_for_local_position(right_probe)
+	# The paved crossfall drains toward the naturally lower side of the hillside.
+	var drainage_sign := 1.0 if right_height >= left_height else -1.0
+	var road_plane_height := center_height + drainage_sign * FACTORY_CUT_FILL_CROSS_SLOPE * signed_lateral
+	var transition := smoothstep(
+		FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M,
+		FACTORY_CUT_FILL_OUTER_WIDTH_M,
+		nearest_distance
+	)
+	var engineered_height := lerpf(road_plane_height, base_height, transition)
+	var start_weight := smoothstep(
+		0.0, 1.0,
+		clampf((nearest_route_distance - (FACTORY_CUT_FILL_START_M - FACTORY_CUT_FILL_FADE_M)) / FACTORY_CUT_FILL_FADE_M, 0.0, 1.0)
+	)
+	var end_weight := smoothstep(
+		0.0, 1.0,
+		clampf(((FACTORY_CUT_FILL_END_M + FACTORY_CUT_FILL_FADE_M) - nearest_route_distance) / FACTORY_CUT_FILL_FADE_M, 0.0, 1.0)
+	)
+	return lerpf(base_height, engineered_height, minf(start_weight, end_weight))
+
+
 func _mesh_height_for_local_position_from_dem(local_position: Vector3) -> float:
+	return _factory_cut_fill_height(
+		local_position,
+		_base_mesh_height_for_local_position_from_dem(local_position)
+	)
+
+
+func _base_mesh_height_for_local_position_from_dem(local_position: Vector3) -> float:
 	var px := clampf(_origin_pixel.x + local_position.x * _pixel_scale / _ground_scale,
 		float(TILE_X_MIN * TILE_SIZE), float((TILE_X_MAX + 1) * TILE_SIZE - 1))
 	var py := clampf(_origin_pixel.y + local_position.z * _pixel_scale / _ground_scale,
@@ -722,15 +864,62 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 
 	print("STARTUP: DEM MESH VERTEX/HEIGHT/NORMAL PASS: %.2f s (%d vertices)" % [float(Time.get_ticks_msec() - mesh_stage_started_msec) / 1000.0, vertices.size()])
 	mesh_stage_started_msec = Time.get_ticks_msec()
+	var refined_cut_fill_cells := 0
+	var maximum_cut_fill_adjustment := 0.0
 	for row in range(rows - 1):
 		for column in range(columns - 1):
 			var a := row * columns + column
 			var b := a + 1
 			var c := a + columns
 			var d := c + 1
-			indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
+			var min_x := minf(vertices[a].x, vertices[d].x)
+			var max_x := maxf(vertices[a].x, vertices[d].x)
+			var min_z := minf(vertices[a].z, vertices[d].z)
+			var max_z := maxf(vertices[a].z, vertices[d].z)
+			if _factory_cut_fill_cell_needs_refinement(min_x, max_x, min_z, max_z):
+				refined_cut_fill_cells += 1
+				var subdivisions := FACTORY_CUT_FILL_CELL_SUBDIVISIONS
+				var refined_base := vertices.size()
+				for sub_row in range(subdivisions + 1):
+					var fz := float(sub_row) / float(subdivisions)
+					for sub_column in range(subdivisions + 1):
+						var fx := float(sub_column) / float(subdivisions)
+						var local_x := lerpf(vertices[a].x, vertices[b].x, fx)
+						var local_z := lerpf(vertices[a].z, vertices[c].z, fz)
+						var local_position := Vector3(local_x, 0.0, local_z)
+						var base_height := _base_mesh_height_for_local_position(local_position)
+						var elevation := _factory_cut_fill_height(local_position, base_height)
+						maximum_cut_fill_adjustment = maxf(maximum_cut_fill_adjustment, absf(elevation - base_height))
+						const NORMAL_SAMPLE_M := 1.0
+						var west_position := local_position + Vector3.LEFT * NORMAL_SAMPLE_M
+						var east_position := local_position + Vector3.RIGHT * NORMAL_SAMPLE_M
+						var north_position := local_position + Vector3.FORWARD * NORMAL_SAMPLE_M
+						var south_position := local_position + Vector3.BACK * NORMAL_SAMPLE_M
+						var west := _factory_cut_fill_height(west_position, _base_mesh_height_for_local_position(west_position))
+						var east := _factory_cut_fill_height(east_position, _base_mesh_height_for_local_position(east_position))
+						var north := _factory_cut_fill_height(north_position, _base_mesh_height_for_local_position(north_position))
+						var south := _factory_cut_fill_height(south_position, _base_mesh_height_for_local_position(south_position))
+						var dx := (east - west) / (2.0 * NORMAL_SAMPLE_M)
+						var dz := (south - north) / (2.0 * NORMAL_SAMPLE_M)
+						var slope := Vector2(dx, dz).length()
+						vertices.append(Vector3(local_x, elevation, local_z))
+						normals.append(Vector3(-dx, 1.0, -dz).normalized())
+						colors.append(_terrain_color(elevation + _base_height, slope, local_x, local_z))
+				for sub_row in range(subdivisions):
+					for sub_column in range(subdivisions):
+						var p00 := refined_base + sub_row * (subdivisions + 1) + sub_column
+						var p10 := p00 + 1
+						var p01 := p00 + subdivisions + 1
+						var p11 := p01 + 1
+						indices.append_array(PackedInt32Array([p00, p01, p10, p10, p01, p11]))
+			else:
+				indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
 		if row % 32 == 0:
 			await parent.get_tree().process_frame
+	print("FACTORY CUT-FILL MESH: refined_cells=%d, subdivisions=%dx%d, maximum terrain adjustment=%.2fm." % [
+		refined_cut_fill_cells, FACTORY_CUT_FILL_CELL_SUBDIVISIONS,
+		FACTORY_CUT_FILL_CELL_SUBDIVISIONS, maximum_cut_fill_adjustment
+	])
 
 	print("STARTUP: DEM MESH INDEX PASS: %.2f s (%d triangles)" % [float(Time.get_ticks_msec() - mesh_stage_started_msec) / 1000.0, indices.size() / 3])
 	mesh_stage_started_msec = Time.get_ticks_msec()
