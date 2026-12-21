@@ -274,6 +274,7 @@ static func create_asphalt_material() -> StandardMaterial3D:
 	# A compact seamless procedural asphalt tile: fine mineral aggregate,
 	# subtle binder variation and restrained worn speckles. No external assets.
 	const texture_size := 512
+	var texture_stage_started_msec := Time.get_ticks_msec()
 	var image := Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
 	var broad := FastNoiseLite.new()
 	broad.seed = 48127
@@ -302,12 +303,16 @@ static func create_asphalt_material() -> StandardMaterial3D:
 			var speckle := 1.0 if grain_value > 0.67 else (-0.65 if grain_value < -0.72 else 0.0)
 			var luminance := clampf(0.115 + broad_value * 0.012 + aggregate_value * 0.022 + grain_value * 0.012 + speckle * 0.018 - crack_strength * 0.042, 0.035, 0.19)
 			image.set_pixel(x, y, Color(luminance * 0.97, luminance, luminance * 1.025, 1.0))
+	print("STARTUP: ASPHALT PIXEL/NOISE GENERATION: %.2f s" % (float(Time.get_ticks_msec() - texture_stage_started_msec) / 1000.0))
+	texture_stage_started_msec = Time.get_ticks_msec()
 	image.generate_mipmaps()
 	var asphalt_texture := ImageTexture.create_from_image(image)
 	var asphalt_normal_image := image.duplicate()
 	asphalt_normal_image.bump_map_to_normal_map(1.35)
 	asphalt_normal_image.generate_mipmaps()
 	var asphalt_normal := ImageTexture.create_from_image(asphalt_normal_image)
+	print("STARTUP: ASPHALT MIPMAP/NORMAL MAP: %.2f s" % (float(Time.get_ticks_msec() - texture_stage_started_msec) / 1000.0))
+	texture_stage_started_msec = Time.get_ticks_msec()
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color.WHITE
 	material.albedo_texture = asphalt_texture
@@ -318,6 +323,7 @@ static func create_asphalt_material() -> StandardMaterial3D:
 	material.normal_scale = 0.32
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	print("STARTUP: ASPHALT MATERIAL FINALIZATION: %.2f s" % (float(Time.get_ticks_msec() - texture_stage_started_msec) / 1000.0))
 	return material
 
 
