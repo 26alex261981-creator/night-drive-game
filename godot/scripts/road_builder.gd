@@ -185,12 +185,10 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	gravel_material.roughness = 1.0
 
 	var marking_material := StandardMaterial3D.new()
-	# Road markings must remain legible on mobile at shallow viewing angles.
-	# Unshaded rendering avoids the pale paint disappearing under low ambient
-	# light; double-sided faces protect the narrow strips on either road side.
-	marking_material.albedo_color = Color(0.96, 0.95, 0.88)
-	marking_material.roughness = 0.94
-	marking_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# A muted warm beige, shaded by the scene lighting so the centre stripe
+	# reads like aged road paint rather than a bright, flat graphic.
+	marking_material.albedo_color = Color(0.72, 0.68, 0.57)
+	marking_material.roughness = 0.98
 	marking_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	# The inner shoulder is compacted dark material; the outer 0.4 m blends into gravel.
@@ -207,15 +205,8 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	await _add_offset_strip(detail_points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true, false, "LeftGravelVerge")
 	print("STARTUP: ROAD DETAILS left gravel verge: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 
-	# Narrow solid edge lines, set slightly in from the asphalt edge.
-	stage_started_msec = Time.get_ticks_msec()
-	var right_edge_line := await _add_offset_strip(detail_points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false, terrain, half_width, road_clearance, false, true)
-	right_edge_line.name = "RightSolidEdgeLine"
-	print("STARTUP: ROAD DETAILS right edge marking: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
-	stage_started_msec = Time.get_ticks_msec()
-	var left_edge_line := await _add_offset_strip(detail_points, -half_width + 0.34, -half_width + 0.22, MARKING_Y, marking_material, root, true, terrain, half_width, road_clearance, false, true)
-	left_edge_line.name = "LeftSolidEdgeLine"
-	print("STARTUP: ROAD DETAILS left edge marking: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	# Side edge markings are intentionally omitted: keep only the centre
+	# stripe to reduce mesh generation and give the road a more natural look.
 	stage_started_msec = Time.get_ticks_msec()
 	await _add_broken_center_line(detail_points, MARKING_Y, marking_material, root, terrain, road_clearance)
 	print("STARTUP: ROAD DETAILS broken centre line: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
