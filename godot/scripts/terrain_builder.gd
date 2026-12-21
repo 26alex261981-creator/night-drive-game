@@ -459,10 +459,9 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		_factory_cut_fill_max_x = maxf(_factory_cut_fill_max_x, float(section.max_x))
 		_factory_cut_fill_min_z = minf(_factory_cut_fill_min_z, float(section.min_z))
 		_factory_cut_fill_max_z = maxf(_factory_cut_fill_max_z, float(section.max_z))
-		print("CUT-FILL SECTION: %s %.1f-%.1f m, fade %.1f m, target crossfall 2.0%%, stable downhill side=%s (mean cross-slope=%+.2f m)." % [
+		print("CUT-FILL SECTION: %s %.1f-%.1f m, fade %.1f m, target crossfall 2.0%%, stable downhill side=%s." % [
 			section.label, section_start, section_end, section_fade,
-			"left" if drainage_sign > 0.0 else "right",
-			crossfall_direction_sum / maxf(float(direction_sample_count), 1.0)
+			"left" if drainage_sign > 0.0 else "right"
 		])
 
 	_factory_cut_fill_enabled = not _factory_cut_fill_sections.is_empty()
