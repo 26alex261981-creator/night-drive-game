@@ -7,7 +7,7 @@ concurrency:
 
 on:
   push:
-    branches: [work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, feature/road-grounding-environment-textures, release/clean-start-screen-and-gameplay]
+    branches: [work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, feature/road-grounding-environment-textures, experiment/cut-fill-factory-200m, release/clean-start-screen-and-gameplay]
     paths:
       - "godot/**"
       - ".github/workflows/godot-check.yml"
