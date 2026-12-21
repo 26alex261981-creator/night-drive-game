@@ -1369,11 +1369,17 @@ func _run_checks() -> void:
 			var diagnostic_forward := -honda_rival.global_basis.z
 			var diagnostic_tangent: Vector3 = route_ai_driver._route_tangent(route_ai_driver.progress_distance)
 			var diagnostic_heading_dot := diagnostic_forward.dot(diagnostic_tangent) if diagnostic_tangent.length_squared() > 0.0001 else 0.0
-			print("GEVP AI TRACE t=%.1fs progress=%.1fm error=%.2fm speed=%.1fkm/h steer=%.3f throttle=%.3f brake=%.3f heading_dot=%.3f position=%s." % [
+			var wheel_trace := PackedStringArray()
+			for wheel in honda_rival.wheel_array:
+				var wheel_collider := str(wheel.get_collider().name) if wheel.is_colliding() and wheel.get_collider() != null else "none"
+				wheel_trace.append("%s:collider=%s spin=%.2f slip=(%.3f,%.3f)" % [wheel.name, wheel_collider, wheel.spin, wheel.slip_vector.x, wheel.slip_vector.y])
+			print("GEVP AI TRACE t=%.1fs progress=%.1fm error=%.2fm speed=%.1fkm/h forward=%.1fkm/h rpm=%.0f torque=%.1f throttle=%.3f/%.3f brake=%.3f steer=%.3f heading_dot=%.3f position=%s wheels=[%s]." % [
 				float(frame_index) / 60.0, route_ai_driver.progress_distance - ai_start_distance,
 				diagnostic_error, honda_rival.linear_velocity.length() * 3.6,
-				honda_rival.ai_steer, honda_rival.ai_throttle, honda_rival.ai_brake,
-				diagnostic_heading_dot, str(honda_rival.global_position)
+				honda_rival.linear_velocity.dot(-honda_rival.global_basis.z) * 3.6,
+				honda_rival.motor_rpm, honda_rival.clutch_torque, honda_rival.throttle_input,
+				honda_rival.ai_throttle, honda_rival.ai_brake, honda_rival.ai_steer,
+				diagnostic_heading_dot, str(honda_rival.global_position), "; ".join(wheel_trace)
 			])
 	var ai_progress := route_ai_driver.progress_distance - ai_start_distance
 	var ai_final_contacts := honda_rival.get_wheel_contact_count()
