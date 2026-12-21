@@ -34,7 +34,8 @@ func _ready() -> void:
 	await _set_startup_stage("Подготовка окружения…", 0.03)
 	_setup_environment()
 	await _set_startup_stage("Чтение маршрута…", 0.08)
-	var route_points := RouteLoader.load_route(ROUTE_PATH)
+	var route_bundle := RouteLoader.load_route_data(ROUTE_PATH)
+	var route_points: PackedVector3Array = route_bundle.get("points", PackedVector3Array())
 	if route_points.size() < 2:
 		if is_instance_valid(_loading_layer):
 			_loading_layer.queue_free()
@@ -43,7 +44,7 @@ func _ready() -> void:
 		_show_world_data_error("Не найдена проверенная геометрия трассы. Игра не подменяет её прямыми линиями или выдуманными точками.")
 		return
 
-	var route_data := _load_route_origin()
+	var route_data: Vector2 = route_bundle.get("origin", Vector2.ZERO)
 	_terrain_builder = TerrainBuilder.new()
 	var terrain_builder := _terrain_builder
 	await _set_startup_stage("Загрузка высот DEM…", 0.12)
@@ -163,19 +164,6 @@ func _log_startup(message: String) -> void:
 	print("STARTUP: " + log_line)
 	file.store_line(log_line)
 	file.close()
-
-func _load_route_origin() -> Vector2:
-	var file := FileAccess.open(ROUTE_PATH, FileAccess.READ)
-	if file == null:
-		return Vector2.ZERO
-	var parsed = JSON.parse_string(file.get_as_text())
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return Vector2.ZERO
-	for feature in parsed.get("features", []):
-		if feature.get("properties", {}).get("kind", "") == "route_centerline":
-			var first = feature.get("geometry", {}).get("coordinates", [])[0]
-			return Vector2(float(first[0]), float(first[1]))
-	return Vector2.ZERO
 
 func _setup_environment() -> void:
 	var world := WorldEnvironment.new()
