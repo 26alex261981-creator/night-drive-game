@@ -456,12 +456,14 @@ func _run_checks() -> void:
 	# can render the startup screen between terrain and environment batches.
 	var startup_wait_frames := 0
 	# The canonical road is created before the chunked offline context builder
-	# finishes its roadside trees and ground cover. Wait for the final scenery
-	# nodes too, otherwise this smoke test races the still-running generator.
+	# finishes its roadside trees and ground cover, then creates the vehicle
+	# selection UI. Wait for the complete ready state, not just the scenery
+	# nodes, otherwise this smoke test races the final startup steps.
 	while (race.get_node_or_null("CanonicalRoadCenterline") == null or
 		race.get_node_or_null("RoadsideGrassTufts") == null or
 		race.get_node_or_null("RoadsideShrubClusters") == null or
-		race.get_node_or_null("RoadsideRockOutcrops") == null) and startup_wait_frames < 3600:
+		race.get_node_or_null("RoadsideRockOutcrops") == null or
+		race.get_node_or_null("VehicleSelection") == null) and startup_wait_frames < 3600:
 		await process_frame
 		startup_wait_frames += 1
 	if race.get_node_or_null("CanonicalRoadCenterline") == null:
