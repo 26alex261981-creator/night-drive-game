@@ -80,10 +80,19 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 	parent.add_child(root)
 	print("OFFLINE CONTEXT: mapped roads complete: %d segments in %.2fs" % [built, float(Time.get_ticks_msec() - stage_started) / 1000.0])
 	stage_started = Time.get_ticks_msec()
-	var building_count := await _build_buildings(origin_lon, origin_lat, terrain, parent)
+	var buildings_file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
+	var buildings_parsed: Variant = null
+	if buildings_file != null:
+		buildings_parsed = JSON.parse_string(buildings_file.get_as_text())
+		if typeof(buildings_parsed) != TYPE_DICTIONARY:
+			push_warning("Offline building GeoJSON is invalid.")
+			buildings_parsed = null
+	else:
+		push_warning("Offline building layer is not bundled: " + BUILDINGS_PATH)
+	var building_count := await _build_buildings(origin_lon, origin_lat, terrain, parent, buildings_parsed)
 	print("OFFLINE CONTEXT: buildings complete: %d in %.2fs" % [building_count, float(Time.get_ticks_msec() - stage_started) / 1000.0])
 	stage_started = Time.get_ticks_msec()
-	var building_clearance := _load_building_clearance_polygons(origin_lon, origin_lat)
+	var building_clearance := _load_building_clearance_polygons(origin_lon, origin_lat, buildings_parsed)
 	print("OFFLINE CONTEXT: building clearance index complete in %.2fs" % (float(Time.get_ticks_msec() - stage_started) / 1000.0))
 	stage_started = Time.get_ticks_msec()
 	var vegetation_count := await _build_roadside_vegetation(route_points, terrain, parent, building_clearance)
@@ -93,14 +102,8 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 	print("OFFLINE CONTEXT: ground cover complete in %.2fs; total context %.2fs" % [float(Time.get_ticks_msec() - stage_started) / 1000.0, float(Time.get_ticks_msec() - context_started) / 1000.0])
 	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "shrubs": ground_cover.shrubs, "rocks": ground_cover.rocks, "leaf_litter": ground_cover.leaf_litter, "moss": ground_cover.moss, "ferns": ground_cover.ferns, "deadwood": ground_cover.deadwood, "stumps": ground_cover.stumps, "building_clearance": building_clearance, "root": root}
 
-static func _build_buildings(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node) -> int:
-	var file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
-	if file == null:
-		push_warning("Offline building layer is not bundled: " + BUILDINGS_PATH)
-		return 0
-	var parsed = JSON.parse_string(file.get_as_text())
+static func _build_buildings(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node, parsed: Variant) -> int:
 	if typeof(parsed) != TYPE_DICTIONARY:
-		push_warning("Offline building GeoJSON is invalid.")
 		return 0
 
 	var surface := SurfaceTool.new()
@@ -888,7 +891,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	rocks.set_meta("rock_centers", rock_centers)
 	var rock_material := StandardMaterial3D.new()
 	rock_material.albedo_color = Color.WHITE
-	rock_material.albedo_texture = TerrainBuilder.create_stone_texture()
+	rock_material.albedo_texture = terrain.get_stone_texture()
 	rock_material.vertex_color_use_as_albedo = true
 	rock_material.uv1_triplanar = true
 	rock_material.uv1_scale = Vector3(0.34, 0.34, 0.34)
@@ -1317,16 +1320,11 @@ static func _combine_transformed_mesh(source_mesh: Mesh, transforms: Array[Trans
 	return combined.commit()
 
 
-static func _load_building_clearance_polygons(origin_lon: float, origin_lat: float) -> Dictionary:
-	# Build a spatial hash once. Each footprint is registered in every 32 m
-	# cell touched by its bounds expanded by the largest roadside clearance.
-	# Candidate checks then inspect only nearby footprints, not the full OSM set.
+static func _load_building_clearance_polygons(origin_lon: float, origin_lat: float, parsed: Variant) -> Dictionary:
+	# Reuse the already parsed GeoJSON; building geometry and its spatial index
+	# must come from the same source snapshot without another file read/JSON parse.
 	var result: Array[Dictionary] = []
 	var cells: Dictionary = {}
-	var file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
-	if file == null:
-		return {"polygons": result, "cells": cells, "cell_size": 32.0}
-	var parsed = JSON.parse_string(file.get_as_text())
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {"polygons": result, "cells": cells, "cell_size": 32.0}
 	for feature in parsed.get("features", []):
