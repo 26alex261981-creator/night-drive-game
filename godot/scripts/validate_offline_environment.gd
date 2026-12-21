@@ -65,7 +65,7 @@ func _run_checks() -> void:
 	var factory_tangent := _route_tangent_at_distance(route_points, 2785.0)
 	var factory_side := Vector3(-factory_tangent.z, 0.0, factory_tangent.x)
 	for side_sign in [-1.0, 1.0]:
-		var tie_in_point := factory_center + factory_side * side_sign * 19.0
+		var tie_in_point: Vector3 = factory_center + factory_side * side_sign * 19.0
 		var tie_in_delta := absf(
 			terrain.mesh_height_for_local_position(tie_in_point) -
 			terrain._base_mesh_height_for_local_position(tie_in_point)
