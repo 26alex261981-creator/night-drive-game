@@ -22,6 +22,8 @@ var touch_actions: Dictionary = {}
 var _reverse_requested := false
 var _engine_audio_player: AudioStreamPlayer3D
 var _engine_audio_smoothed_rpm := 0.0
+var _engine_audio_base_volume_db := -7.0
+var _redline_pulse_phase := 0.0
 
 var _camera: Camera3D
 var _model_root: Node3D
@@ -487,33 +489,51 @@ func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 
 func _setup_engine_audio() -> void:
-	var engine_path := "res://audio/engines/honda_crz_engine_loop.ogg" if vehicle_profile == VehicleProfile.HONDA_CRZ else "res://audio/engines/subaru_levorg_engine_loop.ogg"
+	# Use a steady idle recording as the continuous loop. The previous full-length
+	# recordings contained several throttle blips, so looping them made a parked
+	# vehicle periodically sound as if it was hitting the rev limiter.
+	var engine_path := "res://audio/engines/honda_crz_idle_loop.ogg" if vehicle_profile == VehicleProfile.HONDA_CRZ else "res://audio/engines/subaru_levorg_idle_loop.ogg"
 	if not ResourceLoader.exists(engine_path):
-		push_warning("Vehicle-specific engine recording is missing: " + engine_path)
+		push_warning("Vehicle-specific idle engine loop is missing: " + engine_path)
 		return
 	var engine_stream := load(engine_path) as AudioStreamOggVorbis
 	if engine_stream == null:
-		push_warning("Vehicle-specific engine recording could not be loaded: " + engine_path)
+		push_warning("Vehicle-specific idle engine loop could not be loaded: " + engine_path)
 		return
 	engine_stream.loop = true
 	_engine_audio_player = AudioStreamPlayer3D.new()
 	_engine_audio_player.name = "RecordedEngineAudio"
 	_engine_audio_player.stream = engine_stream
-	_engine_audio_player.volume_db = -7.0 if not ai_controlled else -13.0
+	_engine_audio_base_volume_db = -7.0 if not ai_controlled else -13.0
+	_engine_audio_player.volume_db = _engine_audio_base_volume_db
 	_engine_audio_player.unit_size = 12.0
 	_engine_audio_player.max_distance = 180.0
 	_engine_audio_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	add_child(_engine_audio_player)
-	_engine_audio_player.play()
 	_engine_audio_smoothed_rpm = idle_rpm
-	print("RECORDED ENGINE AUDIO READY: %s (%s)" % [name, "Honda CR-Z" if vehicle_profile == VehicleProfile.HONDA_CRZ else "Subaru Levorg"])
+	_engine_audio_player.play()
+	print("RECORDED IDLE ENGINE LOOP READY: %s (%s)" % [name, "Honda CR-Z" if vehicle_profile == VehicleProfile.HONDA_CRZ else "Subaru Levorg"])
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_instance_valid(_engine_audio_player):
 		return
-	_engine_audio_smoothed_rpm = lerpf(_engine_audio_smoothed_rpm, maxf(motor_rpm, idle_rpm), 0.12)
+	# Smooth the physical motor RPM so pitch follows acceleration without jitter.
+	_engine_audio_smoothed_rpm = lerpf(_engine_audio_smoothed_rpm, maxf(motor_rpm, idle_rpm), 1.0 - exp(-delta * 8.0))
 	var rpm_factor := clampf((_engine_audio_smoothed_rpm - idle_rpm) / maxf(max_rpm - idle_rpm, 1.0), 0.0, 1.0)
-	_engine_audio_player.pitch_scale = lerpf(0.82, 1.55, rpm_factor)
+	_engine_audio_player.pitch_scale = lerpf(0.95, 1.55, rpm_factor)
+
+	# Engine load adds a modest volume rise; it does not alter the loop position.
+	var load_gain_db := 2.5 * clampf(throttle_amount, 0.0, 1.0)
+	var redline_active := motor_is_redline and throttle_input > 0.15
+	if redline_active:
+		# The limiter pulse is deliberately gated by the real drivetrain redline
+		# flag. It can never pulse while idling or merely because the sample loops.
+		_redline_pulse_phase = fmod(_redline_pulse_phase + delta * 12.0, 1.0)
+		if _redline_pulse_phase >= 0.55:
+			load_gain_db -= 18.0
+	else:
+		_redline_pulse_phase = 0.0
+	_engine_audio_player.volume_db = _engine_audio_base_volume_db + load_gain_db
 
 func _update_lighting_for_drive_state(braking_input: float, throttle: float, _signed_speed_kmh: float) -> void:
 	# Negative drive input remains the playable reverse gear. It must never
