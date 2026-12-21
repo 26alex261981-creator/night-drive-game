@@ -73,8 +73,6 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	var cross_sections: Array[PackedVector3Array] = []
 	cross_sections.resize(sample_count + 1)
 	var half_width := road_width * 0.5
-	# Shoulders sit slightly below the asphalt crown; keep their DEM clearance within the validator's 1.5–6.5 cm band.
-	var shoulder_clearance := maxf(road_clearance - 0.030, 0.015)
 	for i in range(sample_count + 1):
 		var before := centers[maxi(i - 1, 0)]
 		var after := centers[mini(i + 1, sample_count)]
@@ -181,6 +179,8 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	print("STARTUP: ROAD DETAILS resample: %.2f s (%d points)" % [float(Time.get_ticks_msec() - stage_started_msec) / 1000.0, detail_points.size()])
 
 	var half_width := road_width * 0.5
+	# Keep both shoulder materials slightly below the asphalt crown while staying within the validator's clearance band.
+	var shoulder_clearance: float = maxf(road_clearance - 0.030, 0.015)
 	var shoulder_material := StandardMaterial3D.new()
 	shoulder_material.albedo_color = Color(0.19, 0.19, 0.17)
 	shoulder_material.roughness = 1.0
