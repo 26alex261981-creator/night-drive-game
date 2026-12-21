@@ -75,7 +75,7 @@ var _grade_smoothing_max_x := -INF
 var _grade_smoothing_min_z := INF
 var _grade_smoothing_max_z := -INF
 var _factory_cut_fill_enabled := false
-var _factory_cut_fill_drainage_sign := 1.0
+var _factory_cut_fill_sections: Array[Dictionary] = []
 var _factory_cut_fill_refined_heights: Dictionary = {}
 var _factory_cut_fill_min_x := INF
 var _factory_cut_fill_max_x := -INF
@@ -305,68 +305,107 @@ func mesh_height_for_local_position_reference(local_position: Vector3) -> float:
 
 func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 	_factory_cut_fill_enabled = false
+	_factory_cut_fill_sections.clear()
 	_factory_cut_fill_min_x = INF
 	_factory_cut_fill_max_x = -INF
 	_factory_cut_fill_min_z = INF
 	_factory_cut_fill_max_z = -INF
 	if route_points.size() < 2 or _grade_smoothing_segment_starts.is_empty():
 		return
+
+	# Keep the proven 200 m factory trial unchanged. Extend the same cut/fill
+	# method to every other sustained >15 degree crossfall found by the full
+	# route survey. Short isolated DEM spikes are included but use a shorter
+	# tie-in so they do not create a broad terrain scar.
+	var sections: Array[Dictionary] = [
+		{"start": 1320.0, "end": 1422.5, "fade": 12.0, "label": "north approach"},
+		{"start": 1452.5, "end": 1452.5, "fade": 2.0, "label": "isolated DEM peak"},
+		{"start": 1857.5, "end": 1960.0, "fade": 12.0, "label": "upper descent"},
+		{"start": 1995.0, "end": 2065.0, "fade": 12.0, "label": "middle descent"},
+		{"start": 2165.0, "end": 2257.5, "fade": 12.0, "label": "lower descent"},
+		{"start": 2405.0, "end": 2412.5, "fade": 2.0, "label": "short ridge"},
+		{"start": 2452.5, "end": 2487.5, "fade": 8.0, "label": "ridge approach"},
+		{"start": 2542.5, "end": 2677.5, "fade": 3.0, "label": "factory approach"},
+		{"start": FACTORY_CUT_FILL_START_M, "end": FACTORY_CUT_FILL_END_M, "fade": FACTORY_CUT_FILL_FADE_M, "label": "factory 200 m reference"},
+		{"start": 2895.0, "end": 3377.5, "fade": 3.0, "label": "factory exit and long descent"},
+		{"start": 4567.5, "end": 4582.5, "fade": 4.0, "label": "southern descent"}
+	]
+
+	for section in sections:
+		var section_start := float(section.start)
+		var section_end := float(section.end)
+		var section_fade := float(section.fade)
+		var bounds := _route_bounds_for_interval(route_points, section_start - section_fade, section_end + section_fade)
+		if bounds.is_empty():
+			continue
+		var crossfall_direction_sum := 0.0
+		var direction_sample_count := 0
+		var direction_station := section_start + minf(10.0, maxf((section_end - section_start) * 0.25, 0.5))
+		while direction_station <= section_end - minf(10.0, maxf((section_end - section_start) * 0.25, 0.5)):
+			var center := _sample_horizontal_route(route_points, direction_station)
+			var before := _sample_horizontal_route(route_points, maxf(direction_station - 2.0, 0.0))
+			var after := _sample_horizontal_route(route_points, direction_station + 2.0)
+			var tangent := after - before
+			tangent.y = 0.0
+			if tangent.length_squared() > 0.0001:
+				var side := Vector3(-tangent.normalized().z, 0.0, tangent.normalized().x)
+				var left_height := _base_mesh_height_for_local_position_from_dem(center - side * 12.0)
+				var right_height := _base_mesh_height_for_local_position_from_dem(center + side * 12.0)
+				crossfall_direction_sum += right_height - left_height
+				direction_sample_count += 1
+			direction_station += 10.0
+		var drainage_sign := 1.0 if crossfall_direction_sum >= 0.0 else -1.0
+		section["drainage_sign"] = drainage_sign
+		section["min_x"] = float(bounds.position.x) - FACTORY_CUT_FILL_OUTER_WIDTH_M - FACTORY_CUT_FILL_REFINE_MARGIN_M
+		section["max_x"] = float(bounds.end.x) + FACTORY_CUT_FILL_OUTER_WIDTH_M + FACTORY_CUT_FILL_REFINE_MARGIN_M
+		section["min_z"] = float(bounds.position.y) - FACTORY_CUT_FILL_OUTER_WIDTH_M - FACTORY_CUT_FILL_REFINE_MARGIN_M
+		section["max_z"] = float(bounds.end.y) + FACTORY_CUT_FILL_OUTER_WIDTH_M + FACTORY_CUT_FILL_REFINE_MARGIN_M
+		_factory_cut_fill_sections.append(section)
+		_factory_cut_fill_min_x = minf(_factory_cut_fill_min_x, float(section.min_x))
+		_factory_cut_fill_max_x = maxf(_factory_cut_fill_max_x, float(section.max_x))
+		_factory_cut_fill_min_z = minf(_factory_cut_fill_min_z, float(section.min_z))
+		_factory_cut_fill_max_z = maxf(_factory_cut_fill_max_z, float(section.max_z))
+		print("CUT-FILL SECTION: %s %.1f-%.1f m, fade %.1f m, target crossfall 2.0%%, stable downhill side=%s (mean cross-slope=%+.2f m)." % [
+			section.label, section_start, section_end, section_fade,
+			"left" if drainage_sign > 0.0 else "right",
+			crossfall_direction_sum / maxf(float(direction_sample_count), 1.0)
+		])
+
+	_factory_cut_fill_enabled = not _factory_cut_fill_sections.is_empty()
+
+
+func _route_bounds_for_interval(route_points: PackedVector3Array, start_m: float, end_m: float) -> Rect2:
 	var route_distance := 0.0
-	for i in range(route_points.size() - 1):
-		var a := route_points[i]
-		var b := route_points[i + 1]
+	var min_x := INF
+	var max_x := -INF
+	var min_z := INF
+	var max_z := -INF
+	for index in range(route_points.size() - 1):
+		var a := route_points[index]
+		var b := route_points[index + 1]
 		var segment_length := Vector2(b.x - a.x, b.z - a.z).length()
 		var segment_end := route_distance + segment_length
-		if segment_end >= FACTORY_CUT_FILL_START_M - FACTORY_CUT_FILL_FADE_M and route_distance <= FACTORY_CUT_FILL_END_M + FACTORY_CUT_FILL_FADE_M:
-			_factory_cut_fill_min_x = minf(_factory_cut_fill_min_x, minf(a.x, b.x))
-			_factory_cut_fill_max_x = maxf(_factory_cut_fill_max_x, maxf(a.x, b.x))
-			_factory_cut_fill_min_z = minf(_factory_cut_fill_min_z, minf(a.z, b.z))
-			_factory_cut_fill_max_z = maxf(_factory_cut_fill_max_z, maxf(a.z, b.z))
+		if segment_end >= start_m and route_distance <= end_m:
+			min_x = minf(min_x, minf(a.x, b.x))
+			max_x = maxf(max_x, maxf(a.x, b.x))
+			min_z = minf(min_z, minf(a.z, b.z))
+			max_z = maxf(max_z, maxf(a.z, b.z))
 		route_distance = segment_end
-	if not is_finite(_factory_cut_fill_min_x):
-		return
-	var expansion := FACTORY_CUT_FILL_OUTER_WIDTH_M + FACTORY_CUT_FILL_REFINE_MARGIN_M
-	_factory_cut_fill_min_x -= expansion
-	_factory_cut_fill_max_x += expansion
-	_factory_cut_fill_min_z -= expansion
-	_factory_cut_fill_max_z += expansion
-	# Determine the natural downhill side from a smoothed average over the
-	# entire trial section. A per-vertex sign can flip on noisy DEM samples and
-	# twist the road surface longitudinally.
-	var crossfall_direction_sum := 0.0
-	var direction_sample_count := 0
-	var direction_station := FACTORY_CUT_FILL_START_M + 10.0
-	while direction_station <= FACTORY_CUT_FILL_END_M - 10.0:
-		var center := _sample_horizontal_route(route_points, direction_station)
-		var before := _sample_horizontal_route(route_points, maxf(direction_station - 2.0, 0.0))
-		var after := _sample_horizontal_route(route_points, direction_station + 2.0)
-		var tangent := after - before
-		tangent.y = 0.0
-		if tangent.length_squared() > 0.0001:
-			var side := Vector3(-tangent.normalized().z, 0.0, tangent.normalized().x)
-			var left_height := _base_mesh_height_for_local_position_from_dem(center - side * 12.0)
-			var right_height := _base_mesh_height_for_local_position_from_dem(center + side * 12.0)
-			crossfall_direction_sum += right_height - left_height
-			direction_sample_count += 1
-		direction_station += 10.0
-	_factory_cut_fill_drainage_sign = 1.0 if crossfall_direction_sum >= 0.0 else -1.0
-	_factory_cut_fill_enabled = true
-	print("FACTORY CUT-FILL TRIAL: %.0f-%.0fm route station, %.1f%% crossfall, road+shoulder half-width %.2fm, terrain tie-in %.1fm, stable downhill side=%s (mean cross-slope=%+.2fm)." % [
-		FACTORY_CUT_FILL_START_M, FACTORY_CUT_FILL_END_M,
-		FACTORY_CUT_FILL_CROSS_SLOPE * 100.0,
-		FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M, FACTORY_CUT_FILL_OUTER_WIDTH_M,
-		"left" if _factory_cut_fill_drainage_sign > 0.0 else "right",
-		crossfall_direction_sum / maxf(float(direction_sample_count), 1.0)
-	])
+	if not is_finite(min_x):
+		return Rect2()
+	return Rect2(Vector2(min_x, min_z), Vector2(max_x - min_x, max_z - min_z))
 
 
 func _factory_cut_fill_cell_needs_refinement(min_x: float, max_x: float, min_z: float, max_z: float) -> bool:
 	if not _factory_cut_fill_enabled:
 		return false
-	return not (
-		max_x < _factory_cut_fill_min_x or min_x > _factory_cut_fill_max_x or
-		max_z < _factory_cut_fill_min_z or min_z > _factory_cut_fill_max_z
-	)
+	for section in _factory_cut_fill_sections:
+		if (
+			max_x >= float(section.min_x) and min_x <= float(section.max_x) and
+			max_z >= float(section.min_z) and min_z <= float(section.max_z)
+		):
+			return true
+	return false
 
 
 func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> float:
@@ -404,31 +443,47 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 			nearest_center = closest
 			var tangent := Vector3(segment.x, 0.0, segment.y).normalized()
 			nearest_side = Vector3(-tangent.z, 0.0, tangent.x)
-	if nearest_route_distance < FACTORY_CUT_FILL_START_M - FACTORY_CUT_FILL_FADE_M or nearest_route_distance > FACTORY_CUT_FILL_END_M + FACTORY_CUT_FILL_FADE_M:
+	if nearest_route_distance < 0.0:
 		return base_height
-	if nearest_distance >= FACTORY_CUT_FILL_OUTER_WIDTH_M:
+
+	var selected_section: Dictionary = {}
+	var selected_core_distance := INF
+	for section in _factory_cut_fill_sections:
+		var section_start := float(section.start)
+		var section_end := float(section.end)
+		var section_fade := float(section.fade)
+		if nearest_route_distance < section_start - section_fade or nearest_route_distance > section_end + section_fade:
+			continue
+		var core_distance := maxf(maxf(section_start - nearest_route_distance, nearest_route_distance - section_end), 0.0)
+		if core_distance < selected_core_distance:
+			selected_core_distance = core_distance
+			selected_section = section
+	if selected_section.is_empty() or nearest_distance >= FACTORY_CUT_FILL_OUTER_WIDTH_M:
 		return base_height
+
 	var signed_lateral := Vector2(
 		local_position.x - nearest_center.x,
 		local_position.z - nearest_center.z
 	).dot(Vector2(nearest_side.x, nearest_side.z))
 	var center_height := _base_mesh_height_for_local_position(nearest_center)
-	# Keep one stable downhill direction for the complete trial section so
-	# small DEM noise cannot reverse the crossfall between adjacent road samples.
-	var road_plane_height := center_height + _factory_cut_fill_drainage_sign * FACTORY_CUT_FILL_CROSS_SLOPE * signed_lateral
+	var drainage_sign := float(selected_section.drainage_sign)
+	var road_plane_height := center_height + drainage_sign * FACTORY_CUT_FILL_CROSS_SLOPE * signed_lateral
 	var transition := smoothstep(
 		FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M,
 		FACTORY_CUT_FILL_OUTER_WIDTH_M,
 		nearest_distance
 	)
 	var engineered_height := lerpf(road_plane_height, base_height, transition)
+	var section_start := float(selected_section.start)
+	var section_end := float(selected_section.end)
+	var section_fade := float(selected_section.fade)
 	var start_weight := smoothstep(
 		0.0, 1.0,
-		clampf((nearest_route_distance - (FACTORY_CUT_FILL_START_M - FACTORY_CUT_FILL_FADE_M)) / FACTORY_CUT_FILL_FADE_M, 0.0, 1.0)
+		clampf((nearest_route_distance - (section_start - section_fade)) / maxf(section_fade, 0.001), 0.0, 1.0)
 	)
 	var end_weight := smoothstep(
 		0.0, 1.0,
-		clampf(((FACTORY_CUT_FILL_END_M + FACTORY_CUT_FILL_FADE_M) - nearest_route_distance) / FACTORY_CUT_FILL_FADE_M, 0.0, 1.0)
+		clampf(((section_end + section_fade) - nearest_route_distance) / maxf(section_fade, 0.001), 0.0, 1.0)
 	)
 	return lerpf(base_height, engineered_height, minf(start_weight, end_weight))
 
