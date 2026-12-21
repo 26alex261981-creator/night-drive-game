@@ -890,17 +890,17 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 						var base_height := _base_mesh_height_for_local_position(local_position)
 						var elevation := _factory_cut_fill_height(local_position, base_height)
 						maximum_cut_fill_adjustment = maxf(maximum_cut_fill_adjustment, absf(elevation - base_height))
-						const NORMAL_SAMPLE_M := 1.0
-						var west_position := local_position + Vector3.LEFT * NORMAL_SAMPLE_M
-						var east_position := local_position + Vector3.RIGHT * NORMAL_SAMPLE_M
-						var north_position := local_position + Vector3.FORWARD * NORMAL_SAMPLE_M
-						var south_position := local_position + Vector3.BACK * NORMAL_SAMPLE_M
+						var normal_sample_m := 1.0
+						var west_position := local_position + Vector3.LEFT * normal_sample_m
+						var east_position := local_position + Vector3.RIGHT * normal_sample_m
+						var north_position := local_position + Vector3.FORWARD * normal_sample_m
+						var south_position := local_position + Vector3.BACK * normal_sample_m
 						var west := _factory_cut_fill_height(west_position, _base_mesh_height_for_local_position(west_position))
 						var east := _factory_cut_fill_height(east_position, _base_mesh_height_for_local_position(east_position))
 						var north := _factory_cut_fill_height(north_position, _base_mesh_height_for_local_position(north_position))
 						var south := _factory_cut_fill_height(south_position, _base_mesh_height_for_local_position(south_position))
-						var dx := (east - west) / (2.0 * NORMAL_SAMPLE_M)
-						var dz := (south - north) / (2.0 * NORMAL_SAMPLE_M)
+						var dx := (east - west) / (2.0 * normal_sample_m)
+						var dz := (south - north) / (2.0 * normal_sample_m)
 						var slope := Vector2(dx, dz).length()
 						vertices.append(Vector3(local_x, elevation, local_z))
 						normals.append(Vector3(-dx, 1.0, -dz).normalized())
