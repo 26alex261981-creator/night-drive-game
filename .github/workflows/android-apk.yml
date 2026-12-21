@@ -1,7 +1,10 @@
 name: Godot Android APK
 
 on:
-  # APK exports are intentionally manual; project validation runs separately.
+  # Temporary one-time APK export for the optimized phone-test build.
+  push:
+    branches:
+      - feature/road-grounding-environment-textures
   workflow_dispatch:
 
 permissions:
