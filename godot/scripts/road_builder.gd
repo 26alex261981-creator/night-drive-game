@@ -159,7 +159,9 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	# Use the same half-metre longitudinal sampling as the asphalt builder.
 	# This keeps shoulder cross-sections aligned on sharp bends even when the
 	# canonical source route has long or unevenly spaced segments.
+	var stage_started_msec := Time.get_ticks_msec()
 	var detail_points := await _resample_route(points, 0.5, parent)
+	print("STARTUP: ROAD DETAILS resample: %.2f s (%d points)" % [float(Time.get_ticks_msec() - stage_started_msec) / 1000.0, detail_points.size()])
 
 	var half_width := road_width * 0.5
 	var shoulder_material := StandardMaterial3D.new()
@@ -180,19 +182,37 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	marking_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	# The inner shoulder is compacted dark material; the outer 0.4 m blends into gravel.
+	stage_started_msec = Time.get_ticks_msec()
 	await _add_offset_strip(detail_points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance, true, false, "RightCompactedShoulder")
+	print("STARTUP: ROAD DETAILS right compacted shoulder: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	stage_started_msec = Time.get_ticks_msec()
 	await _add_offset_strip(detail_points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain, half_width, road_clearance, true, false, "LeftCompactedShoulder")
+	print("STARTUP: ROAD DETAILS left compacted shoulder: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	stage_started_msec = Time.get_ticks_msec()
 	await _add_offset_strip(detail_points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain, half_width, road_clearance, true, false, "RightGravelVerge")
+	print("STARTUP: ROAD DETAILS right gravel verge: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	stage_started_msec = Time.get_ticks_msec()
 	await _add_offset_strip(detail_points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true, false, "LeftGravelVerge")
+	print("STARTUP: ROAD DETAILS left gravel verge: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 
 	# Narrow solid edge lines, set slightly in from the asphalt edge.
+	stage_started_msec = Time.get_ticks_msec()
 	var right_edge_line := await _add_offset_strip(detail_points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false, terrain, half_width, road_clearance, false, true)
 	right_edge_line.name = "RightSolidEdgeLine"
+	print("STARTUP: ROAD DETAILS right edge marking: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	stage_started_msec = Time.get_ticks_msec()
 	var left_edge_line := await _add_offset_strip(detail_points, -half_width + 0.34, -half_width + 0.22, MARKING_Y, marking_material, root, true, terrain, half_width, road_clearance, false, true)
 	left_edge_line.name = "LeftSolidEdgeLine"
+	print("STARTUP: ROAD DETAILS left edge marking: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	stage_started_msec = Time.get_ticks_msec()
 	await _add_broken_center_line(detail_points, MARKING_Y, marking_material, root, terrain, road_clearance)
+	print("STARTUP: ROAD DETAILS broken centre line: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	stage_started_msec = Time.get_ticks_msec()
 	await _add_delineators(detail_points, half_width + 0.82, root, terrain)
+	print("STARTUP: ROAD DETAILS delineators: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	stage_started_msec = Time.get_ticks_msec()
 	await _add_curve_guardrails(detail_points, half_width + 2.0, root, terrain)
+	print("STARTUP: ROAD DETAILS guardrails: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	return root
 
 
