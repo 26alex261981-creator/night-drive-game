@@ -117,6 +117,11 @@ func _run() -> void:
 	print("CROSSFALL CLASS 3 (>15 deg): %.1f m (%.1f%%)." % [distances[2], 100.0 * distances[2] / maxf(total, 1.0)])
 	print("CROSSFALL MAX: %.2f deg at station %.1f m." % [maximum_angle, maximum_station])
 	print("CROSSFALL OVER-15 RUNS: %d." % runs.size())
+	if counts[2] > 0:
+		for run in runs:
+			print("CROSSFALL RESIDUAL OVER-15: %.1f-%.1f m, peak %.2f deg." % [run.start, run.end, run.peak])
+		_fail("The full road still contains %d samples above 15 degrees." % counts[2])
+		return
 	for run in runs:
 		var length := float(run.end) - float(run.start) + SAMPLE_STEP_M
 		print("CROSSFALL OVER-15: %.1f-%.1f m (length %.1f m), peak %.2f deg at %.1f m." % [run.start, run.end, length, run.peak, run.peak_station])
