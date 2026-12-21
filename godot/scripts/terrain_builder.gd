@@ -76,6 +76,7 @@ var _grade_smoothing_min_z := INF
 var _grade_smoothing_max_z := -INF
 var _factory_cut_fill_enabled := false
 var _factory_cut_fill_drainage_sign := 1.0
+var _factory_cut_fill_refined_heights: Dictionary = {}
 var _factory_cut_fill_min_x := INF
 var _factory_cut_fill_max_x := -INF
 var _factory_cut_fill_min_z := INF
@@ -204,10 +205,37 @@ func height_for_local_position(local_position: Vector3) -> float:
 ## This keeps the road and vehicle spawn heights aligned with the coarse terrain mesh,
 ## rather than with the higher-resolution raw DEM samples.
 func mesh_height_for_local_position(local_position: Vector3) -> float:
-	return _factory_cut_fill_height(
-		local_position,
-		_base_mesh_height_for_local_position(local_position)
-	)
+	var base_height := _base_mesh_height_for_local_position(local_position)
+	if not _factory_cut_fill_enabled or _factory_cut_fill_refined_heights.is_empty():
+		return _factory_cut_fill_height(local_position, base_height)
+	var px := clampf(_origin_pixel.x + local_position.x * _pixel_scale / _ground_scale, _mesh_grid_start_x, _mesh_grid_end_x)
+	var py := clampf(_origin_pixel.y + local_position.z * _pixel_scale / _ground_scale, _mesh_grid_start_y, _mesh_grid_end_y)
+	var column := clampi(floori((px - _mesh_grid_start_x) / float(PIXEL_STEP)), 0, _mesh_grid_columns - 2)
+	var row := clampi(floori((py - _mesh_grid_start_y) / float(PIXEL_STEP)), 0, _mesh_grid_rows - 2)
+	var refined_heights: PackedFloat32Array = _factory_cut_fill_refined_heights.get(Vector2i(column, row), PackedFloat32Array())
+	if refined_heights.is_empty():
+		return _factory_cut_fill_height(local_position, base_height)
+	var x0 := _mesh_grid_start_x + float(column * PIXEL_STEP)
+	var x1 := minf(x0 + float(PIXEL_STEP), _mesh_grid_end_x)
+	var y0 := _mesh_grid_start_y + float(row * PIXEL_STEP)
+	var y1 := minf(y0 + float(PIXEL_STEP), _mesh_grid_end_y)
+	var fx := clampf((px - x0) / maxf(x1 - x0, 0.001), 0.0, 1.0)
+	var fy := clampf((py - y0) / maxf(y1 - y0, 0.001), 0.0, 1.0)
+	var subdivisions := FACTORY_CUT_FILL_CELL_SUBDIVISIONS
+	var sub_x := minf(fx * float(subdivisions), float(subdivisions) - 0.0001)
+	var sub_y := minf(fy * float(subdivisions), float(subdivisions) - 0.0001)
+	var cell_x := clampi(floori(sub_x), 0, subdivisions - 1)
+	var cell_y := clampi(floori(sub_y), 0, subdivisions - 1)
+	var tx := sub_x - float(cell_x)
+	var ty := sub_y - float(cell_y)
+	var row_width := subdivisions + 1
+	var h00 := refined_heights[cell_y * row_width + cell_x]
+	var h10 := refined_heights[cell_y * row_width + cell_x + 1]
+	var h01 := refined_heights[(cell_y + 1) * row_width + cell_x]
+	var h11 := refined_heights[(cell_y + 1) * row_width + cell_x + 1]
+	if tx + ty <= 1.0:
+		return h00 + ty * (h01 - h00) + tx * (h10 - h00)
+	return h11 + (1.0 - ty) * (h10 - h11) + (1.0 - tx) * (h01 - h11)
 
 
 func _base_mesh_height_for_local_position(local_position: Vector3) -> float:
@@ -900,6 +928,8 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 				refined_cut_fill_cells += 1
 				var subdivisions := FACTORY_CUT_FILL_CELL_SUBDIVISIONS
 				var refined_base := vertices.size()
+				var refined_heights := PackedFloat32Array()
+				refined_heights.resize((subdivisions + 1) * (subdivisions + 1))
 				for sub_row in range(subdivisions + 1):
 					var fz := float(sub_row) / float(subdivisions)
 					for sub_column in range(subdivisions + 1):
@@ -922,9 +952,11 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 						var dx := (east - west) / (2.0 * normal_sample_m)
 						var dz := (south - north) / (2.0 * normal_sample_m)
 						var slope := Vector2(dx, dz).length()
+						refined_heights[sub_row * (subdivisions + 1) + sub_column] = elevation
 						vertices.append(Vector3(local_x, elevation, local_z))
 						normals.append(Vector3(-dx, 1.0, -dz).normalized())
 						colors.append(_terrain_color(elevation + _base_height, slope, local_x, local_z))
+				_factory_cut_fill_refined_heights[Vector2i(column, row)] = refined_heights
 				for sub_row in range(subdivisions):
 					for sub_column in range(subdivisions):
 						var p00 := refined_base + sub_row * (subdivisions + 1) + sub_column
