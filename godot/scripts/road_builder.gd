@@ -466,7 +466,7 @@ static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node, coll
 	var shape := CollisionShape3D.new()
 	shape.name = "CollisionShape3D"
 	var trimesh: ConcavePolygonShape3D = null
-	var source_mesh: ArrayMesh = collision_mesh if collision_mesh != null else mesh_instance.mesh
+	var source_mesh: Mesh = collision_mesh if collision_mesh != null else mesh_instance.mesh
 	if source_mesh != null:
 		trimesh = source_mesh.create_trimesh_shape() as ConcavePolygonShape3D
 		# Godot can return null for procedurally generated surfaces when its
@@ -474,8 +474,8 @@ static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node, coll
 		# list directly from the triangle arrays as a deterministic fallback.
 		if trimesh == null:
 			var faces := PackedVector3Array()
-			for surface_index in range(mesh_instance.mesh.get_surface_count()):
-				if mesh_instance.mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
+			for surface_index in range(source_mesh.get_surface_count()):
+				if source_mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
 					continue
 				var arrays := source_mesh.surface_get_arrays(surface_index)
 				var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
