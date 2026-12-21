@@ -100,12 +100,56 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 
 ## Adds collidable compacted shoulders and gravel verges, continuous edge lines,
 ## a broken centre line and roadside delineators along the canonical route.
+static func _resample_route(points: PackedVector3Array, spacing: float) -> PackedVector3Array:
+	var result := PackedVector3Array()
+	if points.size() < 2:
+		return points
+	var total_length := _total_length(points)
+	if total_length < 0.05:
+		return points
+	var step := maxf(spacing, 0.1)
+	var source_segment := 0
+	var source_start_distance := 0.0
+	var source_segment_length := Vector2(
+		points[1].x - points[0].x,
+		points[1].z - points[0].z
+	).length()
+	var distance := 0.0
+	while distance < total_length - 0.0001:
+		while source_segment < points.size() - 2 and distance > source_start_distance + source_segment_length:
+			source_start_distance += source_segment_length
+			source_segment += 1
+			source_segment_length = Vector2(
+				points[source_segment + 1].x - points[source_segment].x,
+				points[source_segment + 1].z - points[source_segment].z
+			).length()
+		var t := clampf((distance - source_start_distance) / maxf(source_segment_length, 0.0001), 0.0, 1.0)
+		result.append(points[source_segment].lerp(points[source_segment + 1], t))
+		distance = minf(distance + step, total_length)
+	while source_segment < points.size() - 2 and total_length > source_start_distance + source_segment_length:
+		source_start_distance += source_segment_length
+		source_segment += 1
+		source_segment_length = Vector2(
+			points[source_segment + 1].x - points[source_segment].x,
+			points[source_segment + 1].z - points[source_segment].z
+		).length()
+	var final_t := clampf((total_length - source_start_distance) / maxf(source_segment_length, 0.0001), 0.0, 1.0)
+	var final_point := points[source_segment].lerp(points[source_segment + 1], final_t)
+	if result.is_empty() or result[result.size() - 1].distance_to(final_point) > 0.0001:
+		result.append(final_point)
+	return result
+
+
 static func add_road_details(points: PackedVector3Array, road_width: float, parent: Node, terrain: TerrainBuilder = null, road_clearance: float = 0.035) -> Node3D:
 	var root := Node3D.new()
 	root.name = "RoadDetails"
 	parent.add_child(root)
 	if points.size() < 2:
 		return root
+	# Use the same half-metre longitudinal sampling as the asphalt builder.
+	# This keeps shoulder cross-sections aligned on sharp bends even when the
+	# canonical source route has long or unevenly spaced segments.
+	var detail_points := _resample_route(points, 0.5)
 
 	var half_width := road_width * 0.5
 	var shoulder_material := StandardMaterial3D.new()
@@ -121,19 +165,19 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	marking_material.roughness = 0.94
 
 	# The inner shoulder is compacted dark material; the outer 0.4 m blends into gravel.
-	_add_offset_strip(points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance, true, false, "RightCompactedShoulder")
-	_add_offset_strip(points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain, half_width, road_clearance, true, false, "LeftCompactedShoulder")
-	_add_offset_strip(points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain, half_width, road_clearance, true, false, "RightGravelVerge")
-	_add_offset_strip(points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true, false, "LeftGravelVerge")
+	_add_offset_strip(detail_points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance, true, false, "RightCompactedShoulder")
+	_add_offset_strip(detail_points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain, half_width, road_clearance, true, false, "LeftCompactedShoulder")
+	_add_offset_strip(detail_points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain, half_width, road_clearance, true, false, "RightGravelVerge")
+	_add_offset_strip(detail_points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true, false, "LeftGravelVerge")
 
 	# Narrow solid edge lines, set slightly in from the asphalt edge.
-	var right_edge_line := _add_offset_strip(points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false, terrain, half_width, road_clearance, false, true)
+	var right_edge_line := _add_offset_strip(detail_points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false, terrain, half_width, road_clearance, false, true)
 	right_edge_line.name = "RightSolidEdgeLine"
-	var left_edge_line := _add_offset_strip(points, -half_width + 0.34, -half_width + 0.22, MARKING_Y, marking_material, root, true, terrain, half_width, road_clearance, false, true)
+	var left_edge_line := _add_offset_strip(detail_points, -half_width + 0.34, -half_width + 0.22, MARKING_Y, marking_material, root, true, terrain, half_width, road_clearance, false, true)
 	left_edge_line.name = "LeftSolidEdgeLine"
-	_add_broken_center_line(points, MARKING_Y, marking_material, root, terrain, road_clearance)
-	_add_delineators(points, half_width + 0.82, root, terrain)
-	_add_curve_guardrails(points, half_width + 2.0, root, terrain)
+	_add_broken_center_line(detail_points, MARKING_Y, marking_material, root, terrain, road_clearance)
+	_add_delineators(detail_points, half_width + 0.82, root, terrain)
+	_add_curve_guardrails(detail_points, half_width + 2.0, root, terrain)
 	return root
 
 
