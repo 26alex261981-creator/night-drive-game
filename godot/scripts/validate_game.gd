@@ -624,6 +624,21 @@ func _run_checks() -> void:
 	if terrain_sampler == null or actual_road == null or actual_road.mesh == null:
 		_fail("Actual race scene is missing its DEM-aligned asphalt mesh.")
 		return
+	# Compare the cached sampler against the original DEM/grade-correction path
+	# at deterministic points along the actual road before trusting the fast path.
+	var sampler_test_vertices: PackedVector3Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var sampler_test_count := mini(1024, sampler_test_vertices.size())
+	var sampler_max_error := 0.0
+	for sample_index in range(sampler_test_count):
+		var vertex_index := int(float(sample_index) * float(sampler_test_vertices.size() - 1) / float(maxi(sampler_test_count - 1, 1)))
+		var sample_position := sampler_test_vertices[vertex_index]
+		var cached_height := terrain_sampler.mesh_height_for_local_position(sample_position)
+		var reference_height := terrain_sampler.mesh_height_for_local_position_reference(sample_position)
+		sampler_max_error = maxf(sampler_max_error, absf(cached_height - reference_height))
+	if sampler_max_error > 0.00001:
+		_fail("Cached DEM mesh-height sampler differs from the reference path by %.6f m." % sampler_max_error)
+		return
+	print("DEM HEIGHT CACHE: %d road samples match reference; max error %.8f m." % [sampler_test_count, sampler_max_error])
 	var asphalt_material := actual_road.material_override as StandardMaterial3D
 	if asphalt_material == null or asphalt_material.cull_mode != BaseMaterial3D.CULL_DISABLED:
 		_fail("Asphalt material must render from either side to prevent disappearing road surfaces.")
