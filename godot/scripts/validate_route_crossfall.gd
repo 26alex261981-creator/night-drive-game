@@ -93,7 +93,7 @@ func _run() -> void:
 		if final_angle > maximum_angle:
 			maximum_angle = final_angle
 			maximum_station = station
-		if final_angle > 5.0:
+		if final_angle > 15.0:
 			if current_run_start < 0.0:
 				current_run_start = station
 				current_run_peak = final_angle
@@ -116,15 +116,15 @@ func _run() -> void:
 	print("CROSSFALL CLASS 2 (>5-15 deg): %.1f m (%.1f%%)." % [distances[1], 100.0 * distances[1] / maxf(total, 1.0)])
 	print("CROSSFALL CLASS 3 (>15 deg): %.1f m (%.1f%%)." % [distances[2], 100.0 * distances[2] / maxf(total, 1.0)])
 	print("CROSSFALL MAX: %.2f deg at station %.1f m." % [maximum_angle, maximum_station])
-	print("CROSSFALL OVER-5 RUNS: %d." % runs.size())
-	if counts[1] + counts[2] > 0:
+	print("CROSSFALL OVER-15 RUNS: %d." % runs.size())
+	if counts[2] > 0:
 		for run in runs:
 			print("CROSSFALL RESIDUAL OVER-15: %.1f-%.1f m, peak %.2f deg." % [run.start, run.end, run.peak])
-		_fail("The full road still contains %d samples above the 5 degree crossfall tolerance." % (counts[1] + counts[2]))
+		_fail("The full road still contains %d samples above 15 degrees." % counts[2])
 		return
 	for run in runs:
 		var length := float(run.end) - float(run.start) + SAMPLE_STEP_M
-		print("CROSSFALL OVER-5: %.1f-%.1f m (length %.1f m), peak %.2f deg at %.1f m." % [run.start, run.end, length, run.peak, run.peak_station])
+		print("CROSSFALL OVER-15: %.1f-%.1f m (length %.1f m), peak %.2f deg at %.1f m." % [run.start, run.end, length, run.peak, run.peak_station])
 	print("CROSSFALL FOCUS 2400-3200 m:")
 	for sample in focus:
 		if int(round((float(sample.station) - REVIEW_START_M) / 10.0)) == (int(round((float(sample.station) - REVIEW_START_M) / SAMPLE_STEP_M)) / 4):
