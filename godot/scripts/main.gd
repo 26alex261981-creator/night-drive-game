@@ -45,6 +45,7 @@ func _ready() -> void:
 		return
 
 	var route_data: Vector2 = route_bundle.get("origin", Vector2.ZERO)
+	set_meta("route_origin", route_data)
 	_terrain_builder = TerrainBuilder.new()
 	var terrain_builder := _terrain_builder
 	await _set_startup_stage("Загрузка высот DEM…", 0.12)
