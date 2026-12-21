@@ -354,74 +354,23 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 				_factory_cut_fill_segment_spatial_index[cell] = bucket
 		indexed_route_distance += route_segment_length
 
-	# The road must be engineered wherever the DEM creates excessive
-	# transverse slope across the 6 m carriageway. Discover those stretches
-	# from the source DEM instead of maintaining a hand-picked list of only
-	# the most extreme (>15 degree) sections. The 200 m factory reference
-	# remains a fixed regression target.
+	# Keep the proven 200 m factory trial unchanged. Extend the same cut/fill
+	# method to every other sustained >15 degree crossfall found by the full
+	# route survey. Short isolated DEM spikes are included but use a shorter
+	# tie-in so they do not create a broad terrain scar.
 	var sections: Array[Dictionary] = [
-		{"start": FACTORY_CUT_FILL_START_M, "end": FACTORY_CUT_FILL_END_M, "fade": FACTORY_CUT_FILL_FADE_M, "label": "factory 200 m reference"}
+		{"start": 1320.0, "end": 1422.5, "fade": 12.0, "label": "north approach"},
+		{"start": 1452.5, "end": 1452.5, "fade": 2.0, "label": "isolated DEM peak"},
+		{"start": 1857.5, "end": 1960.0, "fade": 12.0, "label": "upper descent"},
+		{"start": 1995.0, "end": 2065.0, "fade": 12.0, "label": "middle descent"},
+		{"start": 2165.0, "end": 2257.5, "fade": 12.0, "label": "lower descent"},
+		{"start": 2405.0, "end": 2412.5, "fade": 2.0, "label": "short ridge"},
+		{"start": 2452.5, "end": 2487.5, "fade": 8.0, "label": "ridge approach"},
+		{"start": 2542.5, "end": 2677.5, "fade": 3.0, "label": "factory approach"},
+		{"start": FACTORY_CUT_FILL_START_M, "end": FACTORY_CUT_FILL_END_M, "fade": FACTORY_CUT_FILL_FADE_M, "label": "factory 200 m reference"},
+		{"start": 2895.0, "end": 3377.5, "fade": 3.0, "label": "factory exit and long descent"},
+		{"start": 4567.5, "end": 4582.5, "fade": 4.0, "label": "southern descent"}
 	]
-	var crossfall_survey_step := 2.5
-	var crossfall_start_threshold_deg := 4.0
-	var crossfall_continue_threshold_deg := 3.0
-	var crossfall_run_start := -1.0
-	var crossfall_run_end := -1.0
-	var crossfall_run_sign := 0.0
-	var survey_station := 0.0
-	while survey_station <= indexed_route_distance + 0.001:
-		var survey_center := _sample_horizontal_route(route_points, survey_station)
-		var survey_before := _sample_horizontal_route(route_points, maxf(survey_station - 2.0, 0.0))
-		var survey_after := _sample_horizontal_route(route_points, minf(survey_station + 2.0, indexed_route_distance))
-		var survey_tangent := survey_after - survey_before
-		survey_tangent.y = 0.0
-		var raw_crossfall_angle := 0.0
-		var raw_crossfall_sign := 1.0
-		if survey_tangent.length_squared() > 0.0001:
-			var survey_side := Vector3(-survey_tangent.normalized().z, 0.0, survey_tangent.normalized().x)
-			var survey_left_height := _base_mesh_height_for_local_position_from_dem(survey_center - survey_side * 3.0)
-			var survey_right_height := _base_mesh_height_for_local_position_from_dem(survey_center + survey_side * 3.0)
-			var cross_delta := survey_right_height - survey_left_height
-			raw_crossfall_angle = rad_to_deg(atan(absf(cross_delta) / 6.0))
-			raw_crossfall_sign = 1.0 if cross_delta >= 0.0 else -1.0
-		var in_factory_reference := (
-			survey_station >= FACTORY_CUT_FILL_START_M - FACTORY_CUT_FILL_FADE_M and
-			survey_station <= FACTORY_CUT_FILL_END_M + FACTORY_CUT_FILL_FADE_M
-		)
-		var threshold := crossfall_continue_threshold_deg if crossfall_run_start >= 0.0 else crossfall_start_threshold_deg
-		var crossfall_is_active := raw_crossfall_angle >= threshold and not in_factory_reference
-		if crossfall_is_active:
-			if crossfall_run_start >= 0.0 and raw_crossfall_sign != crossfall_run_sign:
-				if crossfall_run_end - crossfall_run_start >= 5.0:
-					sections.append({
-						"start": crossfall_run_start, "end": crossfall_run_end,
-						"fade": 12.0, "label": "auto crossfall %.1f-%.1f m" % [crossfall_run_start, crossfall_run_end],
-						"drainage_sign": crossfall_run_sign
-					})
-				crossfall_run_start = -1.0
-				crossfall_run_end = -1.0
-			if crossfall_run_start < 0.0:
-				crossfall_run_start = survey_station
-				crossfall_run_sign = raw_crossfall_sign
-			crossfall_run_end = survey_station
-		elif crossfall_run_start >= 0.0 and survey_station - crossfall_run_end > 10.0:
-			if crossfall_run_end - crossfall_run_start >= 5.0:
-				sections.append({
-					"start": crossfall_run_start, "end": crossfall_run_end,
-					"fade": 12.0, "label": "auto crossfall %.1f-%.1f m" % [crossfall_run_start, crossfall_run_end],
-					"drainage_sign": crossfall_run_sign
-				})
-			crossfall_run_start = -1.0
-			crossfall_run_end = -1.0
-			crossfall_run_sign = 0.0
-		survey_station += crossfall_survey_step
-	if crossfall_run_start >= 0.0 and crossfall_run_end - crossfall_run_start >= 5.0:
-		sections.append({
-			"start": crossfall_run_start, "end": crossfall_run_end,
-			"fade": 12.0, "label": "auto crossfall %.1f-%.1f m" % [crossfall_run_start, crossfall_run_end],
-			"drainage_sign": crossfall_run_sign
-		})
-	print("CUT-FILL AUTO SURVEY: generated %d sections from source-DEM crossfall above %.1f deg (2.5 m samples)." % [sections.size() - 1, crossfall_start_threshold_deg])
 
 	for section in sections:
 		var section_start := float(section.start)
@@ -430,25 +379,23 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		var bounds := _route_bounds_for_interval(route_points, section_start - section_fade, section_end + section_fade)
 		if not bounds.has_area():
 			continue
-		var drainage_sign := float(section.get("drainage_sign", 0.0))
-		if not section.has("drainage_sign"):
-			var crossfall_direction_sum := 0.0
-			var direction_sample_count := 0
-			var direction_station := section_start + minf(10.0, maxf((section_end - section_start) * 0.25, 0.5))
-			while direction_station <= section_end - minf(10.0, maxf((section_end - section_start) * 0.25, 0.5)):
-				var center := _sample_horizontal_route(route_points, direction_station)
-				var before := _sample_horizontal_route(route_points, maxf(direction_station - 2.0, 0.0))
-				var after := _sample_horizontal_route(route_points, direction_station + 2.0)
-				var tangent := after - before
-				tangent.y = 0.0
-				if tangent.length_squared() > 0.0001:
-					var side := Vector3(-tangent.normalized().z, 0.0, tangent.normalized().x)
-					var left_height := _base_mesh_height_for_local_position_from_dem(center - side * 3.0)
-					var right_height := _base_mesh_height_for_local_position_from_dem(center + side * 3.0)
-					crossfall_direction_sum += right_height - left_height
-					direction_sample_count += 1
-				direction_station += 5.0
-			drainage_sign = 1.0 if crossfall_direction_sum >= 0.0 else -1.0
+		var crossfall_direction_sum := 0.0
+		var direction_sample_count := 0
+		var direction_station := section_start + minf(10.0, maxf((section_end - section_start) * 0.25, 0.5))
+		while direction_station <= section_end - minf(10.0, maxf((section_end - section_start) * 0.25, 0.5)):
+			var center := _sample_horizontal_route(route_points, direction_station)
+			var before := _sample_horizontal_route(route_points, maxf(direction_station - 2.0, 0.0))
+			var after := _sample_horizontal_route(route_points, direction_station + 2.0)
+			var tangent := after - before
+			tangent.y = 0.0
+			if tangent.length_squared() > 0.0001:
+				var side := Vector3(-tangent.normalized().z, 0.0, tangent.normalized().x)
+				var left_height := _base_mesh_height_for_local_position_from_dem(center - side * 12.0)
+				var right_height := _base_mesh_height_for_local_position_from_dem(center + side * 12.0)
+				crossfall_direction_sum += right_height - left_height
+				direction_sample_count += 1
+			direction_station += 10.0
+		var drainage_sign := 1.0 if crossfall_direction_sum >= 0.0 else -1.0
 		section["drainage_sign"] = drainage_sign
 		section["min_x"] = float(bounds.position.x) - FACTORY_CUT_FILL_OUTER_WIDTH_M - FACTORY_CUT_FILL_REFINE_MARGIN_M
 		section["max_x"] = float(bounds.end.x) + FACTORY_CUT_FILL_OUTER_WIDTH_M + FACTORY_CUT_FILL_REFINE_MARGIN_M
@@ -459,9 +406,10 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		_factory_cut_fill_max_x = maxf(_factory_cut_fill_max_x, float(section.max_x))
 		_factory_cut_fill_min_z = minf(_factory_cut_fill_min_z, float(section.min_z))
 		_factory_cut_fill_max_z = maxf(_factory_cut_fill_max_z, float(section.max_z))
-		print("CUT-FILL SECTION: %s %.1f-%.1f m, fade %.1f m, target crossfall 2.0%%, stable downhill side=%s." % [
+		print("CUT-FILL SECTION: %s %.1f-%.1f m, fade %.1f m, target crossfall 2.0%%, stable downhill side=%s (mean cross-slope=%+.2f m)." % [
 			section.label, section_start, section_end, section_fade,
-			"left" if drainage_sign > 0.0 else "right"
+			"left" if drainage_sign > 0.0 else "right",
+			crossfall_direction_sum / maxf(float(direction_sample_count), 1.0)
 		])
 
 	_factory_cut_fill_enabled = not _factory_cut_fill_sections.is_empty()
@@ -882,14 +830,11 @@ func _terrain_color(height: float, slope: float, local_x: float, local_z: float)
 	return Color(color.r, color.g, color.b, stone_mask)
 
 func _configure_cement_plant_grade_smoothing(_route_points: PackedVector3Array) -> void:
-	# The canonical longitudinal profile comes from the original DEM/route
-	# samples and must never be smoothed by the crossfall correction system.
-	# Keep this setup hook as an explicit diagnostic so accidental re-enabling
-	# of longitudinal edits is visible in startup logs.
+	# Preserve original route elevations. Only transverse cut/fill is allowed.
 	_grade_smoothing_ready = false
 	_grade_smoothing_distances.clear()
 	_grade_smoothing_corrections.clear()
-	print("CEMENT PLANT ROAD PROFILE: original longitudinal DEM profile preserved; longitudinal smoothing disabled.")
+	print("LONGITUDINAL PROFILE: source elevations preserved; grade smoothing disabled.")
 
 func _sample_horizontal_route(points: PackedVector3Array, target_distance: float) -> Vector3:
 	var remaining := maxf(target_distance, 0.0)
@@ -905,9 +850,6 @@ func _sample_horizontal_route(points: PackedVector3Array, target_distance: float
 	return points[points.size() - 1]
 
 func _grade_correction_for_local_position(_local_position: Vector3) -> float:
-	# Crossfall engineering is handled exclusively by _factory_cut_fill_height.
-	# This function intentionally returns zero to preserve every original
-	# longitudinal elevation sample along the route.
 	return 0.0
 
 func _create_mesh(parent: Node) -> MeshInstance3D:
