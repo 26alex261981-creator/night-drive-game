@@ -368,11 +368,10 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
 	if create_collision and visual_mesh != null and visual_mesh.get_surface_count() > 0:
-		# Collision keeps the same DEM sampling and midpoint refinement, but uses
-		# half the longitudinal density and one cross strip. Visual detail remains
-		# untouched; this reduces trimesh size and startup cost by about 4x.
-		var collision_mesh := _build_offset_strip_mesh(points, inner_offset, outer_offset, y_offset, reverse, terrain, road_edge_offset, road_clearance, follow_road_surface, 0.5, 1)
-		add_mesh_collision(mesh_instance, parent, collision_mesh)
+		# Build collision from the exact rendered shoulder surface. A separately
+		# coarsened mesh can leave narrow gaps on bends where the DEM facets change;
+		# reusing the visual mesh guarantees the visible verge and its collider agree.
+		add_mesh_collision(mesh_instance, parent)
 	return mesh_instance
 
 static func _total_length(points: PackedVector3Array) -> float:
