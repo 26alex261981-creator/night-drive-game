@@ -660,16 +660,17 @@ func _run_checks() -> void:
 		_fail("Race road markings container is missing.")
 		return
 	var race_centre_line := race_road_details.find_child("BrokenCentreLine", true, false) as MeshInstance3D
-	var race_left_edge_line := race_road_details.find_child("LeftSolidEdgeLine", true, false) as MeshInstance3D
-	var race_right_edge_line := race_road_details.find_child("RightSolidEdgeLine", true, false) as MeshInstance3D
-	if race_centre_line == null or race_centre_line.mesh == null or race_left_edge_line == null or race_left_edge_line.mesh == null or race_right_edge_line == null or race_right_edge_line.mesh == null:
-		_fail("Broken centre line and both solid road-edge markings must be present.")
+	if race_centre_line == null or race_centre_line.mesh == null or race_centre_line.mesh.get_surface_count() == 0:
+		_fail("The central broken road marking must be present.")
+		return
+	if race_road_details.find_child("LeftSolidEdgeLine", true, false) != null or race_road_details.find_child("RightSolidEdgeLine", true, false) != null:
+		_fail("Side road-edge markings must remain omitted from the race scene.")
 		return
 	var asphalt_uvs: PackedVector2Array = actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
 	if asphalt_uvs.is_empty() or asphalt_uvs.size() != actual_road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size():
 		_fail("Race asphalt texture UVs are missing or do not match the road vertices.")
 		return
-	print("ASPHALT MATERIAL: seamless aggregate, subtle hairline cracks, continuous UVs and three road-marking runs verified.")
+	print("ASPHALT MATERIAL: seamless aggregate, subtle hairline cracks, continuous UVs and centre-only road marking verified.")
 	if not actual_road.visible or asphalt_material.shading_mode != BaseMaterial3D.SHADING_MODE_PER_PIXEL or not asphalt_material.normal_enabled or asphalt_material.normal_texture == null:
 		_fail("Asphalt must use lit PBR shading and a generated surface normal map on the mobile renderer.")
 		return
