@@ -27,6 +27,42 @@ func _run() -> void:
 		return
 
 	var total := _route_length(route)
+	var target_sections: Array[Dictionary] = [
+		{"start": 1320.0, "end": 1422.5, "label": "north approach"},
+		{"start": 1452.5, "end": 1452.5, "label": "isolated DEM peak"},
+		{"start": 1857.5, "end": 1960.0, "label": "upper descent"},
+		{"start": 1995.0, "end": 2065.0, "label": "middle descent"},
+		{"start": 2165.0, "end": 2257.5, "label": "lower descent"},
+		{"start": 2405.0, "end": 2412.5, "label": "short ridge"},
+		{"start": 2452.5, "end": 2487.5, "label": "ridge approach"},
+		{"start": 2542.5, "end": 2677.5, "label": "factory approach"},
+		{"start": 2685.0, "end": 2885.0, "label": "factory reference"},
+		{"start": 2895.0, "end": 3377.5, "label": "factory exit"},
+		{"start": 4567.5, "end": 4582.5, "label": "southern descent"}
+	]
+	var target_maximum_final := 0.0
+	for section in target_sections:
+		var raw_maximum := 0.0
+		var final_maximum := 0.0
+		var sample_station := float(section.start)
+		while sample_station <= float(section.end) + 0.001:
+			var center := _sample_route_at_distance(route, sample_station)
+			var tangent := _route_tangent(route, sample_station)
+			var side := Vector3(-tangent.z, 0.0, tangent.x)
+			var left := center - side * CROSS_SECTION_HALF_WIDTH_M
+			var right := center + side * CROSS_SECTION_HALF_WIDTH_M
+			var raw_delta := absf(terrain._base_mesh_height_for_local_position(left) - terrain._base_mesh_height_for_local_position(right))
+			var final_delta := absf(terrain.mesh_height_for_local_position(left) - terrain.mesh_height_for_local_position(right))
+			raw_maximum = maxf(raw_maximum, rad_to_deg(atan(raw_delta / ROAD_WIDTH_M)))
+			final_maximum = maxf(final_maximum, rad_to_deg(atan(final_delta / ROAD_WIDTH_M)))
+			sample_station += SAMPLE_STEP_M
+		target_maximum_final = maxf(target_maximum_final, final_maximum)
+		print("CUT-FILL VERIFY %s %.1f-%.1f m: raw max %.2f deg -> final max %.2f deg." % [section.label, section.start, section.end, raw_maximum, final_maximum])
+		if final_maximum > 5.0:
+			_fail("Target section %s remains above the 5 degree design tolerance (%.2f deg)." % [section.label, final_maximum])
+			return
+	print("CUT-FILL ALL TARGET SECTIONS PASSED: max final crossfall %.2f deg." % target_maximum_final)
+
 	var counts := [0, 0, 0]
 	var distances := [0.0, 0.0, 0.0]
 	var maximum_angle := 0.0
