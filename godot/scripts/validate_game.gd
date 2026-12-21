@@ -1363,6 +1363,18 @@ func _run_checks() -> void:
 			ai_min_uprightness = minf(ai_min_uprightness, honda_rival.global_basis.y.dot(Vector3.UP))
 			for wheel in honda_rival.wheel_array:
 				ai_max_lateral_slip = maxf(ai_max_lateral_slip, absf(wheel.slip_vector.x))
+		if frame_index % 60 == 0:
+			var diagnostic_target: Vector3 = race.call("_sample_route", live_route, route_ai_driver.progress_distance)
+			var diagnostic_error := Vector2(honda_rival.global_position.x - diagnostic_target.x, honda_rival.global_position.z - diagnostic_target.z).length()
+			var diagnostic_forward := -honda_rival.global_basis.z
+			var diagnostic_tangent: Vector3 = route_ai_driver._route_tangent(route_ai_driver.progress_distance)
+			var diagnostic_heading_dot := diagnostic_forward.dot(diagnostic_tangent) if diagnostic_tangent.length_squared() > 0.0001 else 0.0
+			print("GEVP AI TRACE t=%.1fs progress=%.1fm error=%.2fm speed=%.1fkm/h steer=%.3f throttle=%.3f brake=%.3f heading_dot=%.3f position=%s." % [
+				float(frame_index) / 60.0, route_ai_driver.progress_distance - ai_start_distance,
+				diagnostic_error, honda_rival.linear_velocity.length() * 3.6,
+				honda_rival.ai_steer, honda_rival.ai_throttle, honda_rival.ai_brake,
+				diagnostic_heading_dot, str(honda_rival.global_position)
+			])
 	var ai_progress := route_ai_driver.progress_distance - ai_start_distance
 	var ai_final_contacts := honda_rival.get_wheel_contact_count()
 	var ai_final_uprightness := honda_rival.global_basis.y.dot(Vector3.UP)
