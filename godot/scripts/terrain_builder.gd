@@ -76,6 +76,11 @@ var _grade_smoothing_min_z := INF
 var _grade_smoothing_max_z := -INF
 var _factory_cut_fill_enabled := false
 var _factory_cut_fill_sections: Array[Dictionary] = []
+var _factory_cut_fill_segment_starts := PackedVector3Array()
+var _factory_cut_fill_segment_ends := PackedVector3Array()
+var _factory_cut_fill_segment_distances := PackedFloat32Array()
+var _factory_cut_fill_segment_lengths := PackedFloat32Array()
+var _factory_cut_fill_segment_spatial_index: Dictionary = {}
 var _factory_cut_fill_refined_heights: Dictionary = {}
 var _factory_cut_fill_min_x := INF
 var _factory_cut_fill_max_x := -INF
@@ -310,8 +315,41 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 	_factory_cut_fill_max_x = -INF
 	_factory_cut_fill_min_z = INF
 	_factory_cut_fill_max_z = -INF
-	if route_points.size() < 2 or _grade_smoothing_segment_starts.is_empty():
+	_factory_cut_fill_segment_starts.clear()
+	_factory_cut_fill_segment_ends.clear()
+	_factory_cut_fill_segment_distances.clear()
+	_factory_cut_fill_segment_lengths.clear()
+	_factory_cut_fill_segment_spatial_index.clear()
+	if route_points.size() < 2:
 		return
+
+	# Build a dedicated full-route spatial index. The older grade-smoothing
+	# index intentionally covers only the cement-plant area and cannot serve
+	# cut/fill sections elsewhere on the route.
+	var indexed_route_distance := 0.0
+	for route_index in range(route_points.size() - 1):
+		var route_a := route_points[route_index]
+		var route_b := route_points[route_index + 1]
+		var route_segment_length := Vector2(route_b.x - route_a.x, route_b.z - route_a.z).length()
+		if route_segment_length < 0.01:
+			indexed_route_distance += route_segment_length
+			continue
+		_factory_cut_fill_segment_starts.append(route_a)
+		_factory_cut_fill_segment_ends.append(route_b)
+		_factory_cut_fill_segment_distances.append(indexed_route_distance)
+		_factory_cut_fill_segment_lengths.append(route_segment_length)
+		var segment_index := _factory_cut_fill_segment_starts.size() - 1
+		var expanded_min := Vector2(minf(route_a.x, route_b.x), minf(route_a.z, route_b.z)) - Vector2.ONE * FACTORY_CUT_FILL_OUTER_WIDTH_M
+		var expanded_max := Vector2(maxf(route_a.x, route_b.x), maxf(route_a.z, route_b.z)) + Vector2.ONE * FACTORY_CUT_FILL_OUTER_WIDTH_M
+		var min_cell := Vector2i(floori(expanded_min.x / GRADE_SEGMENT_INDEX_CELL_SIZE), floori(expanded_min.y / GRADE_SEGMENT_INDEX_CELL_SIZE))
+		var max_cell := Vector2i(floori(expanded_max.x / GRADE_SEGMENT_INDEX_CELL_SIZE), floori(expanded_max.y / GRADE_SEGMENT_INDEX_CELL_SIZE))
+		for cell_x in range(min_cell.x, max_cell.x + 1):
+			for cell_z in range(min_cell.y, max_cell.y + 1):
+				var cell := Vector2i(cell_x, cell_z)
+				var bucket: Array = _factory_cut_fill_segment_spatial_index.get(cell, [])
+				bucket.append(segment_index)
+				_factory_cut_fill_segment_spatial_index[cell] = bucket
+		indexed_route_distance += route_segment_length
 
 	# Keep the proven 200 m factory trial unchanged. Extend the same cut/fill
 	# method to every other sustained >15 degree crossfall found by the full
@@ -420,15 +458,15 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 		floori(local_position.x / GRADE_SEGMENT_INDEX_CELL_SIZE),
 		floori(local_position.z / GRADE_SEGMENT_INDEX_CELL_SIZE)
 	)
-	var candidate_segments: Array = _grade_smoothing_segment_spatial_index.get(query_cell, [])
+	var candidate_segments: Array = _factory_cut_fill_segment_spatial_index.get(query_cell, [])
 	var nearest_distance := INF
 	var nearest_route_distance := -1.0
 	var nearest_center := Vector3.ZERO
 	var nearest_side := Vector3.ZERO
 	for segment_value in candidate_segments:
 		var segment_index := int(segment_value)
-		var a := _grade_smoothing_segment_starts[segment_index]
-		var b := _grade_smoothing_segment_ends[segment_index]
+		var a := _factory_cut_fill_segment_starts[segment_index]
+		var b := _factory_cut_fill_segment_ends[segment_index]
 		var segment := Vector2(b.x - a.x, b.z - a.z)
 		var length_squared := segment.length_squared()
 		if length_squared < 0.0001:
@@ -439,7 +477,7 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 		var lateral_distance := Vector2(local_position.x - closest.x, local_position.z - closest.z).length()
 		if lateral_distance < nearest_distance:
 			nearest_distance = lateral_distance
-			nearest_route_distance = _grade_smoothing_segment_distances[segment_index] + t * _grade_smoothing_segment_lengths[segment_index]
+			nearest_route_distance = _factory_cut_fill_segment_distances[segment_index] + t * _factory_cut_fill_segment_lengths[segment_index]
 			nearest_center = closest
 			var tangent := Vector3(segment.x, 0.0, segment.y).normalized()
 			nearest_side = Vector3(-tangent.z, 0.0, tangent.x)
