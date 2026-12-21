@@ -22,7 +22,7 @@
 - `godot/project.godot`, `godot/export_presets.cfg`, `godot/scenes/`;
 - `godot/scripts/` — игровые скрипты и runtime-валидаторы;
 - `godot/assets/vehicles/` — утверждённые GLB и манифест моделей;
-- `godot/audio/engines/` — OGG циклы двигателей;
+- `godot/audio/engines/` — генерируемые WAV-петли холостого хода из оригинальных записей;
 - `godot/assets/ui/` — меню и загрузочная заставка;
 - `godot/data/dem/` — все DEM PNG тайлы и manifest;
 - `godot/data/nakhodka-roads.geojson`, `godot/data/nakhodka-buildings.geojson`;
@@ -32,7 +32,7 @@
 
 ## 3. Не-runtime и архив
 - `archive/legacy-procedural/` — прежние процедурные машины; не подключать в live-сцены.
-- Корневые WAV — оригинальные пользовательские записи; игровые версии — OGG в `godot/audio/engines/`.
+- Корневые WAV — оригинальные пользовательские записи; игровые idle-петли генерируются `tools/prepare_engine_audio.py` в WAV перед импортом Godot/Android-сборкой. Старые OGG не считать источником актуального звука двигателя.
 - `tools/` — генераторы/валидаторы/утилиты разработки.
 - Документация `CURRENT/`, `PROJECT_STATUS.md`, README и notices не входят в runtime.
 - Не перемещать активные файлы ради визуального порядка, если это ломает Godot resource paths. Для порядка использовать документацию и манифест, не менять пути без массового обновления ссылок и проверки импорта.
