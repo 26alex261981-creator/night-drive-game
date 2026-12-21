@@ -45,6 +45,12 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 	path_material.roughness = 1.0
 
 	var built := 0
+	# Cache the origin-side Mercator projection constants once. The old helper
+	# recalculated origin latitude trigonometry/logarithms for every OSM vertex.
+	var road_origin_lat := deg_to_rad(clampf(origin_lat, -85.0, 85.0))
+	var road_ground_scale := cos(road_origin_lat)
+	var road_origin_mercator_y := EARTH_RADIUS * log(tan(PI * 0.25 + road_origin_lat * 0.5))
+	var road_lon_scale := EARTH_RADIUS * road_ground_scale * PI / 180.0
 	var road_feature_index := 0
 	for feature in parsed.get("features", []):
 		road_feature_index += 1
@@ -65,8 +71,17 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 		for coordinate in coordinates:
 			if not coordinate is Array or coordinate.size() < 2:
 				continue
-			var local := _geo_to_local(float(coordinate[0]), float(coordinate[1]), origin_lon, origin_lat)
-			local.y = terrain.height_for_local_position(local) + 0.045
+			var longitude := float(coordinate[0])
+			var latitude := deg_to_rad(clampf(float(coordinate[1]), -85.0, 85.0))
+			var mercator_y := EARTH_RADIUS * log(tan(PI * 0.25 + latitude * 0.5))
+			# build_road() resamples the strip and overwrites every generated
+			# vertex height with mesh_height_for_local_position(). The input Y
+			# value is therefore unused; skip a redundant raw-DEM lookup here.
+			var local := Vector3(
+				(longitude - origin_lon) * road_lon_scale,
+				0.0,
+				-(mercator_y - road_origin_mercator_y) * road_ground_scale
+			)
 			points.append(local)
 		if points.size() < 2:
 			continue
