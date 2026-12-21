@@ -30,7 +30,9 @@ var _startup_started_msec := 0
 
 func _ready() -> void:
 	_startup_started_msec = Time.get_ticks_msec()
+	var loading_screen_started_msec := Time.get_ticks_msec()
 	_create_startup_loading_screen()
+	_log_startup("DONE LOADING SCREEN SETUP: %.2f s" % (float(Time.get_ticks_msec() - loading_screen_started_msec) / 1000.0))
 	await _set_startup_stage("Подготовка окружения…", 0.03)
 	var stage_started_msec := Time.get_ticks_msec()
 	_setup_environment()
@@ -100,7 +102,7 @@ func _ready() -> void:
 
 	var context_started_msec := Time.get_ticks_msec()
 	var context_result := await NakhodkaContextBuilder.build_context(
-		float(route_data.x), float(route_data.y), terrain_builder, self, route_points
+		float(route_data.x), float(route_data.y), terrain_builder, self, route_points, asphalt
 	)
 	_log_startup("DONE CONTEXT: %.2f s" % (float(Time.get_ticks_msec() - context_started_msec) / 1000.0))
 	if not context_result.get("ok", false):
@@ -109,7 +111,9 @@ func _ready() -> void:
 		print("Loaded local mapped context: %d road/path segments, %d buildings, %d trees, %d grass tufts, %d shrubs and %d collidable rock outcrops." % [int(context_result.get("segments", 0)), int(context_result.get("buildings", 0)), int(context_result.get("vegetation", 0)), int(context_result.get("grass", 0)), int(context_result.get("shrubs", 0)), int(context_result.get("rocks", 0))])
 
 	await _set_startup_stage("Завершение загрузки…", 0.97)
+	stage_started_msec = Time.get_ticks_msec()
 	_show_vehicle_selection()
+	_log_startup("DONE VEHICLE SELECTION UI: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	if is_instance_valid(_loading_layer):
 		_loading_layer.queue_free()
 		_loading_layer = null
@@ -249,7 +253,9 @@ func _show_vehicle_selection() -> void:
 	add_child(_selection_layer)
 
 	# Load the uploaded splash PNG; the legacy base64 artwork remains a fallback.
+	var splash_started_msec := Time.get_ticks_msec()
 	var splash_texture := _load_splash_texture()
+	_log_startup("DONE SPLASH IMAGE LOAD/DECODE: %.2f s" % (float(Time.get_ticks_msec() - splash_started_msec) / 1000.0))
 	if splash_texture != null:
 		var splash := TextureRect.new()
 		splash.name = "NakhodkaSplashBackground"
