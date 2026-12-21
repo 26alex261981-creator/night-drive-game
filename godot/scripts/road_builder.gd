@@ -454,38 +454,45 @@ static func _sample_offset_strip_section(center: Vector3, side: Vector3, offsets
 static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, reverse: bool, terrain: TerrainBuilder, road_edge_offset: float, road_clearance: float, follow_road_surface: bool, longitudinal_step: float, cross_section_subdivisions: int, parent: Node) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# Midpoint and centre samples keep each patch close to the DEM's piecewise
-	# triangular facets, even when the collision grid is coarser than the visual mesh.
-	# Build each cross-section once and carry its end samples into the next
-	# longitudinal subdivision. This preserves every vertex and triangle while
-	# avoiding repeated DEM queries at shared section boundaries.
-	var cross_count := maxi(cross_section_subdivisions, 1)
-	var offsets: Array[float] = []
-	for cross_index in range(cross_count):
-		var cross_t0 := float(cross_index) / float(cross_count)
-		var cross_t1 := float(cross_index + 1) / float(cross_count)
-		var offset_inner := lerpf(inner_offset, outer_offset, cross_t0)
-		var offset_outer := lerpf(inner_offset, outer_offset, cross_t1)
-		offsets.append(offset_inner)
-		offsets.append((offset_inner + offset_outer) * 0.5)
-		if cross_index == cross_count - 1:
-			offsets.append(offset_outer)
+	# The DEM's refined facets are especially tight around the northern ridge.
+	# Increase shoulder tessellation only across the diagnosed 1380-1470 m
+	# corridor; this avoids changing the rest of the road or multiplying the
+	# full-route shoulder mesh size.
+	var base_cross_count := maxi(cross_section_subdivisions, 1)
+	var accumulated_distance := 0.0
 	for i in range(points.size() - 1):
-		var tangent := _segment_tangent(points, i)
-		if tangent.length_squared() < 0.0001:
-			continue
-		var side := Vector3(-tangent.z, 0.0, tangent.x)
 		var segment_start := points[i]
 		var segment_end := points[i + 1]
 		var segment_length := Vector2(segment_end.x - segment_start.x, segment_end.z - segment_start.z).length()
-		var subdivisions := maxi(1, int(ceil(segment_length / longitudinal_step)))
-		var start_samples := _sample_offset_strip_section(segment_start, side, offsets, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+		var segment_mid_distance := accumulated_distance + segment_length * 0.5
+		var refine_dem_facets := terrain != null and segment_mid_distance >= 1380.0 and segment_mid_distance <= 1470.0
+		var refinement_factor := 4 if refine_dem_facets else 1
+		var cross_count := base_cross_count * refinement_factor
+		var segment_step := longitudinal_step / float(refinement_factor)
+		var tangent := _segment_tangent(points, i)
+		if tangent.length_squared() < 0.0001:
+			accumulated_distance += segment_length
+			continue
+		var side := Vector3(-tangent.z, 0.0, tangent.x)
+		var offsets: Array[float] = []
+		for cross_index in range(cross_count):
+			var cross_t0 := float(cross_index) / float(cross_count)
+			var cross_t1 := float(cross_index + 1) / float(cross_count)
+			var offset_inner := lerpf(inner_offset, outer_offset, cross_t0)
+			var offset_outer := lerpf(inner_offset, outer_offset, cross_t1)
+			offsets.append(offset_inner)
+			offsets.append((offset_inner + offset_outer) * 0.5)
+			if cross_index == cross_count - 1:
+				offsets.append(offset_outer)
+		var subdivisions := maxi(1, int(ceil(segment_length / maxf(segment_step, 0.025))))
 		for subdivision in range(subdivisions):
 			var t0 := float(subdivision) / float(subdivisions)
 			var t1 := float(subdivision + 1) / float(subdivisions)
 			var t_mid := (t0 + t1) * 0.5
 			var longitudinal_mid := segment_start.lerp(segment_end, t_mid)
+			var start_point := segment_start.lerp(segment_end, t0)
 			var end_point := segment_start.lerp(segment_end, t1)
+			var start_samples := _sample_offset_strip_section(start_point, side, offsets, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
 			var end_samples := _sample_offset_strip_section(end_point, side, offsets, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
 			var mid_samples := _sample_offset_strip_section(longitudinal_mid, side, offsets, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
 			for cross_index in range(cross_count):
@@ -503,7 +510,7 @@ static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: f
 				_append_quad(surface, mid_start, outer_start, center, outer_mid, reverse)
 				_append_quad(surface, inner_mid, center, inner_end, mid_end, reverse)
 				_append_quad(surface, center, outer_mid, mid_end, outer_end, reverse)
-			start_samples = end_samples
+		accumulated_distance += segment_length
 		if i > 0 and i % 96 == 0:
 			await parent.get_tree().process_frame
 	surface.generate_normals()
