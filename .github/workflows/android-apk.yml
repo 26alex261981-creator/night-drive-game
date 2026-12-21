@@ -1,7 +1,14 @@
 name: Godot Android APK
 
 on:
-  # Build only after all project validation checks pass and a phone-test APK is explicitly requested.
+  # Automatically build the phone-test APK after validated changes land on the experiment branch.
+  push:
+    branches:
+      - experiment/cut-fill-factory-200m
+    paths:
+      - "godot/**"
+      - "tools/**"
+      - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
 permissions:
