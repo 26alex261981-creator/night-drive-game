@@ -1257,6 +1257,7 @@ func _run_checks() -> void:
 		var checkpoint_area := race.get_node_or_null("Checkpoint_%02d" % checkpoint_index) as Area3D
 		var checkpoint_shape := checkpoint_area.get_node_or_null("CollisionShape3D") as CollisionShape3D if checkpoint_area != null else null
 		if checkpoint_area == null or checkpoint_shape == null or not checkpoint_area.monitoring:
+			print("CHECKPOINT TRIGGER DIAGNOSTIC: index=%d node=%s monitoring=%s child_count=%d shape=%s shape_type=%s shape_disabled=%s inside_tree=%s" % [checkpoint_index, str(checkpoint_area), str(checkpoint_area.monitoring) if checkpoint_area != null else "null", checkpoint_area.get_child_count() if checkpoint_area != null else -1, str(checkpoint_shape), checkpoint_shape.shape.get_class() if checkpoint_shape != null and checkpoint_shape.shape != null else "null", str(checkpoint_shape.disabled) if checkpoint_shape != null else "null", str(checkpoint_area.is_inside_tree()) if checkpoint_area != null else "null"])
 			_fail("Checkpoint %d is missing its active Area3D collision trigger." % checkpoint_index)
 			return
 		checkpoint_area.emit_signal("body_entered", honda_player)
