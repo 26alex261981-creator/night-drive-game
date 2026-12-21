@@ -1,7 +1,14 @@
 name: Godot Android APK
 
 on:
-  # APK exports are intentionally manual; project validation runs separately.
+  # Temporary phone-test export for the factory cut-fill experiment.
+  push:
+    branches:
+      - experiment/cut-fill-factory-200m
+    paths:
+      - "godot/**"
+      - "tools/**"
+      - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
 permissions:
