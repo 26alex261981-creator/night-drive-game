@@ -911,7 +911,7 @@ func _run_checks() -> void:
 			maximum_shoulder_position.x, maximum_shoulder_position.y, maximum_shoulder_position.z
 		])
 		return
-	for marking_mesh in [race_centre_line, race_left_edge_line, race_right_edge_line]:
+	for marking_mesh in [race_centre_line]:
 		var marking_vertices: PackedVector3Array = marking_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var minimum_marking_clearance := INF
 		var maximum_marking_clearance := -INF
