@@ -187,15 +187,11 @@ func _run_checks() -> void:
 	if car._wheel_nodes.size() != 4:
 		_fail("Subaru controller must retain four independent physics wheel probes.")
 		return
-	if car._engine_audio_player == null or not car._engine_audio_player.playing:
-		_fail("Subaru recorded engine audio did not initialize.")
+	if car._engine_audio_global_player == null or not car._engine_audio_global_player.playing:
+		_fail("Subaru player engine must use an active global audio stream.")
 		return
-	var subaru_audio_listener := car.get_node_or_null("FollowCamera/VehicleAudioListener") as AudioListener3D
-	if subaru_audio_listener == null or not subaru_audio_listener.is_current():
-		_fail("Subaru 3D audio listener is missing or inactive; engine audio would be inaudible.")
-		return
-	if not (car._engine_audio_player.stream is AudioStreamWAV) or car._engine_audio_player.stream.resource_path != "res://audio/engines/subaru_levorg_idle_loop.wav" or car._engine_audio_player.stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
-		_fail("Subaru controller must play its own looping recorded engine sound.")
+	if not (car._engine_audio_global_player.stream is AudioStreamWAV) or car._engine_audio_global_player.stream.resource_path != "res://audio/engines/subaru_levorg_idle_loop.wav" or car._engine_audio_global_player.stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
+		_fail("Subaru controller must play its own looping recorded engine sound through the player audio path.")
 		return
 	car._reverse_requested = true
 	car.process_transmission()
@@ -270,14 +266,11 @@ func _run_checks() -> void:
 	if honda_lighting_car._tail_lamp_materials.is_empty() or honda_lighting_car._tail_lamp_shader_materials.is_empty():
 		_fail("Honda original rear red/clear lamp materials were not initialized.")
 		return
-	if honda_lighting_car._engine_audio_player == null or not honda_lighting_car._engine_audio_player.playing:
-		_fail("Honda recorded engine audio did not initialize.")
+	if honda_lighting_car._engine_audio_global_player == null or not honda_lighting_car._engine_audio_global_player.playing:
+		_fail("Honda player engine must use an active global audio stream.")
 		return
-	if honda_lighting_car.get_node_or_null("FollowCamera/VehicleAudioListener") == null:
-		_fail("Honda vehicle camera is missing its 3D audio listener.")
-		return
-	if not (honda_lighting_car._engine_audio_player.stream is AudioStreamWAV) or honda_lighting_car._engine_audio_player.stream.resource_path != "res://audio/engines/honda_crz_idle_loop.wav" or honda_lighting_car._engine_audio_player.stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
-		_fail("Honda controller must play its own looping recorded engine sound.")
+	if not (honda_lighting_car._engine_audio_global_player.stream is AudioStreamWAV) or honda_lighting_car._engine_audio_global_player.stream.resource_path != "res://audio/engines/honda_crz_idle_loop.wav" or honda_lighting_car._engine_audio_global_player.stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
+		_fail("Honda controller must play its own looping recorded engine sound through the player audio path.")
 		return
 	honda_lighting_car._update_lighting_for_drive_state(0.0, 0.0, 0.0)
 	if honda_lighting_car.brake_lights_active or honda_lighting_car.reverse_lights_active:
