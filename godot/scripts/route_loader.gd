@@ -10,15 +10,20 @@ static func _mercator(lon_deg: float, lat_deg: float) -> Vector2:
 	return Vector2(EARTH_RADIUS * lon, EARTH_RADIUS * log(tan(PI * 0.25 + lat * 0.5)))
 
 static func load_route(path: String) -> PackedVector3Array:
+	var route_data := load_route_data(path)
+	return route_data.get("points", PackedVector3Array())
+
+
+static func load_route_data(path: String) -> Dictionary:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		push_error("Cannot open route GeoJSON: " + path)
-		return PackedVector3Array()
+		return {"points": PackedVector3Array(), "origin": Vector2.ZERO}
 
 	var parsed = JSON.parse_string(file.get_as_text())
 	if typeof(parsed) != TYPE_DICTIONARY:
 		push_error("Invalid route GeoJSON.")
-		return PackedVector3Array()
+		return {"points": PackedVector3Array(), "origin": Vector2.ZERO}
 
 	var coordinates: Array = []
 	for feature in parsed.get("features", []):
@@ -31,7 +36,8 @@ static func load_route(path: String) -> PackedVector3Array:
 		push_error("Canonical route centerline was not found.")
 		return PackedVector3Array()
 
-	var origin: Vector2 = _mercator(float(coordinates[0][0]), float(coordinates[0][1]))
+	var geographic_origin := Vector2(float(coordinates[0][0]), float(coordinates[0][1]))
+	var origin: Vector2 = _mercator(geographic_origin.x, geographic_origin.y)
 	# Web Mercator coordinates are enlarged by sec(latitude); convert them to ground metres.
 	var ground_scale := cos(deg_to_rad(clampf(float(coordinates[0][1]), -85.0, 85.0)))
 	var source_points := PackedVector3Array()
@@ -52,4 +58,4 @@ static func load_route(path: String) -> PackedVector3Array:
 		for step in range(1, steps + 1):
 			result.append(a.lerp(b, float(step) / float(steps)))
 
-	return result
+	return {"points": result, "origin": geographic_origin}
