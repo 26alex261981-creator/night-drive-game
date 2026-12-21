@@ -60,8 +60,8 @@
       "godot/scenes/vehicles/honda_crz_zf2_glb.tscn"
     ],
     "engine_audio": [
-      "godot/audio/engines/subaru_levorg_engine_loop.ogg",
-      "godot/audio/engines/honda_crz_engine_loop.ogg"
+      "godot/audio/engines/subaru_levorg_idle_loop.wav",
+      "godot/audio/engines/honda_crz_idle_loop.wav"
     ],
     "ui": [
       "godot/assets/ui/main_menu_background.png",
