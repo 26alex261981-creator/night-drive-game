@@ -35,6 +35,11 @@ func _run() -> void:
 
 	var max_natural_delta := 0.0
 	var max_engineered_delta := 0.0
+	var worst_station := -1
+	var worst_left_height := 0.0
+	var worst_right_height := 0.0
+	var worst_left_cell := Vector2i.ZERO
+	var worst_right_cell := Vector2i.ZERO
 	for station in range(2690, 2881, 5):
 		var center := _sample_route_at_distance(route, float(station))
 		var tangent := _route_tangent(route, float(station))
@@ -45,11 +50,21 @@ func _run() -> void:
 			terrain._base_mesh_height_for_local_position(right) -
 			terrain._base_mesh_height_for_local_position(left)
 		))
-		max_engineered_delta = maxf(max_engineered_delta, absf(
-			terrain.mesh_height_for_local_position(right) -
-			terrain.mesh_height_for_local_position(left)
-		))
-	print("FACTORY TARGET: natural cross delta=%.3f m; engineered cross delta=%.3f m." % [max_natural_delta, max_engineered_delta])
+		var engineered_left := terrain.mesh_height_for_local_position(left)
+		var engineered_right := terrain.mesh_height_for_local_position(right)
+		var engineered_delta := absf(engineered_right - engineered_left)
+		if engineered_delta > max_engineered_delta:
+			max_engineered_delta = engineered_delta
+			worst_station = station
+			worst_left_height = engineered_left
+			worst_right_height = engineered_right
+			var left_px := terrain._origin_pixel.x + left.x * terrain._pixel_scale / terrain._ground_scale
+			var left_py := terrain._origin_pixel.y + left.z * terrain._pixel_scale / terrain._ground_scale
+			var right_px := terrain._origin_pixel.x + right.x * terrain._pixel_scale / terrain._ground_scale
+			var right_py := terrain._origin_pixel.y + right.z * terrain._pixel_scale / terrain._ground_scale
+			worst_left_cell = Vector2i(floori((left_px - terrain._mesh_grid_start_x) / float(terrain.PIXEL_STEP)), floori((left_py - terrain._mesh_grid_start_y) / float(terrain.PIXEL_STEP)))
+			worst_right_cell = Vector2i(floori((right_px - terrain._mesh_grid_start_x) / float(terrain.PIXEL_STEP)), floori((right_py - terrain._mesh_grid_start_y) / float(terrain.PIXEL_STEP)))
+	print("FACTORY TARGET: natural cross delta=%.3f m; engineered cross delta=%.3f m; worst station=%.1f m; left/right heights=%.3f/%.3f m; refined cells=%s/%s." % [max_natural_delta, max_engineered_delta, float(worst_station), worst_left_height, worst_right_height, str(terrain._factory_cut_fill_refined_heights.has(worst_left_cell)), str(terrain._factory_cut_fill_refined_heights.has(worst_right_cell))])
 	if max_natural_delta < 0.20 or max_engineered_delta > 0.20:
 		_fail("The 200 m cut/fill cross-section is outside its 0.20 m tolerance.")
 		return
