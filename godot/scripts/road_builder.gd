@@ -118,6 +118,48 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 
 	print("STARTUP: ASPHALT DEM CROSS-SECTIONS: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	stage_started_msec = Time.get_ticks_msec()
+
+	# Road triangles can cross a crease between adjacent DEM mesh facets even
+	# when all four sampled road corners have the requested clearance. Measure
+	# each emitted triangle at its centroid and share the smallest corrective
+	# lift across its four corner vertices. This keeps the asphalt continuously
+	# above the actual piecewise-triangle terrain without globally floating it.
+	const MIN_TRIANGLE_CLEARANCE := 0.030
+	var cross_section_lifts: Array[PackedFloat32Array] = []
+	cross_section_lifts.resize(sample_count + 1)
+	for i in range(sample_count + 1):
+		var lifts := PackedFloat32Array()
+		lifts.resize(lateral_segments + 1)
+		cross_section_lifts[i] = lifts
+	var maximum_facet_lift := 0.0
+	if terrain != null:
+		for i in range(sample_count):
+			for lateral_index in range(lateral_segments):
+				var a := cross_sections[i][lateral_index]
+				var b := cross_sections[i][lateral_index + 1]
+				var c := cross_sections[i + 1][lateral_index]
+				var d := cross_sections[i + 1][lateral_index + 1]
+				var centre_one := (a + c + b) / 3.0
+				var clearance_one := centre_one.y - terrain.mesh_height_for_local_position(centre_one)
+				var lift_one := maxf(0.0, MIN_TRIANGLE_CLEARANCE - clearance_one)
+				if lift_one > 0.0:
+					cross_section_lifts[i][lateral_index] = maxf(cross_section_lifts[i][lateral_index], lift_one)
+					cross_section_lifts[i + 1][lateral_index] = maxf(cross_section_lifts[i + 1][lateral_index], lift_one)
+					cross_section_lifts[i][lateral_index + 1] = maxf(cross_section_lifts[i][lateral_index + 1], lift_one)
+					maximum_facet_lift = maxf(maximum_facet_lift, lift_one)
+				var centre_two := (b + c + d) / 3.0
+				var clearance_two := centre_two.y - terrain.mesh_height_for_local_position(centre_two)
+				var lift_two := maxf(0.0, MIN_TRIANGLE_CLEARANCE - clearance_two)
+				if lift_two > 0.0:
+					cross_section_lifts[i][lateral_index + 1] = maxf(cross_section_lifts[i][lateral_index + 1], lift_two)
+					cross_section_lifts[i + 1][lateral_index] = maxf(cross_section_lifts[i + 1][lateral_index], lift_two)
+					cross_section_lifts[i + 1][lateral_index + 1] = maxf(cross_section_lifts[i + 1][lateral_index + 1], lift_two)
+					maximum_facet_lift = maxf(maximum_facet_lift, lift_two)
+		for i in range(sample_count + 1):
+			for lateral_index in range(lateral_segments + 1):
+				cross_sections[i][lateral_index].y += cross_section_lifts[i][lateral_index]
+	print("ASPHALT DEM FACET CLEARANCE: target=%.3f m; maximum shared vertex lift=%.3f m." % [MIN_TRIANGLE_CLEARANCE, maximum_facet_lift])
+
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(sample_count):
