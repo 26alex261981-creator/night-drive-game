@@ -32,9 +32,13 @@ func _ready() -> void:
 	_startup_started_msec = Time.get_ticks_msec()
 	_create_startup_loading_screen()
 	await _set_startup_stage("Подготовка окружения…", 0.03)
+	var stage_started_msec := Time.get_ticks_msec()
 	_setup_environment()
+	_log_startup("DONE ENVIRONMENT SETUP: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	await _set_startup_stage("Чтение маршрута…", 0.08)
+	stage_started_msec = Time.get_ticks_msec()
 	var route_bundle := RouteLoader.load_route_data(ROUTE_PATH)
+	_log_startup("DONE ROUTE LOAD/PARSE: %.2f s (%d points)" % [float(Time.get_ticks_msec() - stage_started_msec) / 1000.0, int(route_bundle.get("points", PackedVector3Array()).size())])
 	var route_points: PackedVector3Array = route_bundle.get("points", PackedVector3Array())
 	if route_points.size() < 2:
 		if is_instance_valid(_loading_layer):
@@ -63,13 +67,17 @@ func _ready() -> void:
 		return
 
 	await _set_startup_stage("Построение дороги…", 0.68)
+	stage_started_msec = Time.get_ticks_msec()
 	for i in range(route_points.size()):
 		route_points[i].y = terrain_builder.mesh_height_for_local_position(route_points[i]) + 0.468
 		if i % 128 == 0:
 			await get_tree().process_frame
 	_route_points = route_points
+	_log_startup("DONE ROUTE HEIGHT ALIGNMENT: %.2f s (%d points)" % [float(Time.get_ticks_msec() - stage_started_msec) / 1000.0, route_points.size()])
 
+	stage_started_msec = Time.get_ticks_msec()
 	var asphalt := RoadBuilder.create_asphalt_material()
+	_log_startup("DONE ASPHALT TEXTURE/MATERIAL: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	# Refine only the 45 m stretch around the diagnosed road-clearance defect.
 	await _set_startup_stage("Формирование асфальтового полотна…", 0.695)
 	var road_started_msec := Time.get_ticks_msec()
