@@ -492,15 +492,15 @@ func _setup_engine_audio() -> void:
 	# Use a steady idle recording as the continuous loop. The previous full-length
 	# recordings contained several throttle blips, so looping them made a parked
 	# vehicle periodically sound as if it was hitting the rev limiter.
-	var engine_path := "res://audio/engines/honda_crz_idle_loop.ogg" if vehicle_profile == VehicleProfile.HONDA_CRZ else "res://audio/engines/subaru_levorg_idle_loop.ogg"
+	var engine_path := "res://audio/engines/honda_crz_idle_loop.wav" if vehicle_profile == VehicleProfile.HONDA_CRZ else "res://audio/engines/subaru_levorg_idle_loop.wav"
 	if not ResourceLoader.exists(engine_path):
 		push_warning("Vehicle-specific idle engine loop is missing: " + engine_path)
 		return
-	var engine_stream := load(engine_path) as AudioStreamOggVorbis
+	var engine_stream := load(engine_path) as AudioStreamWAV
 	if engine_stream == null:
 		push_warning("Vehicle-specific idle engine loop could not be loaded: " + engine_path)
 		return
-	engine_stream.loop = true
+	engine_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	_engine_audio_player = AudioStreamPlayer3D.new()
 	_engine_audio_player.name = "RecordedEngineAudio"
 	_engine_audio_player.stream = engine_stream
