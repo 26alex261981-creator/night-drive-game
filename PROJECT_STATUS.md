@@ -11,7 +11,7 @@
 ## Текущая работа
 - PR #15: https://github.com/26alex261981-creator/night-drive-game/pull/15
 - Рабочая ветка: `feature/road-grounding-environment-textures`.
-- Текущий HEAD: `3d860a9d668fd97d34c9caf595b96ca1b111fed3` (конфигурация Android workflow).
+- Текущий HEAD: `7dbf97ac9d8621e4dfef51a9dcd01c7a6cd88c32` (последующие документационные записи). Android workflow source SHA: `3d860a9d668fd97d34c9caf595b96ca1b111fed3`.
 - Последний игровой исходник: `09fbc414289a94220bd90ff63883f5c7d9f46a28`.
 - База: `fix/reverse-audio-rideheight-controls`.
 - `main` не менять, PR не сливать без отдельного разрешения.
