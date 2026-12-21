@@ -39,6 +39,8 @@ jobs:
           cache: true
       - name: Import project and parse resources
         run: godot --headless --editor --path godot --quit
+      - name: Targeted validation of the 200 m factory cut-and-fill road section
+        run: timeout 300s godot --verbose --headless --path godot --script res://scripts/validate_factory_cut_fill.gd
       - name: Validate bundled offline terrain, roads and buildings
         run: timeout 600s godot --verbose --headless --path godot --script res://scripts/validate_offline_environment.gd
       - name: Validate canonical route data
