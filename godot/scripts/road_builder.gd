@@ -14,10 +14,13 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	# Build a continuous route strip with narrow cross-road sections. Sampling
 	# the DEM at each section prevents the asphalt from bridging across a
 	# transverse terrain ridge between its two outer edges.
+	var stage_started_msec := Time.get_ticks_msec()
 	var total_length := _total_length(points)
 	if total_length < 0.05:
 		return instance
+	print("STARTUP: ASPHALT ROUTE LENGTH: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	# Refine the diagnosed DEM-triangle transition locally instead of lifting asphalt.
+	stage_started_msec = Time.get_ticks_msec()
 	var sample_distances := PackedFloat32Array()
 	var distance := 0.0
 	sample_distances.append(0.0)
@@ -34,6 +37,8 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 			await parent.get_tree().process_frame
 		if distance > sample_distances[sample_distances.size() - 1] + 0.0001:
 			sample_distances.append(distance)
+	print("STARTUP: ASPHALT DISTANCE SAMPLES: %.2f s (%d sections)" % [float(Time.get_ticks_msec() - stage_started_msec) / 1000.0, sample_distances.size()])
+	stage_started_msec = Time.get_ticks_msec()
 	var sample_count := sample_distances.size() - 1
 	var centers := PackedVector3Array()
 	centers.resize(sample_count + 1)
@@ -59,6 +64,8 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		if parent != null and sample_index > 0 and sample_index % 512 == 0:
 			await parent.get_tree().process_frame
 
+	print("STARTUP: ASPHALT CENTER RESAMPLING: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	stage_started_msec = Time.get_ticks_msec()
 	var lateral_segments := maxi(cross_section_segments, 1)
 	var cross_sections: Array[PackedVector3Array] = []
 	cross_sections.resize(sample_count + 1)
@@ -86,6 +93,8 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		if parent != null and i > 0 and i % 128 == 0:
 			await parent.get_tree().process_frame
 
+	print("STARTUP: ASPHALT DEM CROSS-SECTIONS: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	stage_started_msec = Time.get_ticks_msec()
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(sample_count):
@@ -102,7 +111,10 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 			_append_upward_triangle(surface, b, c, d, Vector2(u0, v1), Vector2(u1, v0), Vector2(u1, v1))
 		if parent != null and i > 0 and i % 128 == 0:
 			await parent.get_tree().process_frame
+	print("STARTUP: ASPHALT TRIANGLE BUILD: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
+	stage_started_msec = Time.get_ticks_msec()
 	instance.mesh = surface.commit()
+	print("STARTUP: ASPHALT MESH COMMIT: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	instance.material_override = material
 	return instance
 
