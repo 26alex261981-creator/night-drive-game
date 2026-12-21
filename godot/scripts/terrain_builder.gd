@@ -88,6 +88,7 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 	_height_tiles.clear()
 	_height_tile_data.clear()
 	_mesh_height_grid.clear()
+	_factory_cut_fill_refined_heights.clear()
 	_mesh_grid_columns = 0
 	_mesh_grid_rows = 0
 	_ground_scale = cos(deg_to_rad(clampf(route_origin_lat, -85.0, 85.0)))
@@ -263,7 +264,43 @@ func _base_mesh_height_for_local_position(local_position: Vector3) -> float:
 
 ## Reference sampler retained for deterministic equivalence checks.
 func mesh_height_for_local_position_reference(local_position: Vector3) -> float:
-	return _mesh_height_for_local_position_from_dem(local_position)
+	# Independent reference for the rendered DEM surface. Refined cut/fill cells
+	# are real piecewise-triangle geometry, so the reference must interpolate
+	# their stored mesh vertices instead of comparing against the pre-mesh
+	# analytic cut/fill function.
+	var px := clampf(_origin_pixel.x + local_position.x * _pixel_scale / _ground_scale, _mesh_grid_start_x, _mesh_grid_end_x)
+	var py := clampf(_origin_pixel.y + local_position.z * _pixel_scale / _ground_scale, _mesh_grid_start_y, _mesh_grid_end_y)
+	var column := clampi(floori((px - _mesh_grid_start_x) / float(PIXEL_STEP)), 0, _mesh_grid_columns - 2)
+	var row := clampi(floori((py - _mesh_grid_start_y) / float(PIXEL_STEP)), 0, _mesh_grid_rows - 2)
+	var refined_heights: PackedFloat32Array = _factory_cut_fill_refined_heights.get(Vector2i(column, row), PackedFloat32Array())
+	if refined_heights.is_empty():
+		return _mesh_height_for_local_position_from_dem(local_position)
+	var x0 := _mesh_grid_start_x + float(column * PIXEL_STEP)
+	var x1 := minf(x0 + float(PIXEL_STEP), _mesh_grid_end_x)
+	var y0 := _mesh_grid_start_y + float(row * PIXEL_STEP)
+	var y1 := minf(y0 + float(PIXEL_STEP), _mesh_grid_end_y)
+	var u := clampf((px - x0) / maxf(x1 - x0, 0.001), 0.0, 1.0)
+	var v := clampf((py - y0) / maxf(y1 - y0, 0.001), 0.0, 1.0)
+	var n := FACTORY_CUT_FILL_CELL_SUBDIVISIONS + 1
+	var gx := minf(u * float(n - 1), float(n - 1) - 0.0001)
+	var gy := minf(v * float(n - 1), float(n - 1) - 0.0001)
+	var ix := clampi(floori(gx), 0, n - 2)
+	var iy := clampi(floori(gy), 0, n - 2)
+	var local_u := gx - float(ix)
+	var local_v := gy - float(iy)
+	var p00 := refined_heights[iy * n + ix]
+	var p10 := refined_heights[iy * n + ix + 1]
+	var p01 := refined_heights[(iy + 1) * n + ix]
+	var p11 := refined_heights[(iy + 1) * n + ix + 1]
+	# Match the two triangles emitted by _create_mesh: (p00,p01,p10)
+	# and (p10,p01,p11), using barycentric weights.
+	if local_u + local_v <= 1.0:
+		var w00 := 1.0 - local_u - local_v
+		return p00 * w00 + p01 * local_v + p10 * local_u
+	var w11 := local_u + local_v - 1.0
+	var w10 := 1.0 - local_v
+	var w01 := 1.0 - local_u
+	return p11 * w11 + p10 * w10 + p01 * w01
 
 
 func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
