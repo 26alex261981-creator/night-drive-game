@@ -41,6 +41,7 @@ const GRADE_SEGMENT_INDEX_CELL_SIZE := 32.0
 var _grade_smoothing_distances := PackedFloat32Array()
 var _grade_smoothing_corrections := PackedFloat32Array()
 var _grade_smoothing_ready := false
+var _stone_texture_cache: Texture2D
 var _grade_smoothing_min_x := INF
 var _grade_smoothing_max_x := -INF
 var _grade_smoothing_min_z := INF
@@ -92,7 +93,7 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 	var material := ShaderMaterial.new()
 	material.shader = _create_terrain_blend_shader()
 	material.set_shader_parameter("grass_texture", _create_grass_ground_texture())
-	material.set_shader_parameter("stone_texture", create_stone_texture())
+	material.set_shader_parameter("stone_texture", get_stone_texture())
 	material.set_shader_parameter("texture_scale", 0.42)
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
@@ -300,6 +301,12 @@ void fragment() {
 }
 """
 	return shader
+
+
+func get_stone_texture() -> Texture2D:
+	if _stone_texture_cache == null:
+		_stone_texture_cache = create_stone_texture()
+	return _stone_texture_cache
 
 
 static func create_stone_texture() -> Texture2D:
