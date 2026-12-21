@@ -18,20 +18,28 @@ const ROAD_WIDTHS := {
 	"steps": 1.0
 }
 
-static func build_context(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node, route_points: PackedVector3Array) -> Dictionary:
+static func build_context(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node, route_points: PackedVector3Array, asphalt_material: Material = null) -> Dictionary:
 	var context_started := Time.get_ticks_msec()
 	var stage_started := context_started
 	print("OFFLINE CONTEXT: starting OSM road layer build")
 	var file := FileAccess.open(CONTEXT_PATH, FileAccess.READ)
 	if file == null:
 		return {"ok": false, "error": "Не найден локальный слой дорог: " + CONTEXT_PATH}
-	var parsed = JSON.parse_string(file.get_as_text())
+	var context_json_started := Time.get_ticks_msec()
+	var context_text := file.get_as_text()
+	print("STARTUP: CONTEXT GEOJSON READ: %.2f s (%d bytes)" % [float(Time.get_ticks_msec() - context_json_started) / 1000.0, context_text.to_utf8_buffer().size()])
+	context_json_started = Time.get_ticks_msec()
+	var parsed = JSON.parse_string(context_text)
+	print("STARTUP: CONTEXT GEOJSON PARSE: %.2f s" % (float(Time.get_ticks_msec() - context_json_started) / 1000.0))
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {"ok": false, "error": "Повреждён GeoJSON локального окружения"}
 
 	var root := Node3D.new()
 	root.name = "MappedRoadContext"
-	var asphalt := RoadBuilder.create_asphalt_material()
+	var asphalt: Material = asphalt_material
+	if asphalt == null:
+		asphalt = RoadBuilder.create_asphalt_material()
+		print("STARTUP: CONTEXT CREATED FALLBACK ASPHALT MATERIAL (no shared material supplied)")
 	var path_material := StandardMaterial3D.new()
 	path_material.albedo_color = Color(0.24, 0.22, 0.17)
 	path_material.roughness = 1.0
