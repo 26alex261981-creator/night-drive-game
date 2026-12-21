@@ -186,10 +186,14 @@ func mesh_height_for_local_position(local_position: Vector3) -> float:
 	var y1 := minf(y0 + float(PIXEL_STEP), end_y)
 	var fx := clampf((px - x0) / maxf(x1 - x0, 0.001), 0.0, 1.0)
 	var fy := clampf((py - y0) / maxf(y1 - y0, 0.001), 0.0, 1.0)
-	var h00 := _height_at_global_pixel(x0, y0)
-	var h10 := _height_at_global_pixel(x1, y0)
-	var h01 := _height_at_global_pixel(x0, y1)
-	var h11 := _height_at_global_pixel(x1, y1)
+	# x0/x1/y0/y1 are DEM mesh-grid vertices (integer pixel coordinates).
+	# Sampling them through _height_at_global_pixel() needlessly performs four
+	# integer-pixel reads and bilinear interpolation for each corner. Read the
+	# exact corner pixel directly; the resulting terrain height is unchanged.
+	var h00 := _height_at_integer_pixel(int(x0), int(y0))
+	var h10 := _height_at_integer_pixel(int(x1), int(y0))
+	var h01 := _height_at_integer_pixel(int(x0), int(y1))
+	var h11 := _height_at_integer_pixel(int(x1), int(y1))
 	var height := 0.0
 	if fx + fy <= 1.0:
 		height = h00 + fy * (h01 - h00) + fx * (h10 - h00)
