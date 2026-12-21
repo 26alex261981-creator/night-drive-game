@@ -508,12 +508,23 @@ func _setup_engine_audio() -> void:
 		push_warning("Vehicle-specific idle engine loop could not be loaded: " + engine_path)
 		return
 	engine_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	_engine_audio_base_volume_db = -7.0 if not ai_controlled else -13.0
+
+	# Explicitly unmute the master output on mobile. Android devices may restore
+	# an app audio session with its master bus muted after background/resume.
+	var master_bus_index := AudioServer.get_bus_index("Master")
+	if master_bus_index >= 0:
+		AudioServer.set_bus_mute(master_bus_index, false)
+		AudioServer.set_bus_volume_db(master_bus_index, 0.0)
+
+	# The generated recordings are normalized to -19.6 dBFS. Give both cars
+	# enough headroom on phone speakers; the rival remains quieter but audible.
+	_engine_audio_base_volume_db = -1.0 if not ai_controlled else -5.0
 	if ai_controlled:
 		# Rivals retain positional audio so their engines can be located on track.
 		_engine_audio_player = AudioStreamPlayer3D.new()
 		_engine_audio_player.name = "RecordedEngineAudio"
 		_engine_audio_player.stream = engine_stream
+		_engine_audio_player.bus = "Master"
 		_engine_audio_player.volume_db = _engine_audio_base_volume_db
 		_engine_audio_player.unit_size = 12.0
 		_engine_audio_player.max_distance = 180.0
@@ -526,6 +537,7 @@ func _setup_engine_audio() -> void:
 		_engine_audio_global_player = AudioStreamPlayer.new()
 		_engine_audio_global_player.name = "RecordedEngineAudio"
 		_engine_audio_global_player.stream = engine_stream
+		_engine_audio_global_player.bus = "Master"
 		_engine_audio_global_player.volume_db = _engine_audio_base_volume_db
 		add_child(_engine_audio_global_player)
 		_engine_audio_global_player.play()
