@@ -1478,7 +1478,9 @@ func _run_checks() -> void:
 	var shoulder_occlusion_probes := 0
 	for route_probe_index in range(0, shoulder_probe_route.size() - 1, road_probe_stride):
 		var shoulder_route_point: Vector3 = shoulder_probe_route[route_probe_index].lerp(shoulder_probe_route[route_probe_index + 1], 0.5)
-		var shoulder_tangent_before: Vector3 = shoulder_probe_route[maxi(route_probe_index - 1, 0)]
+		# Match RoadBuilder._segment_tangent exactly: its shoulder strip for
+		# this segment uses the symmetric two-sample window on either side.
+		var shoulder_tangent_before: Vector3 = shoulder_probe_route[maxi(route_probe_index - 2, 0)]
 		var shoulder_tangent_after: Vector3 = shoulder_probe_route[mini(route_probe_index + 2, shoulder_probe_route.size() - 1)]
 		var shoulder_tangent := shoulder_tangent_after - shoulder_tangent_before
 		shoulder_tangent.y = 0.0
