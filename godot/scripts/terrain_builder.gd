@@ -28,6 +28,9 @@ var _tiles: Dictionary = {}
 # avoiding Image.get_pixel() in that hot path keeps every sampled height exact
 # while substantially reducing GDScript/engine-call overhead.
 var _height_tiles: Dictionary = {}
+# Row-major tile array for the hot DEM sampling path; avoids constructing
+# Vector2i keys and hashing a Dictionary entry for every sampled corner.
+var _height_tile_data: Array[PackedFloat32Array] = []
 var _origin_pixel := Vector2.ZERO
 var _pixel_scale := float((1 << TILE_ZOOM) * TILE_SIZE) / EARTH_CIRCUMFERENCE
 var _ground_scale := 1.0
@@ -56,6 +59,7 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 	var stage_started_msec := Time.get_ticks_msec()
 	_tiles.clear()
 	_height_tiles.clear()
+	_height_tile_data.clear()
 	_ground_scale = cos(deg_to_rad(clampf(route_origin_lat, -85.0, 85.0)))
 	_origin_pixel = _geo_to_global_pixel(route_origin_lon, route_origin_lat)
 
@@ -90,6 +94,7 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 					float(pixel_bytes[byte_index + 2]) / 256.0 - 32768.0
 				)
 			_height_tiles[key] = elevations
+			_height_tile_data.append(elevations)
 
 	print("STARTUP: DEM TILE LOAD + DECODE: %.2f s (%d tiles)" % [float(Time.get_ticks_msec() - stage_started_msec) / 1000.0, _tiles.size()])
 	stage_started_msec = Time.get_ticks_msec()
@@ -277,8 +282,10 @@ func _height_at_integer_pixel(global_px: int, global_py: int) -> float:
 	var pixel_x := posmod(sample_x, TILE_SIZE)
 	var pixel_y := posmod(sample_y, TILE_SIZE)
 	var key := Vector2i(tile_x, tile_y)
-	if _height_tiles.has(key):
-		var elevations: PackedFloat32Array = _height_tiles[key]
+	var tile_columns := TILE_X_MAX - TILE_X_MIN + 1
+	var tile_index := (tile_y - TILE_Y_MIN) * tile_columns + (tile_x - TILE_X_MIN)
+	if tile_index >= 0 and tile_index < _height_tile_data.size():
+		var elevations: PackedFloat32Array = _height_tile_data[tile_index]
 		return elevations[pixel_y * TILE_SIZE + pixel_x]
 	# Keep a safe fallback for diagnostics or partially initialized builders.
 	var image: Image = _tiles.get(key)
