@@ -5,7 +5,7 @@ const SHOULDER_WIDTH := 1.25
 const MARKING_Y := 0.010
 const SHOULDER_Y := 0.012
 
-static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1) -> MeshInstance3D:
+static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1, parent: Node = null) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "RoadSurface"
 	if points.size() < 2:
@@ -30,6 +30,8 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 			if distance + step > refined_range_end_m:
 				step = refined_range_end_m - distance
 		distance = minf(distance + step, total_length)
+		if parent != null and sample_distances.size() % 1024 == 0:
+			await parent.get_tree().process_frame
 		if distance > sample_distances[sample_distances.size() - 1] + 0.0001:
 			sample_distances.append(distance)
 	var sample_count := sample_distances.size() - 1
@@ -54,6 +56,8 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 			).length()
 		var t := clampf((route_distance - source_start_distance) / maxf(source_segment_length, 0.0001), 0.0, 1.0)
 		centers[sample_index] = points[source_segment].lerp(points[source_segment + 1], t)
+		if parent != null and sample_index > 0 and sample_index % 512 == 0:
+			await parent.get_tree().process_frame
 
 	var lateral_segments := maxi(cross_section_segments, 1)
 	var cross_sections: Array[PackedVector3Array] = []
@@ -79,6 +83,8 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 				point.y += surface_y
 			section[lateral_index] = point
 		cross_sections[i] = section
+		if parent != null and i > 0 and i % 128 == 0:
+			await parent.get_tree().process_frame
 
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -94,13 +100,15 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 			var v1 := float(lateral_index + 1) * road_width / float(lateral_segments) / 4.0
 			_append_upward_triangle(surface, a, c, b, Vector2(u0, v0), Vector2(u1, v0), Vector2(u0, v1))
 			_append_upward_triangle(surface, b, c, d, Vector2(u0, v1), Vector2(u1, v0), Vector2(u1, v1))
+		if parent != null and i > 0 and i % 128 == 0:
+			await parent.get_tree().process_frame
 	instance.mesh = surface.commit()
 	instance.material_override = material
 	return instance
 
 ## Adds collidable compacted shoulders and gravel verges, continuous edge lines,
 ## a broken centre line and roadside delineators along the canonical route.
-static func _resample_route(points: PackedVector3Array, spacing: float) -> PackedVector3Array:
+static func _resample_route(points: PackedVector3Array, spacing: float, parent: Node) -> PackedVector3Array:
 	var result := PackedVector3Array()
 	if points.size() < 2:
 		return points
@@ -125,6 +133,8 @@ static func _resample_route(points: PackedVector3Array, spacing: float) -> Packe
 			).length()
 		var t := clampf((distance - source_start_distance) / maxf(source_segment_length, 0.0001), 0.0, 1.0)
 		result.append(points[source_segment].lerp(points[source_segment + 1], t))
+		if result.size() % 1024 == 0:
+			await parent.get_tree().process_frame
 		distance = minf(distance + step, total_length)
 	while source_segment < points.size() - 2 and total_length > source_start_distance + source_segment_length:
 		source_start_distance += source_segment_length
@@ -149,7 +159,7 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	# Use the same half-metre longitudinal sampling as the asphalt builder.
 	# This keeps shoulder cross-sections aligned on sharp bends even when the
 	# canonical source route has long or unevenly spaced segments.
-	var detail_points := _resample_route(points, 0.5)
+	var detail_points := await _resample_route(points, 0.5, parent)
 
 	var half_width := road_width * 0.5
 	var shoulder_material := StandardMaterial3D.new()
@@ -165,19 +175,19 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	marking_material.roughness = 0.94
 
 	# The inner shoulder is compacted dark material; the outer 0.4 m blends into gravel.
-	_add_offset_strip(detail_points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance, true, false, "RightCompactedShoulder")
-	_add_offset_strip(detail_points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain, half_width, road_clearance, true, false, "LeftCompactedShoulder")
-	_add_offset_strip(detail_points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain, half_width, road_clearance, true, false, "RightGravelVerge")
-	_add_offset_strip(detail_points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true, false, "LeftGravelVerge")
+	await _add_offset_strip(detail_points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance, true, false, "RightCompactedShoulder")
+	await _add_offset_strip(detail_points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain, half_width, road_clearance, true, false, "LeftCompactedShoulder")
+	await _add_offset_strip(detail_points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain, half_width, road_clearance, true, false, "RightGravelVerge")
+	await _add_offset_strip(detail_points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true, false, "LeftGravelVerge")
 
 	# Narrow solid edge lines, set slightly in from the asphalt edge.
-	var right_edge_line := _add_offset_strip(detail_points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false, terrain, half_width, road_clearance, false, true)
+	var right_edge_line := await _add_offset_strip(detail_points, half_width - 0.34, half_width - 0.22, MARKING_Y, marking_material, root, false, terrain, half_width, road_clearance, false, true)
 	right_edge_line.name = "RightSolidEdgeLine"
-	var left_edge_line := _add_offset_strip(detail_points, -half_width + 0.34, -half_width + 0.22, MARKING_Y, marking_material, root, true, terrain, half_width, road_clearance, false, true)
+	var left_edge_line := await _add_offset_strip(detail_points, -half_width + 0.34, -half_width + 0.22, MARKING_Y, marking_material, root, true, terrain, half_width, road_clearance, false, true)
 	left_edge_line.name = "LeftSolidEdgeLine"
-	_add_broken_center_line(detail_points, MARKING_Y, marking_material, root, terrain, road_clearance)
-	_add_delineators(detail_points, half_width + 0.82, root, terrain)
-	_add_curve_guardrails(detail_points, half_width + 2.0, root, terrain)
+	await _add_broken_center_line(detail_points, MARKING_Y, marking_material, root, terrain, road_clearance)
+	await _add_delineators(detail_points, half_width + 0.82, root, terrain)
+	await _add_curve_guardrails(detail_points, half_width + 2.0, root, terrain)
 	return root
 
 
@@ -305,7 +315,7 @@ static func _sample_offset_strip_vertex(point: Vector3, offset: float, y_offset:
 	return result
 
 
-static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, reverse: bool, terrain: TerrainBuilder, road_edge_offset: float, road_clearance: float, follow_road_surface: bool, longitudinal_step: float, cross_section_subdivisions: int) -> ArrayMesh:
+static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, reverse: bool, terrain: TerrainBuilder, road_edge_offset: float, road_clearance: float, follow_road_surface: bool, longitudinal_step: float, cross_section_subdivisions: int, parent: Node) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Midpoint and centre samples keep each patch close to the DEM's piecewise
@@ -354,6 +364,8 @@ static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: f
 				_append_quad(surface, a_mid, a_outer, center, a_outer_mid, reverse)
 				_append_quad(surface, a_inner_mid, center, b_inner, b_mid, reverse)
 				_append_quad(surface, center, a_outer_mid, b_mid, b_outer, reverse)
+		if i > 0 and i % 96 == 0:
+			await parent.get_tree().process_frame
 	surface.generate_normals()
 	return surface.commit()
 
@@ -361,7 +373,7 @@ static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: f
 static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35, create_collision: bool = false, follow_road_surface: bool = false, strip_name: String = "") -> MeshInstance3D:
 	var visual_step := 0.25 if create_collision else 0.5
 	var visual_cross_subdivisions := 2 if create_collision else 1
-	var visual_mesh := _build_offset_strip_mesh(points, inner_offset, outer_offset, y_offset, reverse, terrain, road_edge_offset, road_clearance, follow_road_surface, visual_step, visual_cross_subdivisions)
+	var visual_mesh := await _build_offset_strip_mesh(points, inner_offset, outer_offset, y_offset, reverse, terrain, road_edge_offset, road_clearance, follow_road_surface, visual_step, visual_cross_subdivisions, parent)
 	var mesh_instance := MeshInstance3D.new()
 	mesh_instance.name = strip_name if not strip_name.is_empty() else "RoadDetailStrip"
 	mesh_instance.mesh = visual_mesh
@@ -442,6 +454,8 @@ static func _add_broken_center_line(points: PackedVector3Array, y_offset: float,
 					b_right.y += y_offset
 				_append_quad(surface, a_left, a_right, b_left, b_right, false)
 			segment_start = segment_end
+		if dash_index > 0 and dash_index % 128 == 0:
+			await parent.get_tree().process_frame
 	surface.generate_normals()
 	var line := MeshInstance3D.new()
 	line.name = "BrokenCentreLine"
@@ -477,6 +491,8 @@ static func _add_delineators(points: PackedVector3Array, lateral_offset: float, 
 				post_position.y = terrain.mesh_height_for_local_position(post_position) + 0.36 if terrain != null else position.y + 0.36
 				post_transforms.append(Transform3D(Basis.IDENTITY, post_position))
 				reflector_transforms.append(Transform3D(Basis.IDENTITY, post_position + Vector3(0.0, 0.15, -0.055)))
+		if post_index > 0 and post_index % 64 == 0:
+			await parent.get_tree().process_frame
 
 	post_multi.instance_count = post_transforms.size()
 	for i in range(post_transforms.size()):
@@ -606,6 +622,8 @@ static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: fl
 		# 11 degrees over an 18 m window: avoid fitting rails to gentle bends.
 		active.append(turn_angle >= deg_to_rad(11.0))
 		sides.append(-1 if signed_turn > 0.0 else 1)
+		if sample_index > 0 and sample_index % 128 == 0:
+			await parent.get_tree().process_frame
 	var post_mesh := BoxMesh.new()
 	post_mesh.size = Vector3(0.12, 0.76, 0.12)
 	var post_transforms: Array[Transform3D] = []
@@ -638,6 +656,8 @@ static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: fl
 			post_transforms.append(Transform3D(Basis.IDENTITY, positions[i] + side * lateral_offset + Vector3.UP * 0.38))
 		post_transforms.append(Transform3D(Basis.IDENTITY, positions[i + 1] + side * lateral_offset + Vector3.UP * 0.38))
 		rail_count += 1
+		if i > 0 and i % 128 == 0:
+			await parent.get_tree().process_frame
 	if rail_count == 0:
 		return
 	var rail_mesh := MeshInstance3D.new()
