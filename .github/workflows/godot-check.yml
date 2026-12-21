@@ -47,7 +47,6 @@ jobs:
         continue-on-error: true
         run: python3 tools/check_nakhodka_dem_crosscheck.py
       - name: Smoke-test road collision, fallback ground, and vehicle rig
-        if: always()
         run: |
           set -uo pipefail
           LOG_FILE="$(mktemp)"
