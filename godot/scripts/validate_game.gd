@@ -30,7 +30,11 @@ func _run_checks() -> void:
 	print("SMOKE 4: road built, adding collision")
 	var road_collision := RoadBuilder.add_mesh_collision(road, test_root)
 	print("SMOKE 5: adding road details")
-	var road_details := await RoadBuilder.add_road_details(smoke_road_points, 12.0, test_root)
+	var marking_test_points := PackedVector3Array([
+		Vector3(0.0, 0.1, 0.0),
+		Vector3(0.0, 0.1, -120.0)
+	])
+	var road_details := await RoadBuilder.add_road_details(marking_test_points, 12.0, test_root, null, 0.0)
 	print("SMOKE 6: road details built")
 	if road_details.get_child_count() < 5:
 		_fail("Road shoulders and lane marking details were not generated.")
@@ -42,10 +46,38 @@ func _run_checks() -> void:
 	if collidable_verges < 4:
 		_fail("Both compacted shoulders and gravel verges must have physical collision.")
 		return
+	for edge_name in ["LeftSolidEdgeLine", "RightSolidEdgeLine"]:
+		var edge_line := road_details.find_child(edge_name, true, false) as MeshInstance3D
+		if edge_line == null or edge_line.mesh == null or edge_line.mesh.get_surface_count() == 0:
+			_fail("%s road marking mesh was not generated." % edge_name)
+			return
+		var edge_material := edge_line.material_override as StandardMaterial3D
+		if edge_material == null or edge_material.cull_mode != BaseMaterial3D.CULL_DISABLED or edge_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+			_fail("%s road marking material is not configured for reliable visibility." % edge_name)
+			return
+		var edge_vertices: PackedVector3Array = edge_line.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var edge_min_y := INF
+		for edge_vertex in edge_vertices:
+			edge_min_y = minf(edge_min_y, edge_vertex.y)
+		if edge_min_y < 0.119:
+			_fail("%s road marking is below the expected visible offset above the asphalt." % edge_name)
+			return
 	var centre_line := road_details.find_child("BrokenCentreLine", true, false) as MeshInstance3D
 	if centre_line == null or centre_line.mesh == null or centre_line.mesh.get_surface_count() == 0:
 		_fail("Broken centre lane marking was not generated.")
 		return
+	var centre_material := centre_line.material_override as StandardMaterial3D
+	if centre_material == null or centre_material.cull_mode != BaseMaterial3D.CULL_DISABLED or centre_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+		_fail("Broken centre lane marking material is not configured for reliable visibility.")
+		return
+	var centre_vertices: PackedVector3Array = centre_line.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	if centre_vertices.is_empty():
+		_fail("Broken centre lane marking has no render vertices.")
+		return
+	for centre_vertex in centre_vertices:
+		if centre_vertex.y < 0.119:
+			_fail("Broken centre lane marking is below the expected visible offset above the asphalt.")
+			return
 	var delineators := road_details.find_child("RoadDelineatorPosts", true, false) as MultiMeshInstance3D
 	if delineators == null or delineators.multimesh == null or delineators.multimesh.instance_count < 2:
 		_fail("Batched roadside delineator posts were not generated.")
