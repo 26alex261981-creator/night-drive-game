@@ -485,18 +485,29 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 		return base_height
 
 	var selected_section: Dictionary = {}
-	var selected_core_distance := INF
+	var selected_section_weight := 0.0
 	for section in _factory_cut_fill_sections:
 		var section_start := float(section.start)
 		var section_end := float(section.end)
 		var section_fade := float(section.fade)
 		if nearest_route_distance < section_start - section_fade or nearest_route_distance > section_end + section_fade:
 			continue
-		var core_distance := maxf(maxf(section_start - nearest_route_distance, nearest_route_distance - section_end), 0.0)
-		if core_distance < selected_core_distance:
-			selected_core_distance = core_distance
+		var start_weight := smoothstep(
+			0.0, 1.0,
+			clampf((nearest_route_distance - (section_start - section_fade)) / maxf(section_fade, 0.001), 0.0, 1.0)
+		)
+		var end_weight := smoothstep(
+			0.0, 1.0,
+			clampf(((section_end + section_fade) - nearest_route_distance) / maxf(section_fade, 0.001), 0.0, 1.0)
+		)
+		var section_weight := minf(start_weight, end_weight)
+		# At overlapping tie-ins, use the section whose engineered plane has
+		# the strongest weight. Choosing only the nearest core can select a
+		# nearly faded-out neighbor and leave a steep residual at the seam.
+		if section_weight > selected_section_weight:
+			selected_section_weight = section_weight
 			selected_section = section
-	if selected_section.is_empty() or nearest_distance >= FACTORY_CUT_FILL_OUTER_WIDTH_M:
+	if selected_section.is_empty() or selected_section_weight <= 0.0 or nearest_distance >= FACTORY_CUT_FILL_OUTER_WIDTH_M:
 		return base_height
 
 	var signed_lateral := Vector2(
@@ -512,18 +523,7 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 		nearest_distance
 	)
 	var engineered_height := lerpf(road_plane_height, base_height, transition)
-	var section_start := float(selected_section.start)
-	var section_end := float(selected_section.end)
-	var section_fade := float(selected_section.fade)
-	var start_weight := smoothstep(
-		0.0, 1.0,
-		clampf((nearest_route_distance - (section_start - section_fade)) / maxf(section_fade, 0.001), 0.0, 1.0)
-	)
-	var end_weight := smoothstep(
-		0.0, 1.0,
-		clampf(((section_end + section_fade) - nearest_route_distance) / maxf(section_fade, 0.001), 0.0, 1.0)
-	)
-	return lerpf(base_height, engineered_height, minf(start_weight, end_weight))
+	return lerpf(base_height, engineered_height, selected_section_weight)
 
 
 func _mesh_height_for_local_position_from_dem(local_position: Vector3) -> float:
