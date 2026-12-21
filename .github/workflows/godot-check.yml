@@ -11,10 +11,16 @@ on:
     paths:
       - "godot/**"
       - ".github/workflows/godot-check.yml"
+      - "tools/prepare_engine_audio.py"
+      - "Subaru sound.wav"
+      - "honda sound.wav"
   pull_request:
     paths:
       - "godot/**"
       - ".github/workflows/godot-check.yml"
+      - "tools/prepare_engine_audio.py"
+      - "Subaru sound.wav"
+      - "honda sound.wav"
   workflow_dispatch:
 
 jobs:
