@@ -19,12 +19,12 @@ SPECS = (
     # Subaru's 2.0-5.5 s section is a falling/running transition; 11.5 s onward
     # contains throttle blips. This stable section excludes both.
     ("Subaru sound.wav", "subaru_levorg_idle_loop.wav", 6.0, 11.0),
-    # Honda has only a short quiet idle bed before the acceleration sweep.
-    # Keep the stable ~1 s section; do not include the rising 3.0-4.0 s ramp.
-    ("honda sound.wav", "honda_crz_idle_loop.wav", 1.9, 3.0),
+    # The usable Honda idle settles after the first throttle blip. Stop before
+    # the next rise around 2.9 s; the shorter crossfade preserves a 0.7 s loop.
+    ("honda sound.wav", "honda_crz_idle_loop.wav", 2.0, 2.8),
 )
 TARGET_RMS = 0.105
-CROSSFADE_SECONDS = 0.25
+CROSSFADE_SECONDS = 0.10
 PEAK_LIMIT = 0.88
 
 
