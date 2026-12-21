@@ -1,5 +1,7 @@
 extends SceneTree
 
+const CONTEXT_BUILDER := preload("res://scripts/context_builder.gd")
+
 func _initialize() -> void:
 	call_deferred("_run_checks")
 
@@ -76,8 +78,9 @@ func _run_checks() -> void:
 	for i in range(route_points.size()):
 		route_points[i].y = terrain.height_for_local_position(route_points[i]) + 0.14
 
-	var context: Dictionary = await NakhodkaContextBuilder.build_context(
-		132.851921, 42.782296, terrain, root_node, route_points
+	var context_builder := CONTEXT_BUILDER.new()
+	var context: Dictionary = await context_builder.call(
+		"build_context", 132.851921, 42.782296, terrain, root_node, route_points
 	)
 	if not context.get("ok", false):
 		_fail("Offline OSM context failed: " + str(context.get("error", "unknown")))
