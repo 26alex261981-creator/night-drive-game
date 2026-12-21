@@ -196,16 +196,16 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 
 	# The inner shoulder is compacted dark material; the outer 0.4 m blends into gravel.
 	stage_started_msec = Time.get_ticks_msec()
-	await _add_offset_strip(detail_points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance, true, false, "RightCompactedShoulder")
+	await _add_offset_strip(detail_points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance, true, true, "RightCompactedShoulder")
 	print("STARTUP: ROAD DETAILS right compacted shoulder: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	stage_started_msec = Time.get_ticks_msec()
-	await _add_offset_strip(detail_points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain, half_width, road_clearance, true, false, "LeftCompactedShoulder")
+	await _add_offset_strip(detail_points, -half_width, -half_width - 0.85, SHOULDER_Y, shoulder_material, root, true, terrain, half_width, road_clearance, true, true, "LeftCompactedShoulder")
 	print("STARTUP: ROAD DETAILS left compacted shoulder: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	stage_started_msec = Time.get_ticks_msec()
-	await _add_offset_strip(detail_points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain, half_width, road_clearance, true, false, "RightGravelVerge")
+	await _add_offset_strip(detail_points, half_width + 0.85, half_width + SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, false, terrain, half_width, road_clearance, true, true, "RightGravelVerge")
 	print("STARTUP: ROAD DETAILS right gravel verge: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	stage_started_msec = Time.get_ticks_msec()
-	await _add_offset_strip(detail_points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true, false, "LeftGravelVerge")
+	await _add_offset_strip(detail_points, -half_width - 0.85, -half_width - SHOULDER_WIDTH, SHOULDER_Y, gravel_material, root, true, terrain, half_width, road_clearance, true, true, "LeftGravelVerge")
 	print("STARTUP: ROAD DETAILS left gravel verge: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 
 	# Side edge markings are intentionally omitted: keep only the centre
