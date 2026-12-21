@@ -521,7 +521,7 @@ static func _add_broken_center_line(points: PackedVector3Array, y_offset: float,
 				if terrain != null:
 					# Sample every generated marking vertex against the same DEM
 					# triangle interpolation used by the rendered terrain mesh.
-					var marking_clearance := road_clearance + y_offset
+					var marking_clearance := road_clearance + 0.010
 					a_left.y = terrain.mesh_height_for_local_position(a_left) + marking_clearance
 					a_right.y = terrain.mesh_height_for_local_position(a_right) + marking_clearance
 					b_left.y = terrain.mesh_height_for_local_position(b_left) + marking_clearance
