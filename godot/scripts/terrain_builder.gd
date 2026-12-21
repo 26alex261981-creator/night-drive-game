@@ -75,6 +75,7 @@ var _grade_smoothing_max_x := -INF
 var _grade_smoothing_min_z := INF
 var _grade_smoothing_max_z := -INF
 var _factory_cut_fill_enabled := false
+var _factory_cut_fill_drainage_sign := 1.0
 var _factory_cut_fill_min_x := INF
 var _factory_cut_fill_max_x := -INF
 var _factory_cut_fill_min_z := INF
@@ -264,11 +265,33 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 	_factory_cut_fill_max_x += expansion
 	_factory_cut_fill_min_z -= expansion
 	_factory_cut_fill_max_z += expansion
+	# Determine the natural downhill side from a smoothed average over the
+	# entire trial section. A per-vertex sign can flip on noisy DEM samples and
+	# twist the road surface longitudinally.
+	var crossfall_direction_sum := 0.0
+	var direction_sample_count := 0
+	var direction_station := FACTORY_CUT_FILL_START_M + 10.0
+	while direction_station <= FACTORY_CUT_FILL_END_M - 10.0:
+		var center := _sample_horizontal_route(route_points, direction_station)
+		var before := _sample_horizontal_route(route_points, maxf(direction_station - 2.0, 0.0))
+		var after := _sample_horizontal_route(route_points, direction_station + 2.0)
+		var tangent := after - before
+		tangent.y = 0.0
+		if tangent.length_squared() > 0.0001:
+			var side := Vector3(-tangent.normalized().z, 0.0, tangent.normalized().x)
+			var left_height := _base_mesh_height_for_local_position_from_dem(center - side * 12.0)
+			var right_height := _base_mesh_height_for_local_position_from_dem(center + side * 12.0)
+			crossfall_direction_sum += right_height - left_height
+			direction_sample_count += 1
+		direction_station += 10.0
+	_factory_cut_fill_drainage_sign = 1.0 if crossfall_direction_sum >= 0.0 else -1.0
 	_factory_cut_fill_enabled = true
-	print("FACTORY CUT-FILL TRIAL: %.0f-%.0fm route station, %.1f%% crossfall, road+shoulder half-width %.2fm, terrain tie-in %.1fm." % [
+	print("FACTORY CUT-FILL TRIAL: %.0f-%.0fm route station, %.1f%% crossfall, road+shoulder half-width %.2fm, terrain tie-in %.1fm, stable downhill side=%s (mean cross-slope=%+.2fm)." % [
 		FACTORY_CUT_FILL_START_M, FACTORY_CUT_FILL_END_M,
 		FACTORY_CUT_FILL_CROSS_SLOPE * 100.0,
-		FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M, FACTORY_CUT_FILL_OUTER_WIDTH_M
+		FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M, FACTORY_CUT_FILL_OUTER_WIDTH_M,
+		"left" if _factory_cut_fill_drainage_sign > 0.0 else "right",
+		crossfall_direction_sum / maxf(float(direction_sample_count), 1.0)
 	])
 
 
@@ -325,13 +348,9 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 		local_position.z - nearest_center.z
 	).dot(Vector2(nearest_side.x, nearest_side.z))
 	var center_height := _base_mesh_height_for_local_position(nearest_center)
-	var left_probe := nearest_center - nearest_side * 12.0
-	var right_probe := nearest_center + nearest_side * 12.0
-	var left_height := _base_mesh_height_for_local_position(left_probe)
-	var right_height := _base_mesh_height_for_local_position(right_probe)
-	# The paved crossfall drains toward the naturally lower side of the hillside.
-	var drainage_sign := 1.0 if right_height >= left_height else -1.0
-	var road_plane_height := center_height + drainage_sign * FACTORY_CUT_FILL_CROSS_SLOPE * signed_lateral
+	# Keep one stable downhill direction for the complete trial section so
+	# small DEM noise cannot reverse the crossfall between adjacent road samples.
+	var road_plane_height := center_height + _factory_cut_fill_drainage_sign * FACTORY_CUT_FILL_CROSS_SLOPE * signed_lateral
 	var transition := smoothstep(
 		FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M,
 		FACTORY_CUT_FILL_OUTER_WIDTH_M,
