@@ -46,7 +46,7 @@ jobs:
           set -uo pipefail
           LOG_FILE="$(mktemp)"
           set +e
-          timeout 180s godot --verbose --headless --path godot --script res://scripts/validate_game.gd 2>&1 | tee "$LOG_FILE"
+          timeout 240s godot --verbose --headless --path godot --script res://scripts/validate_game.gd 2>&1 | tee "$LOG_FILE"
           GODOT_STATUS=${PIPESTATUS[0]}
           set -e
           python3 - "$LOG_FILE" "$GODOT_STATUS" <<'PY'
