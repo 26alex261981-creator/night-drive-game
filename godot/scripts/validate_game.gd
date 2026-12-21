@@ -763,6 +763,8 @@ func _run_checks() -> void:
 	var minimum_road_clearance := INF
 	var maximum_road_clearance := -INF
 	var minimum_road_clearance_position := Vector3.ZERO
+	var minimum_clearance_triangle := PackedVector3Array()
+	var minimum_clearance_is_triangle := false
 	var road_sample_stride := maxi(1, int(road_vertices.size() / 1200))
 	var road_clearance_samples := 0
 	for vertex_index in range(0, road_vertices.size(), road_sample_stride):
@@ -771,6 +773,8 @@ func _run_checks() -> void:
 		if road_clearance < minimum_road_clearance:
 			minimum_road_clearance = road_clearance
 			minimum_road_clearance_position = road_vertex
+			minimum_clearance_is_triangle = false
+			minimum_clearance_triangle.clear()
 		maximum_road_clearance = maxf(maximum_road_clearance, road_clearance)
 		road_clearance_samples += 1
 	# Sample every triangle centroid and retain the exact worst location so a
@@ -783,6 +787,12 @@ func _run_checks() -> void:
 		if triangle_clearance < minimum_road_clearance:
 			minimum_road_clearance = triangle_clearance
 			minimum_road_clearance_position = triangle_centre
+			minimum_clearance_is_triangle = true
+			minimum_clearance_triangle = PackedVector3Array([
+				road_vertices[triangle_index],
+				road_vertices[triangle_index + 1],
+				road_vertices[triangle_index + 2]
+			])
 		maximum_road_clearance = maxf(maximum_road_clearance, triangle_clearance)
 		road_clearance_samples += 1
 	var closest_route_lateral := INF
@@ -807,6 +817,24 @@ func _run_checks() -> void:
 		minimum_road_clearance, minimum_road_clearance_position.x, minimum_road_clearance_position.z,
 		closest_route_station, closest_route_lateral
 	])
+	if minimum_clearance_is_triangle and minimum_clearance_triangle.size() == 3:
+		print("ROAD CLEARANCE WORST TRIANGLE: %s" % str(minimum_clearance_triangle))
+		for sample_point in minimum_clearance_triangle:
+			var point_mesh_height := terrain_sampler.mesh_height_for_local_position(sample_point)
+			var point_base_height := terrain_sampler._base_mesh_height_for_local_position(sample_point)
+			var point_px := terrain_sampler._origin_pixel.x + sample_point.x * terrain_sampler._pixel_scale / terrain_sampler._ground_scale
+			var point_py := terrain_sampler._origin_pixel.y + sample_point.z * terrain_sampler._pixel_scale / terrain_sampler._ground_scale
+			var point_column := floori((point_px - terrain_sampler._mesh_grid_start_x) / 4.0)
+			var point_row := floori((point_py - terrain_sampler._mesh_grid_start_y) / 4.0)
+			var point_refined := terrain_sampler._factory_cut_fill_refined_heights.has(Vector2i(point_column, point_row))
+			print("ROAD CLEARANCE TRIANGLE VERTEX: y=%.4f mesh=%.4f base=%.4f coarse_cell=(%d,%d) refined=%s" % [
+				sample_point.y, point_mesh_height, point_base_height, point_column, point_row, str(point_refined)
+			])
+		var centre_mesh_height := terrain_sampler.mesh_height_for_local_position(minimum_road_clearance_position)
+		var centre_base_height := terrain_sampler._base_mesh_height_for_local_position(minimum_road_clearance_position)
+		print("ROAD CLEARANCE TRIANGLE CENTRE: y=%.4f mesh=%.4f base=%.4f" % [
+			minimum_road_clearance_position.y, centre_mesh_height, centre_base_height
+		])
 	if minimum_road_clearance < 0.025 or maximum_road_clearance > 0.12:
 		_fail("Asphalt must stay close to the DEM everywhere; sampled clearance range %.3f–%.3f m across %d samples. Minimum at route %.1f m, lateral %.2f m (local %.2f, %.2f); allowed 0.025–0.12 m." % [
 		minimum_road_clearance, maximum_road_clearance, road_clearance_samples,
