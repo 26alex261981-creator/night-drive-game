@@ -340,7 +340,7 @@ static func _sample_offset_strip_vertex(point: Vector3, offset: float, y_offset:
 	return result
 
 
-static func _sample_offset_strip_section(center: Vector3, side: Vector3, offsets: PackedFloat32Array, y_offset: float, terrain: TerrainBuilder, road_edge_offset: float, road_clearance: float, follow_road_surface: bool) -> PackedVector3Array:
+static func _sample_offset_strip_section(center: Vector3, side: Vector3, offsets: Array[float], y_offset: float, terrain: TerrainBuilder, road_edge_offset: float, road_clearance: float, follow_road_surface: bool) -> PackedVector3Array:
 	var samples := PackedVector3Array()
 	samples.resize(offsets.size())
 	for sample_index in range(offsets.size()):
@@ -359,7 +359,7 @@ static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: f
 	# longitudinal subdivision. This preserves every vertex and triangle while
 	# avoiding repeated DEM queries at shared section boundaries.
 	var cross_count := maxi(cross_section_subdivisions, 1)
-	var offsets := PackedFloat32Array()
+	var offsets: Array[float] = []
 	for cross_index in range(cross_count):
 		var cross_t0 := float(cross_index) / float(cross_count)
 		var cross_t1 := float(cross_index + 1) / float(cross_count)
