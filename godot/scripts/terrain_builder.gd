@@ -53,6 +53,7 @@ var _grade_smoothing_min_z := INF
 var _grade_smoothing_max_z := -INF
 
 func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route_points: PackedVector3Array = PackedVector3Array()) -> Dictionary:
+	var stage_started_msec := Time.get_ticks_msec()
 	_tiles.clear()
 	_height_tiles.clear()
 	_ground_scale = cos(deg_to_rad(clampf(route_origin_lat, -85.0, 85.0)))
@@ -90,6 +91,8 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 				)
 			_height_tiles[key] = elevations
 
+	print("STARTUP: DEM TILE LOAD + DECODE: %.2f s (%d tiles)" % [float(Time.get_ticks_msec() - stage_started_msec) / 1000.0, _tiles.size()])
+	stage_started_msec = Time.get_ticks_msec()
 	var min_px := TILE_X_MIN * TILE_SIZE
 	var max_px := (TILE_X_MAX + 1) * TILE_SIZE - 1
 	var min_py := TILE_Y_MIN * TILE_SIZE
@@ -103,25 +106,40 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 		scan_row += 1
 		if scan_row % 16 == 0:
 			await parent.get_tree().process_frame
+	print("STARTUP: DEM MIN/MAX SCAN: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	if not is_finite(_min_height) or not is_finite(_max_height) or _max_height - _min_height < 0.5:
 		return {"ok": false, "error": "DEM содержит недостоверный диапазон высот"}
 	_base_height = _min_height
+	stage_started_msec = Time.get_ticks_msec()
 	_configure_cement_plant_grade_smoothing(route_points)
+	print("STARTUP: DEM GRADE SMOOTHING SETUP: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 
+	stage_started_msec = Time.get_ticks_msec()
 	var mesh_instance := await _create_mesh(parent)
+	print("STARTUP: DEM TERRAIN MESH: %.2f s" % (float(Time.get_ticks_msec() - stage_started_msec) / 1000.0))
 	mesh_instance.name = "DEM_Terrain_15_Offline"
+	var material_started_msec := Time.get_ticks_msec()
 	var material := ShaderMaterial.new()
 	material.shader = _create_terrain_blend_shader()
-	material.set_shader_parameter("grass_texture", _create_grass_ground_texture())
-	material.set_shader_parameter("stone_texture", get_stone_texture())
+	var grass_texture_started_msec := Time.get_ticks_msec()
+	var grass_texture := _create_grass_ground_texture()
+	print("STARTUP: GRASS TEXTURE GENERATION: %.2f s" % (float(Time.get_ticks_msec() - grass_texture_started_msec) / 1000.0))
+	var stone_texture_started_msec := Time.get_ticks_msec()
+	var stone_texture := get_stone_texture()
+	print("STARTUP: STONE TEXTURE GENERATION: %.2f s" % (float(Time.get_ticks_msec() - stone_texture_started_msec) / 1000.0))
+	material.set_shader_parameter("grass_texture", grass_texture)
+	material.set_shader_parameter("stone_texture", stone_texture)
 	material.set_shader_parameter("texture_scale", 0.42)
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
+	print("STARTUP: TERRAIN MATERIAL SETUP: %.2f s" % (float(Time.get_ticks_msec() - material_started_msec) / 1000.0))
 
 	var terrain_body := StaticBody3D.new()
 	terrain_body.name = "DEM_Terrain_Collision"
 	var collision := CollisionShape3D.new()
+	var collision_started_msec := Time.get_ticks_msec()
 	var terrain_shape := mesh_instance.mesh.create_trimesh_shape() as ConcavePolygonShape3D
+	print("STARTUP: DEM COLLISION SHAPE: %.2f s" % (float(Time.get_ticks_msec() - collision_started_msec) / 1000.0))
 	if terrain_shape != null:
 		terrain_shape.backface_collision = true
 	collision.shape = terrain_shape
