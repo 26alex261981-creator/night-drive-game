@@ -340,11 +340,34 @@ static func _sample_offset_strip_vertex(point: Vector3, offset: float, y_offset:
 	return result
 
 
+static func _sample_offset_strip_section(center: Vector3, side: Vector3, offsets: PackedFloat32Array, y_offset: float, terrain: TerrainBuilder, road_edge_offset: float, road_clearance: float, follow_road_surface: bool) -> PackedVector3Array:
+	var samples := PackedVector3Array()
+	samples.resize(offsets.size())
+	for sample_index in range(offsets.size()):
+		var offset := offsets[sample_index]
+		var point := center + side * offset
+		samples[sample_index] = _sample_offset_strip_vertex(point, offset, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+	return samples
+
+
 static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, reverse: bool, terrain: TerrainBuilder, road_edge_offset: float, road_clearance: float, follow_road_surface: bool, longitudinal_step: float, cross_section_subdivisions: int, parent: Node) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Midpoint and centre samples keep each patch close to the DEM's piecewise
 	# triangular facets, even when the collision grid is coarser than the visual mesh.
+	# Build each cross-section once and carry its end samples into the next
+	# longitudinal subdivision. This preserves every vertex and triangle while
+	# avoiding repeated DEM queries at shared section boundaries.
+	var cross_count := maxi(cross_section_subdivisions, 1)
+	var offsets := PackedFloat32Array()
+	for cross_index in range(cross_count):
+		var cross_t0 := float(cross_index) / float(cross_count)
+		var cross_t1 := float(cross_index + 1) / float(cross_count)
+		var offset_inner := lerpf(inner_offset, outer_offset, cross_t0)
+		var offset_outer := lerpf(inner_offset, outer_offset, cross_t1)
+		offsets.append(offset_inner)
+		offsets.append((offset_inner + offset_outer) * 0.5)
+	offsets.append(offset_outer) if cross_index == cross_count - 1 else null
 	for i in range(points.size() - 1):
 		var tangent := _segment_tangent(points, i)
 		if tangent.length_squared() < 0.0001:
@@ -354,41 +377,31 @@ static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: f
 		var segment_end := points[i + 1]
 		var segment_length := Vector2(segment_end.x - segment_start.x, segment_end.z - segment_start.z).length()
 		var subdivisions := maxi(1, int(ceil(segment_length / longitudinal_step)))
+		var start_samples := _sample_offset_strip_section(segment_start, side, offsets, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
 		for subdivision in range(subdivisions):
 			var t0 := float(subdivision) / float(subdivisions)
 			var t1 := float(subdivision + 1) / float(subdivisions)
-			var a := segment_start.lerp(segment_end, t0)
-			var b := segment_start.lerp(segment_end, t1)
-			for cross_index in range(cross_section_subdivisions):
-				var cross_t0 := float(cross_index) / float(cross_section_subdivisions)
-				var cross_t1 := float(cross_index + 1) / float(cross_section_subdivisions)
-				var offset_inner := lerpf(inner_offset, outer_offset, cross_t0)
-				var offset_outer := lerpf(inner_offset, outer_offset, cross_t1)
-				var mid_offset := (offset_inner + offset_outer) * 0.5
-				var a_inner := a + side * offset_inner
-				var a_outer := a + side * offset_outer
-				var b_inner := b + side * offset_inner
-				var b_outer := b + side * offset_outer
-				var a_mid := a + side * mid_offset
-				var b_mid := b + side * mid_offset
-				var t_mid := (t0 + t1) * 0.5
-				var longitudinal_mid := segment_start.lerp(segment_end, t_mid)
-				var center := longitudinal_mid + side * mid_offset
-				var a_inner_mid := longitudinal_mid + side * offset_inner
-				var a_outer_mid := longitudinal_mid + side * offset_outer
-				a_inner = _sample_offset_strip_vertex(a_inner, offset_inner, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
-				a_outer = _sample_offset_strip_vertex(a_outer, offset_outer, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
-				b_inner = _sample_offset_strip_vertex(b_inner, offset_inner, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
-				b_outer = _sample_offset_strip_vertex(b_outer, offset_outer, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
-				a_mid = _sample_offset_strip_vertex(a_mid, mid_offset, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
-				b_mid = _sample_offset_strip_vertex(b_mid, mid_offset, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
-				a_inner_mid = _sample_offset_strip_vertex(a_inner_mid, offset_inner, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
-				a_outer_mid = _sample_offset_strip_vertex(a_outer_mid, offset_outer, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
-				center = _sample_offset_strip_vertex(center, mid_offset, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
-				_append_quad(surface, a_inner, a_mid, a_inner_mid, center, reverse)
-				_append_quad(surface, a_mid, a_outer, center, a_outer_mid, reverse)
-				_append_quad(surface, a_inner_mid, center, b_inner, b_mid, reverse)
-				_append_quad(surface, center, a_outer_mid, b_mid, b_outer, reverse)
+			var t_mid := (t0 + t1) * 0.5
+			var longitudinal_mid := segment_start.lerp(segment_end, t_mid)
+			var end_point := segment_start.lerp(segment_end, t1)
+			var end_samples := _sample_offset_strip_section(end_point, side, offsets, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+			var mid_samples := _sample_offset_strip_section(longitudinal_mid, side, offsets, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+			for cross_index in range(cross_count):
+				var sample_base := cross_index * 2
+				var inner_start := start_samples[sample_base]
+				var mid_start := start_samples[sample_base + 1]
+				var outer_start := start_samples[sample_base + 2]
+				var inner_end := end_samples[sample_base]
+				var mid_end := end_samples[sample_base + 1]
+				var outer_end := end_samples[sample_base + 2]
+				var inner_mid := mid_samples[sample_base]
+				var center := mid_samples[sample_base + 1]
+				var outer_mid := mid_samples[sample_base + 2]
+				_append_quad(surface, inner_start, mid_start, inner_mid, center, reverse)
+				_append_quad(surface, mid_start, outer_start, center, outer_mid, reverse)
+				_append_quad(surface, inner_mid, center, inner_end, mid_end, reverse)
+				_append_quad(surface, center, outer_mid, mid_end, outer_end, reverse)
+			start_samples = end_samples
 		if i > 0 and i % 96 == 0:
 			await parent.get_tree().process_frame
 	surface.generate_normals()
