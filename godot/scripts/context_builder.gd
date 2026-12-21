@@ -38,7 +38,10 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 	root.name = "MappedRoadContext"
 	var asphalt: Material = asphalt_material
 	if asphalt == null:
-		asphalt = RoadBuilder.create_asphalt_material()
+		var fallback_asphalt := StandardMaterial3D.new()
+		fallback_asphalt.albedo_color = Color(0.16, 0.16, 0.15)
+		fallback_asphalt.roughness = 1.0
+		asphalt = fallback_asphalt
 		print("STARTUP: CONTEXT CREATED FALLBACK ASPHALT MATERIAL (no shared material supplied)")
 	var path_material := StandardMaterial3D.new()
 	path_material.albedo_color = Color(0.24, 0.22, 0.17)
