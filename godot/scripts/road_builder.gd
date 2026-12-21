@@ -261,14 +261,11 @@ static func _sample_offset_strip_vertex(point: Vector3, offset: float, y_offset:
 	return result
 
 
-static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35, create_collision: bool = false, follow_road_surface: bool = false, strip_name: String = "") -> MeshInstance3D:
+static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, reverse: bool, terrain: TerrainBuilder, road_edge_offset: float, road_clearance: float, follow_road_surface: bool, longitudinal_step: float, cross_section_subdivisions: int) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# Fine cells are further split at their center and edge midpoints. Sampling
-	# these additional vertices limits interpolation error where a cell crosses
-	# one of the DEM's piecewise-triangle facet boundaries.
-	var longitudinal_step := 0.25 if create_collision else 0.5
-	var cross_section_subdivisions := 2 if create_collision else 1
+	# Midpoint and centre samples keep each patch close to the DEM's piecewise
+	# triangular facets, even when the collision grid is coarser than the visual mesh.
 	for i in range(points.size() - 1):
 		var tangent := _segment_tangent(points, i)
 		if tangent.length_squared() < 0.0001:
@@ -300,8 +297,6 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 				var center := longitudinal_mid + side * mid_offset
 				var a_inner_mid := longitudinal_mid + side * offset_inner
 				var a_outer_mid := longitudinal_mid + side * offset_outer
-				var b_inner_mid := segment_start.lerp(segment_end, t1) + side * offset_inner
-				var b_outer_mid := segment_start.lerp(segment_end, t1) + side * offset_outer
 				a_inner = _sample_offset_strip_vertex(a_inner, offset_inner, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
 				a_outer = _sample_offset_strip_vertex(a_outer, offset_outer, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
 				b_inner = _sample_offset_strip_vertex(b_inner, offset_inner, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
@@ -310,21 +305,30 @@ static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, o
 				b_mid = _sample_offset_strip_vertex(b_mid, mid_offset, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
 				a_inner_mid = _sample_offset_strip_vertex(a_inner_mid, offset_inner, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
 				a_outer_mid = _sample_offset_strip_vertex(a_outer_mid, offset_outer, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
-				b_inner_mid = _sample_offset_strip_vertex(b_inner_mid, offset_inner, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
-				b_outer_mid = _sample_offset_strip_vertex(b_outer_mid, offset_outer, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
 				center = _sample_offset_strip_vertex(center, mid_offset, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
 				_append_quad(surface, a_inner, a_mid, a_inner_mid, center, reverse)
 				_append_quad(surface, a_mid, a_outer, center, a_outer_mid, reverse)
 				_append_quad(surface, a_inner_mid, center, b_inner, b_mid, reverse)
 				_append_quad(surface, center, a_outer_mid, b_mid, b_outer, reverse)
 	surface.generate_normals()
+	return surface.commit()
+
+
+static func _add_offset_strip(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, material: Material, parent: Node, reverse: bool, terrain: TerrainBuilder = null, road_edge_offset: float = -1.0, road_clearance: float = 0.35, create_collision: bool = false, follow_road_surface: bool = false, strip_name: String = "") -> MeshInstance3D:
+	var visual_step := 0.25 if create_collision else 0.5
+	var visual_cross_subdivisions := 2 if create_collision else 1
+	var visual_mesh := _build_offset_strip_mesh(points, inner_offset, outer_offset, y_offset, reverse, terrain, road_edge_offset, road_clearance, follow_road_surface, visual_step, visual_cross_subdivisions)
 	var mesh_instance := MeshInstance3D.new()
 	mesh_instance.name = strip_name if not strip_name.is_empty() else "RoadDetailStrip"
-	mesh_instance.mesh = surface.commit()
+	mesh_instance.mesh = visual_mesh
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
-	if create_collision and mesh_instance.mesh != null and mesh_instance.mesh.get_surface_count() > 0:
-		add_mesh_collision(mesh_instance, parent)
+	if create_collision and visual_mesh != null and visual_mesh.get_surface_count() > 0:
+		# Collision keeps the same DEM sampling and midpoint refinement, but uses
+		# half the longitudinal density and one cross strip. Visual detail remains
+		# untouched; this reduces trimesh size and startup cost by about 4x.
+		var collision_mesh := _build_offset_strip_mesh(points, inner_offset, outer_offset, y_offset, reverse, terrain, road_edge_offset, road_clearance, follow_road_surface, 0.5, 1)
+		add_mesh_collision(mesh_instance, parent, collision_mesh)
 	return mesh_instance
 
 static func _total_length(points: PackedVector3Array) -> float:
@@ -456,14 +460,15 @@ static func _add_delineators(points: PackedVector3Array, lateral_offset: float, 
 	reflectors.material_override = reflector_material
 	parent.add_child(reflectors)
 
-static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node) -> StaticBody3D:
+static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node, collision_mesh: ArrayMesh = null) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = mesh_instance.name + "_Collision"
 	var shape := CollisionShape3D.new()
 	shape.name = "CollisionShape3D"
 	var trimesh: ConcavePolygonShape3D = null
-	if mesh_instance.mesh != null:
-		trimesh = mesh_instance.mesh.create_trimesh_shape() as ConcavePolygonShape3D
+	var source_mesh: ArrayMesh = collision_mesh if collision_mesh != null else mesh_instance.mesh
+	if source_mesh != null:
+		trimesh = source_mesh.create_trimesh_shape() as ConcavePolygonShape3D
 		# Godot can return null for procedurally generated surfaces when its
 		# automatic trimesh conversion rejects the surface. Rebuild the face
 		# list directly from the triangle arrays as a deterministic fallback.
@@ -472,7 +477,7 @@ static func add_mesh_collision(mesh_instance: MeshInstance3D, parent: Node) -> S
 			for surface_index in range(mesh_instance.mesh.get_surface_count()):
 				if mesh_instance.mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
 					continue
-				var arrays := mesh_instance.mesh.surface_get_arrays(surface_index)
+				var arrays := source_mesh.surface_get_arrays(surface_index)
 				var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 				var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 				if indices.is_empty():
