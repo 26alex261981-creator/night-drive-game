@@ -37,7 +37,11 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 	path_material.roughness = 1.0
 
 	var built := 0
+	var road_feature_index := 0
 	for feature in parsed.get("features", []):
+		road_feature_index += 1
+		if road_feature_index % 12 == 0:
+			await parent.get_tree().process_frame
 		var properties: Dictionary = feature.get("properties", {})
 		var highway := str(properties.get("highway", ""))
 		if not ROAD_WIDTHS.has(highway):
@@ -76,16 +80,16 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 	parent.add_child(root)
 	print("OFFLINE CONTEXT: mapped roads complete: %d segments in %.2fs" % [built, float(Time.get_ticks_msec() - stage_started) / 1000.0])
 	stage_started = Time.get_ticks_msec()
-	var building_count := _build_buildings(origin_lon, origin_lat, terrain, parent)
+	var building_count := await _build_buildings(origin_lon, origin_lat, terrain, parent)
 	print("OFFLINE CONTEXT: buildings complete: %d in %.2fs" % [building_count, float(Time.get_ticks_msec() - stage_started) / 1000.0])
 	stage_started = Time.get_ticks_msec()
 	var building_clearance := _load_building_clearance_polygons(origin_lon, origin_lat)
 	print("OFFLINE CONTEXT: building clearance index complete in %.2fs" % (float(Time.get_ticks_msec() - stage_started) / 1000.0))
 	stage_started = Time.get_ticks_msec()
-	var vegetation_count := _build_roadside_vegetation(route_points, terrain, parent, building_clearance)
+	var vegetation_count := await _build_roadside_vegetation(route_points, terrain, parent, building_clearance)
 	print("OFFLINE CONTEXT: roadside trees complete: %d in %.2fs" % [vegetation_count, float(Time.get_ticks_msec() - stage_started) / 1000.0])
 	stage_started = Time.get_ticks_msec()
-	var ground_cover := _build_ground_cover(route_points, terrain, parent, building_clearance)
+	var ground_cover := await _build_ground_cover(route_points, terrain, parent, building_clearance)
 	print("OFFLINE CONTEXT: ground cover complete in %.2fs; total context %.2fs" % [float(Time.get_ticks_msec() - stage_started) / 1000.0, float(Time.get_ticks_msec() - context_started) / 1000.0])
 	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "shrubs": ground_cover.shrubs, "rocks": ground_cover.rocks, "leaf_litter": ground_cover.leaf_litter, "moss": ground_cover.moss, "ferns": ground_cover.ferns, "deadwood": ground_cover.deadwood, "stumps": ground_cover.stumps, "building_clearance": building_clearance, "root": root}
 
@@ -102,7 +106,11 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var built := 0
+	var feature_index := 0
 	for feature in parsed.get("features", []):
+		feature_index += 1
+		if feature_index % 8 == 0:
+			await parent.get_tree().process_frame
 		var geometry: Dictionary = feature.get("geometry", {})
 		if geometry.get("type", "") != "Polygon":
 			continue
@@ -399,7 +407,11 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 	var pine_transforms: Array[Transform3D] = []
 
 	var distance := 13.0
+	var vegetation_yield_distance := distance
 	while distance < total - 12.0:
+		if distance - vegetation_yield_distance >= 120.0:
+			vegetation_yield_distance = distance
+			await parent.get_tree().process_frame
 		var point := _sample_route_distance(route_points, route_distance_lookup, distance)
 		var tangent := _route_tangent_at(route_points, route_distance_lookup, distance, total)
 		if tangent.length_squared() > 0.001:
@@ -626,7 +638,11 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 	rock_collision_root.add_to_group("Obstacle")
 
 	var distance := 4.0
+	var cover_yield_distance := distance
 	while distance < total - 4.0:
+		if distance - cover_yield_distance >= 60.0:
+			cover_yield_distance = distance
+			await parent.get_tree().process_frame
 		var point := _sample_route_distance(route_points, route_distance_lookup, distance)
 		var tangent := _route_tangent_at(route_points, route_distance_lookup, distance, total)
 		if tangent.length_squared() > 0.001:
