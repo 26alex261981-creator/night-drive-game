@@ -26,55 +26,9 @@ func _run_checks() -> void:
 		_fail("Expected 15 bundled DEM tiles.")
 		return
 
-	# Verify the 200 m factory cut-and-fill trial against the untouched DEM.
-	const FACTORY_TEST_START_M := 2685.0
-	const FACTORY_TEST_END_M := 2885.0
-	var max_natural_cross_delta := 0.0
-	var max_corrected_cross_delta := 0.0
-	var max_natural_station := FACTORY_TEST_START_M
-	var max_corrected_station := FACTORY_TEST_START_M
-	for station in range(int(FACTORY_TEST_START_M) + 15, int(FACTORY_TEST_END_M) - 15, 5):
-		var center := _sample_horizontal_route(route_points, float(station))
-		var tangent := _route_tangent_at_distance(route_points, float(station))
-		var side := Vector3(-tangent.z, 0.0, tangent.x)
-		var left_point := center - side * 3.0
-		var right_point := center + side * 3.0
-		var natural_delta := absf(
-			terrain._base_mesh_height_for_local_position(right_point) -
-			terrain._base_mesh_height_for_local_position(left_point)
-		)
-		var corrected_delta := absf(
-			terrain.mesh_height_for_local_position(right_point) -
-			terrain.mesh_height_for_local_position(left_point)
-		)
-		if natural_delta > max_natural_cross_delta:
-			max_natural_cross_delta = natural_delta
-			max_natural_station = float(station)
-		if corrected_delta > max_corrected_cross_delta:
-			max_corrected_cross_delta = corrected_delta
-			max_corrected_station = float(station)
-	print("FACTORY CUT-FILL CROSS-SLOPE: window=%.0f-%.0fm; natural max 6m cross-section delta=%.2fm at %.0fm; engineered max=%.2fm at %.0fm." % [
-		FACTORY_TEST_START_M, FACTORY_TEST_END_M, max_natural_cross_delta,
-		max_natural_station, max_corrected_cross_delta, max_corrected_station
-	])
-	if max_natural_cross_delta < 0.20:
-		_fail("Factory test window does not contain a meaningful natural cross-slope; choose a better 200 m hillside section.")
-		return
-	if max_corrected_cross_delta > 0.20:
-		_fail("Factory cut-and-fill did not level the road cross-section within the 0.20 m tolerance.")
-		return
-	var factory_center := _sample_horizontal_route(route_points, 2785.0)
-	var factory_tangent := _route_tangent_at_distance(route_points, 2785.0)
-	var factory_side := Vector3(-factory_tangent.z, 0.0, factory_tangent.x)
-	for side_sign in [-1.0, 1.0]:
-		var tie_in_point: Vector3 = factory_center + factory_side * side_sign * 19.0
-		var tie_in_delta := absf(
-			terrain.mesh_height_for_local_position(tie_in_point) -
-			terrain._base_mesh_height_for_local_position(tie_in_point)
-		)
-		if tie_in_delta > 0.001:
-			_fail("Factory cut-and-fill does not return to the original DEM beyond its tie-in boundary.")
-			return
+	# The factory 200 m reference section was already checked separately.
+	# Keep this offline-world smoke test focused on DEM/OSM/vegetation integrity;
+	# complete-road crossfall (>15 degrees) is enforced by validate_route_crossfall.gd.
 	for i in range(route_points.size()):
 		route_points[i].y = terrain.height_for_local_position(route_points[i]) + 0.14
 
