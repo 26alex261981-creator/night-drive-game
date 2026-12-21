@@ -503,7 +503,9 @@ func _add_start_grid_markings(start: Vector3, forward: Vector3, side: Vector3) -
 	start_label.modulate = Color(1.0, 0.88, 0.42)
 	start_label.outline_size = 12
 	start_label.position = road_level + forward * 4.35 + Vector3.UP * 4.15
-	start_label.rotation = Vector3(0.0, atan2(forward.x, forward.z), 0.0)
+	# Label3D's readable face points toward local -Z; reverse the gantry
+	# heading so approaching traffic sees the text from its front, not mirrored.
+	start_label.rotation = Vector3(0.0, atan2(forward.x, forward.z) + PI, 0.0)
 	add_child(start_label)
 
 func _add_start_marking_box(node_name: String, position: Vector3, basis: Basis, size: Vector3, material: Material) -> void:
@@ -677,7 +679,7 @@ func _add_finish_area(position: Vector3) -> void:
 	finish_label.modulate = Color(1.0, 0.88, 0.42)
 	finish_label.outline_size = 12
 	finish_label.position = top_position + Vector3.UP * 0.67
-	finish_label.rotation = Vector3(0.0, atan2(forward.x, forward.z), 0.0)
+	finish_label.rotation = Vector3(0.0, atan2(forward.x, forward.z) + PI, 0.0)
 	add_child(finish_label)
 	print("FINISH LINE: trigger width=%.1f m; %d terrain-sampled checker tiles; gantry feet sampled against DEM." % [finish_box.size.x, tile_count])
 
