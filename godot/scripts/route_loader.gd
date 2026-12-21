@@ -34,7 +34,7 @@ static func load_route_data(path: String) -> Dictionary:
 
 	if coordinates.size() < 2:
 		push_error("Canonical route centerline was not found.")
-		return PackedVector3Array()
+		return {"points": PackedVector3Array(), "origin": Vector2.ZERO}
 
 	var geographic_origin := Vector2(float(coordinates[0][0]), float(coordinates[0][1]))
 	var origin: Vector2 = _mercator(geographic_origin.x, geographic_origin.y)
