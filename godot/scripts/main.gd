@@ -23,9 +23,17 @@ var _result_label: Label
 var _selection_layer: CanvasLayer
 var _race_setup_complete := false
 var _terrain_builder: TerrainBuilder
+var _loading_layer: CanvasLayer
+var _loading_label: Label
+var _loading_bar: ProgressBar
+var _startup_started_msec := 0
 
 func _ready() -> void:
+	_startup_started_msec = Time.get_ticks_msec()
+	_create_startup_loading_screen()
+	await _set_startup_stage("Подготовка окружения…", 0.03)
 	_setup_environment()
+	await _set_startup_stage("Чтение маршрута…", 0.08)
 	var route_points := RouteLoader.load_route(ROUTE_PATH)
 	if route_points.size() < 2:
 		push_error("Validated real-road route is not bundled; refusing to load a placeholder track.")
@@ -35,6 +43,7 @@ func _ready() -> void:
 	var route_data := _load_route_origin()
 	_terrain_builder = TerrainBuilder.new()
 	var terrain_builder := _terrain_builder
+	await _set_startup_stage("Загрузка высот DEM…", 0.12)
 	var terrain_result: Dictionary = await terrain_builder.build(
 		float(route_data.x), float(route_data.y), self, route_points
 	)
@@ -43,8 +52,11 @@ func _ready() -> void:
 		_show_world_data_error(str(terrain_result.get("error", "unknown error")))
 		return
 
+	await _set_startup_stage("Построение дороги…", 0.68)
 	for i in range(route_points.size()):
 		route_points[i].y = terrain_builder.mesh_height_for_local_position(route_points[i]) + 0.468
+		if i % 128 == 0:
+			await get_tree().process_frame
 	_route_points = route_points
 
 	var asphalt := RoadBuilder.create_asphalt_material()
@@ -57,6 +69,7 @@ func _ready() -> void:
 	add_child(road)
 	RoadBuilder.add_mesh_collision(road, self)
 	RoadBuilder.add_road_details(route_points, ROAD_WIDTH, self, terrain_builder, 0.050)
+	await _set_startup_stage("Загрузка зданий и окружения…", 0.76)
 
 	var context_result := NakhodkaContextBuilder.build_context(
 		float(route_data.x), float(route_data.y), terrain_builder, self, route_points
@@ -66,12 +79,69 @@ func _ready() -> void:
 	else:
 		print("Loaded local mapped context: %d road/path segments, %d buildings, %d trees, %d grass tufts, %d shrubs and %d collidable rock outcrops." % [int(context_result.get("segments", 0)), int(context_result.get("buildings", 0)), int(context_result.get("vegetation", 0)), int(context_result.get("grass", 0)), int(context_result.get("shrubs", 0)), int(context_result.get("rocks", 0))])
 
+	await _set_startup_stage("Завершение загрузки…", 0.97)
 	_show_vehicle_selection()
+	if is_instance_valid(_loading_layer):
+		_loading_layer.queue_free()
+		_loading_layer = null
+	_log_startup("READY")
 	print("Loaded canonical route: %d vertices. DEM elevation range: %.1f–%.1f m." % [
 		route_points.size(),
 		float(terrain_result.min_height),
 		float(terrain_result.max_height)
 	])
+
+
+func _create_startup_loading_screen() -> void:
+	_loading_layer = CanvasLayer.new()
+	_loading_layer.name = "StartupLoading"
+	_loading_layer.layer = 100
+	add_child(_loading_layer)
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.012, 0.025, 0.040, 1.0)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_loading_layer.add_child(backdrop)
+	var layout := VBoxContainer.new()
+	layout.anchor_left = 0.10
+	layout.anchor_top = 0.40
+	layout.anchor_right = 0.90
+	layout.anchor_bottom = 0.60
+	layout.add_theme_constant_override("separation", 18)
+	_loading_layer.add_child(layout)
+	var title := Label.new()
+	title.text = "NAKHODKA ROAD RACE"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	layout.add_child(title)
+	_loading_label = Label.new()
+	_loading_label.text = "Запуск игры…"
+	_loading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layout.add_child(_loading_label)
+	_loading_bar = ProgressBar.new()
+	_loading_bar.min_value = 0.0
+	_loading_bar.max_value = 1.0
+	_loading_bar.value = 0.0
+	_loading_bar.show_percentage = false
+	layout.add_child(_loading_bar)
+	_log_startup("BEGIN")
+
+func _set_startup_stage(message: String, progress: float) -> void:
+	if is_instance_valid(_loading_label):
+		_loading_label.text = message
+	if is_instance_valid(_loading_bar):
+		_loading_bar.value = clampf(progress, 0.0, 1.0)
+	_log_startup(message)
+	await get_tree().process_frame
+
+func _log_startup(message: String) -> void:
+	var file := FileAccess.open("user://startup.log", FileAccess.READ_WRITE)
+	if file == null:
+		file = FileAccess.open("user://startup.log", FileAccess.WRITE)
+	if file == null:
+		return
+	file.seek_end()
+	file.store_line("[%d ms] %s" % [Time.get_ticks_msec() - _startup_started_msec, message])
+	file.close()
 
 func _load_route_origin() -> Vector2:
 	var file := FileAccess.open(ROUTE_PATH, FileAccess.READ)
