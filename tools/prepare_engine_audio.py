@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build seamless idle-only engine loops from the supplied source recordings.
+"""Prepare clean, seamless idle loops from the original vehicle recordings.
 
-The source WAVs remain untouched in the repository root. Only the steady,
-low-throttle portions are extracted; acceleration and limiter events are not
-allowed into the continuous idle loop.
+The source WAVs in the repository root are never modified. Only steady idle
+sections are used for continuous playback; throttle sweeps and limiter events
+are deliberately excluded so they cannot recur while the car is parked.
 """
 from array import array
 import math
@@ -15,11 +15,16 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "godot" / "audio" / "engines"
 SPECS = (
     # Source, output, start seconds, end seconds.
-    ("Subaru sound.wav", "subaru_levorg_idle_loop.wav", 2.0, 11.7),
-    ("honda sound.wav", "honda_crz_idle_loop.wav", 1.35, 3.8),
+    # Subaru's earlier 2.0-5.5 s section is a falling/running transition;
+    # 11.5 s onward contains clear throttle blips. Keep only the stable bed.
+    ("Subaru sound.wav", "subaru_levorg_idle_loop.wav", 6.0, 11.0),
+    # Honda's initial transient is excluded; this is the quiet idle bed before
+    # the clear acceleration sweep beginning at about 3.9 s.
+    ("honda sound.wav", "honda_crz_idle_loop.wav", 1.6, 3.8),
 )
 TARGET_RMS = 0.105
-CROSSFADE_SECONDS = 0.40
+CROSSFADE_SECONDS = 0.25
+PEAK_LIMIT = 0.88
 
 
 def read_pcm(path: Path):
@@ -37,8 +42,6 @@ def read_pcm(path: Path):
             if sys.byteorder != "little":
                 samples.byteswap()
         else:
-            # The Honda source is 24-bit PCM. Convert signed little-endian
-            # samples to 16-bit without clipping or changing channel order.
             samples = array("h")
             for offset in range(0, len(payload), 3):
                 value = int.from_bytes(payload[offset:offset + 3], "little", signed=True)
@@ -50,30 +53,36 @@ def prepare(source: str, target: str, start: float, end: float):
     channels, rate, raw = read_pcm(ROOT / source)
     start_frame = int(start * rate)
     end_frame = int(end * rate)
-    if start_frame < 0 or end_frame > len(raw) // channels or end_frame - start_frame < rate:
+    source_frames = len(raw) // channels
+    if start_frame < 0 or end_frame > source_frames or end_frame - start_frame < rate:
         raise RuntimeError(f"{source}: selected loop range is outside the recording")
 
     data = [v / 32768.0 for v in raw[start_frame * channels:end_frame * channels]]
     frame_count = len(data) // channels
     fade_frames = min(int(CROSSFADE_SECONDS * rate), frame_count // 4)
 
-    # Equal-power blend the end into the beginning, then remove the blended tail.
+    # Make the file's beginning the tail-to-head crossfade. The last source
+    # sample then joins directly to the first crossfade sample at loop wrap,
+    # and the crossfade's end joins directly to the remaining head section.
+    crossfade = []
     for frame in range(fade_frames):
-        phase = (frame / max(fade_frames, 1)) * (math.pi / 2.0)
-        a = math.cos(phase)
-        b = math.sin(phase)
+        phase = (frame / max(fade_frames - 1, 1)) * (math.pi / 2.0)
+        tail_gain = math.cos(phase)
+        head_gain = math.sin(phase)
         tail_frame = frame_count - fade_frames + frame
         for channel in range(channels):
-            first = frame * channels + channel
-            last = tail_frame * channels + channel
-            data[first] = data[first] * a + data[last] * b
-    del data[(frame_count - fade_frames) * channels:]
+            tail = data[tail_frame * channels + channel]
+            head = data[frame * channels + channel]
+            crossfade.append(tail * tail_gain + head * head_gain)
+
+    middle = data[fade_frames * channels:(frame_count - fade_frames) * channels]
+    data = crossfade + middle
 
     rms = math.sqrt(sum(v * v for v in data) / len(data))
-    gain = min(TARGET_RMS / max(rms, 1e-8), 3.5)
+    gain = TARGET_RMS / max(rms, 1e-8)
     peak = max(abs(v * gain) for v in data)
-    if peak > 0.88:
-        gain *= 0.88 / peak
+    if peak > PEAK_LIMIT:
+        gain *= PEAK_LIMIT / peak
 
     output = array("h", (max(-32768, min(32767, round(v * gain * 32767))) for v in data))
     if sys.byteorder != "little":
@@ -88,8 +97,16 @@ def prepare(source: str, target: str, start: float, end: float):
         dst.writeframes(output.tobytes())
 
     duration = len(output) / channels / rate
-    print(f"{target}: {duration:.2f}s loop, {channels}ch/{rate}Hz, "
-          f"source range {start:.2f}-{end:.2f}s, gain {gain:.2f}x")
+    final_rms = math.sqrt(sum(v * v for v in output) / len(output)) / 32768.0
+    final_peak = max(abs(v) for v in output) / 32768.0
+    if duration < 1.0 or final_peak > PEAK_LIMIT + 0.002:
+        raise RuntimeError(f"{target}: generated loop failed duration/peak validation")
+    print(
+        f"{target}: {duration:.2f}s seamless idle loop, {channels}ch/{rate}Hz, "
+        f"source {start:.2f}-{end:.2f}s, gain {gain:.2f}x, "
+        f"RMS {20 * math.log10(final_rms):.1f} dBFS, "
+        f"peak {20 * math.log10(final_peak):.1f} dBFS"
+    )
 
 
 if __name__ == "__main__":
