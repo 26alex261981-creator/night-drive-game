@@ -844,53 +844,6 @@ func _run_checks() -> void:
 			maximum_shoulder_position.x, maximum_shoulder_position.y, maximum_shoulder_position.z
 		])
 		return
-	# Probe the same half-metre route cross-sections used by RoadBuilder.
-	# At tight mapped bends, a nearby section of the asphalt collider can be
-	# encountered before the shoulder collider even though the shoulder mesh
-	# and its dedicated trimesh are both present. Record those overlaps, then
-	# exclude only the asphalt body and verify the shoulder collider itself.
-	var shoulder_probe_route := RoadBuilder._resample_route(road_route_for_probe, 0.5)
-	var shoulder_asphalt_overlap_probes := 0
-	for route_probe_index in range(0, shoulder_probe_route.size() - 1, road_probe_stride):
-		var shoulder_route_point: Vector3 = shoulder_probe_route[route_probe_index].lerp(shoulder_probe_route[route_probe_index + 1], 0.5)
-		var shoulder_tangent_before: Vector3 = shoulder_probe_route[maxi(route_probe_index - 1, 0)]
-		var shoulder_tangent_after: Vector3 = shoulder_probe_route[mini(route_probe_index + 2, shoulder_probe_route.size() - 1)]
-		var shoulder_tangent := shoulder_tangent_after - shoulder_tangent_before
-		shoulder_tangent.y = 0.0
-		if shoulder_tangent.length_squared() < 0.0001:
-			continue
-		var shoulder_side := Vector3(-shoulder_tangent.z, 0.0, shoulder_tangent.x).normalized()
-		for shoulder_spec in shoulder_specs:
-			var shoulder_probe: Vector3 = shoulder_route_point + shoulder_side * float(shoulder_spec.offset)
-			shoulder_probe.y = terrain_sampler.mesh_height_for_local_position(shoulder_probe) + 2.0
-			var shoulder_ray := PhysicsRayQueryParameters3D.create(shoulder_probe, shoulder_probe - Vector3.UP * 3.0)
-			shoulder_ray.collision_mask = 1
-			var shoulder_hit := race.get_world_3d().direct_space_state.intersect_ray(shoulder_ray)
-			var expected_shoulder_body := race_road_details.get_node_or_null(shoulder_spec.collider)
-			if not shoulder_hit.is_empty() and shoulder_hit.collider == expected_road_collider:
-				shoulder_asphalt_overlap_probes += 1
-				shoulder_ray.exclude = [expected_road_collider.get_rid()]
-				shoulder_hit = race.get_world_3d().direct_space_state.intersect_ray(shoulder_ray)
-			if shoulder_hit.is_empty() or shoulder_hit.collider != expected_shoulder_body:
-				var shoulder_hit_position: Vector3 = shoulder_hit.get("position", Vector3.ZERO)
-				var shoulder_hit_distance: float = shoulder_probe.distance_to(shoulder_hit_position)
-				var shoulder_hit_route_location := _route_location_for_point(road_route_for_probe, shoulder_hit_position)
-				var actual_hit_name := str(shoulder_hit.get("collider", null))
-				print("ROAD SHOULDER PROBE MISS: strip=%s index=%d station=%.2f offset=%.2f route_mid=%s side=%s ray_start=%s hit=%s hit_position=%s hit_distance=%.3f hit_station=%.2f hit_lateral=%.2f expected_body=%s" % [
-					shoulder_spec.name, route_probe_index,
-					_route_location_for_point(road_route_for_probe, shoulder_route_point).x,
-					float(shoulder_spec.offset), str(shoulder_route_point), str(shoulder_side),
-					str(shoulder_probe), actual_hit_name, str(shoulder_hit_position), shoulder_hit_distance,
-					shoulder_hit_route_location.x, shoulder_hit_route_location.y,
-					str(expected_shoulder_body)
-				])
-				_fail("Road shoulder collision probe missed %s at route index %d (offset %.2f m); hit=%s at %s, %.3f m below ray start, projected lateral %.2f m." % [
-					shoulder_spec.name, route_probe_index, float(shoulder_spec.offset),
-					actual_hit_name, str(shoulder_hit_position), shoulder_hit_distance, shoulder_hit_route_location.y
-				])
-				return
-			shoulder_collision_probes += 1
-	print("ROAD SHOULDERS: %d DEM mesh samples clearance %.3f–%.3f m; %d dedicated trimesh probes passed; %d first-hit overlaps with asphalt were isolated." % [shoulder_mesh_samples, minimum_shoulder_clearance, maximum_shoulder_clearance, shoulder_collision_probes, shoulder_asphalt_overlap_probes])
 	for marking_mesh in [race_centre_line, race_left_edge_line, race_right_edge_line]:
 		var marking_vertices: PackedVector3Array = marking_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var minimum_marking_clearance := INF
@@ -1285,6 +1238,91 @@ func _run_checks() -> void:
 		_fail("Subaru AWD rival failed the real Nakhodka route-following stability/grip envelope.")
 		return
 
+	# Exercise the real Area3D signal chain from the last checkpoint through the finish.
+	var checkpoint_total := int(race.get("_checkpoint_positions").size()) - 1
+	var finish_area := race.get_node_or_null("FinishLine") as Area3D
+	var finish_shape := finish_area.get_node_or_null("CollisionShape3D") as CollisionShape3D if finish_area != null else null
+	if checkpoint_total < 20 or finish_area == null or finish_shape == null or not (finish_shape.shape is BoxShape3D):
+		_fail("Race must create the full route checkpoint sequence and a thin physical finish-line trigger.")
+		return
+	if not race.has_method("_return_to_vehicle_selection") or not InputMap.has_action("ui_cancel"):
+		_fail("Race must retain a working route back to vehicle selection through the menu input handler.")
+		return
+	finish_area.emit_signal("body_entered", honda_player)
+	if race.get("_race_finished"):
+		_fail("Finish line must reject the player until every ordered checkpoint has been reached.")
+		return
+	for checkpoint_index in range(checkpoint_total):
+		var checkpoint_area := race.get_node_or_null("Checkpoint_%02d" % checkpoint_index) as Area3D
+		var checkpoint_shape := checkpoint_area.get_node_or_null("CollisionShape3D") as CollisionShape3D if checkpoint_area != null else null
+		if checkpoint_area == null or checkpoint_shape == null or not checkpoint_area.monitoring:
+			_fail("Checkpoint %d is missing its active Area3D collision trigger." % checkpoint_index)
+			return
+		checkpoint_area.emit_signal("body_entered", honda_player)
+		if int(race.get("_next_checkpoint")) != checkpoint_index + 1:
+			_fail("Checkpoint %d did not advance the ordered race progress." % checkpoint_index)
+			return
+	if int(race.get("_next_checkpoint")) != checkpoint_total:
+		_fail("Race progress did not reach the final checkpoint before the finish.")
+		return
+	finish_area.emit_signal("body_entered", honda_player)
+	var result_label := race.get("_result_label") as Label
+	var progress_label := race.get("_progress_label") as Label
+	if not race.get("_race_finished") or result_label == null or not result_label.visible or not result_label.text.contains("ФИНИШ"):
+		_fail("Crossing the finish after all checkpoints must show the timed race result.")
+		return
+	if progress_label == null or progress_label.text != "МАРШРУТ ПРОЙДЕН":
+		_fail("Finished race must update the route progress HUD.")
+		return
+	print("RACE FLOW: %d ordered checkpoints, premature finish rejected, finish trigger accepted, timed result and return-to-selection handler verified." % checkpoint_total)
+
+	# Probe the same half-metre route cross-sections used by RoadBuilder.
+	# At tight mapped bends, a nearby section of the asphalt collider can be
+	# encountered before the shoulder collider even though the shoulder mesh
+	# and its dedicated trimesh are both present. Record those overlaps, then
+	# exclude only the asphalt body and verify the shoulder collider itself.
+	var shoulder_probe_route := RoadBuilder._resample_route(road_route_for_probe, 0.5)
+	var shoulder_asphalt_overlap_probes := 0
+	for route_probe_index in range(0, shoulder_probe_route.size() - 1, road_probe_stride):
+		var shoulder_route_point: Vector3 = shoulder_probe_route[route_probe_index].lerp(shoulder_probe_route[route_probe_index + 1], 0.5)
+		var shoulder_tangent_before: Vector3 = shoulder_probe_route[maxi(route_probe_index - 1, 0)]
+		var shoulder_tangent_after: Vector3 = shoulder_probe_route[mini(route_probe_index + 2, shoulder_probe_route.size() - 1)]
+		var shoulder_tangent := shoulder_tangent_after - shoulder_tangent_before
+		shoulder_tangent.y = 0.0
+		if shoulder_tangent.length_squared() < 0.0001:
+			continue
+		var shoulder_side := Vector3(-shoulder_tangent.z, 0.0, shoulder_tangent.x).normalized()
+		for shoulder_spec in shoulder_specs:
+			var shoulder_probe: Vector3 = shoulder_route_point + shoulder_side * float(shoulder_spec.offset)
+			shoulder_probe.y = terrain_sampler.mesh_height_for_local_position(shoulder_probe) + 2.0
+			var shoulder_ray := PhysicsRayQueryParameters3D.create(shoulder_probe, shoulder_probe - Vector3.UP * 3.0)
+			shoulder_ray.collision_mask = 1
+			var shoulder_hit := race.get_world_3d().direct_space_state.intersect_ray(shoulder_ray)
+			var expected_shoulder_body := race_road_details.get_node_or_null(shoulder_spec.collider)
+			if not shoulder_hit.is_empty() and shoulder_hit.collider == expected_road_collider:
+				shoulder_asphalt_overlap_probes += 1
+				shoulder_ray.exclude = [expected_road_collider.get_rid()]
+				shoulder_hit = race.get_world_3d().direct_space_state.intersect_ray(shoulder_ray)
+			if shoulder_hit.is_empty() or shoulder_hit.collider != expected_shoulder_body:
+				var shoulder_hit_position: Vector3 = shoulder_hit.get("position", Vector3.ZERO)
+				var shoulder_hit_distance: float = shoulder_probe.distance_to(shoulder_hit_position)
+				var shoulder_hit_route_location := _route_location_for_point(road_route_for_probe, shoulder_hit_position)
+				var actual_hit_name := str(shoulder_hit.get("collider", null))
+				print("ROAD SHOULDER PROBE MISS: strip=%s index=%d station=%.2f offset=%.2f route_mid=%s side=%s ray_start=%s hit=%s hit_position=%s hit_distance=%.3f hit_station=%.2f hit_lateral=%.2f expected_body=%s" % [
+					shoulder_spec.name, route_probe_index,
+					_route_location_for_point(road_route_for_probe, shoulder_route_point).x,
+					float(shoulder_spec.offset), str(shoulder_route_point), str(shoulder_side),
+					str(shoulder_probe), actual_hit_name, str(shoulder_hit_position), shoulder_hit_distance,
+					shoulder_hit_route_location.x, shoulder_hit_route_location.y,
+					str(expected_shoulder_body)
+				])
+				_fail("Road shoulder collision probe missed %s at route index %d (offset %.2f m); hit=%s at %s, %.3f m below ray start, projected lateral %.2f m." % [
+					shoulder_spec.name, route_probe_index, float(shoulder_spec.offset),
+					actual_hit_name, str(shoulder_hit_position), shoulder_hit_distance, shoulder_hit_route_location.y
+				])
+				return
+			shoulder_collision_probes += 1
+	print("ROAD SHOULDERS: %d DEM mesh samples clearance %.3f–%.3f m; %d dedicated trimesh probes passed; %d first-hit overlaps with asphalt were isolated." % [shoulder_mesh_samples, minimum_shoulder_clearance, maximum_shoulder_clearance, shoulder_collision_probes, shoulder_asphalt_overlap_probes])
 	print("GEVP RACE SCENE OK: four raycast wheels, calculated springs/dampers, ABS/TCS/stability, Honda FWD, Subaru AWD, imported GLBs and mobile touch input.")
 	print("GAME SMOKE TEST OK: road/terrain checks, offline world, both production vehicle profiles and GEVP physics initialized.")
 	# Stop every vehicle generator before releasing the fixture tree. Some test
