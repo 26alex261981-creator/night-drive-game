@@ -87,9 +87,16 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	cross_sections.resize(sample_count + 1)
 	var half_width := road_width * 0.5
 	for i in range(sample_count + 1):
-		var before := centers[maxi(i - 1, 0)]
-		var after := centers[mini(i + 1, sample_count)]
-		var tangent := after - before
+		# Use a symmetric 1 m tangent window instead of the immediately
+		# adjacent 0.1 m samples. This prevents cross-sections from snapping
+		# sideways at source-route vertices and twisting long road triangles.
+		var tangent_before := _sample_center_at_distance(
+			centers, sample_distances, maxf(0.0, sample_distances[i] - 1.0)
+		)
+		var tangent_after := _sample_center_at_distance(
+			centers, sample_distances, minf(total_length, sample_distances[i] + 1.0)
+		)
+		var tangent := tangent_after - tangent_before
 		tangent.y = 0.0
 		if tangent.length_squared() < 0.0001:
 			tangent = Vector3.FORWARD
@@ -136,6 +143,29 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 
 ## Adds collidable compacted shoulders and gravel verges, a broken centre
 ## line and roadside delineators along the canonical route.
+static func _sample_center_at_distance(centers: PackedVector3Array, distances: PackedFloat32Array, target_distance: float) -> Vector3:
+	if centers.is_empty():
+		return Vector3.ZERO
+	if target_distance <= distances[0]:
+		return centers[0]
+	var last_index := distances.size() - 1
+	if target_distance >= distances[last_index]:
+		return centers[last_index]
+	var low := 0
+	var high := last_index
+	while low < high:
+		var middle := (low + high) / 2
+		if distances[middle] < target_distance:
+			low = middle + 1
+		else:
+			high = middle
+	var upper := low
+	var lower := maxi(upper - 1, 0)
+	var span := maxf(distances[upper] - distances[lower], 0.0001)
+	var weight := clampf((target_distance - distances[lower]) / span, 0.0, 1.0)
+	return centers[lower].lerp(centers[upper], weight)
+
+
 static func _resample_route(points: PackedVector3Array, spacing: float, parent: Node) -> PackedVector3Array:
 	var result := PackedVector3Array()
 	if points.size() < 2:
@@ -238,7 +268,9 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 
 
 static func _segment_tangent(points: PackedVector3Array, index: int) -> Vector3:
-	var previous := points[maxi(index - 1, 0)]
+	# Shoulder details use 0.5 m samples; a symmetric +/-1 m window keeps
+	# their frame aligned with the smoothed asphalt cross-sections.
+	var previous := points[maxi(index - 2, 0)]
 	var following := points[mini(index + 2, points.size() - 1)]
 	var tangent := following - previous
 	tangent.y = 0.0
