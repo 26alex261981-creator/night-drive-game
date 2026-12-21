@@ -1384,6 +1384,31 @@ func _run_checks() -> void:
 			var body_contacts := PackedStringArray()
 			for contact_body in honda_rival.get_colliding_bodies():
 				body_contacts.append(str(contact_body.name))
+			var chassis_contact_trace := "missing"
+			var chassis_shape_node := honda_rival.get_node_or_null("ChassisCollision") as CollisionShape3D
+			if chassis_shape_node != null and chassis_shape_node.shape is BoxShape3D:
+				var chassis_box := chassis_shape_node.shape as BoxShape3D
+				var chassis_half := chassis_box.size * 0.5
+				var minimum_bottom_clearance := INF
+				var bottom_samples := PackedStringArray()
+				for x_sign in [-1.0, 1.0]:
+					for z_fraction in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+						var chassis_local_point := Vector3(x_sign * chassis_half.x, -chassis_half.y, z_fraction * chassis_half.z)
+						var chassis_world_point := chassis_shape_node.global_transform * chassis_local_point
+						var chassis_race_point := race.to_local(chassis_world_point)
+						var terrain_height := terrain_sampler.mesh_height_for_local_position(chassis_race_point)
+						var road_top_height := terrain_height + 0.093
+						var clearance := chassis_race_point.y - road_top_height
+						minimum_bottom_clearance = minf(minimum_bottom_clearance, clearance)
+						bottom_samples.append("%.2f" % clearance)
+				var grade_before: Vector3 = race.call("_sample_route", live_route, maxf(0.0, route_ai_driver.progress_distance - 5.0))
+				var grade_after: Vector3 = race.call("_sample_route", live_route, minf(route_length, route_ai_driver.progress_distance + 5.0))
+				var grade_horizontal := Vector2(grade_after.x - grade_before.x, grade_after.z - grade_before.z).length()
+				var route_pitch_deg := rad_to_deg(atan2(grade_after.y - grade_before.y, maxf(grade_horizontal, 0.001)))
+				var body_pitch_deg := rad_to_deg(asin(clampf(diagnostic_forward.y, -1.0, 1.0)))
+				chassis_contact_trace = "body_pitch=%.1fdeg route_pitch=%.1fdeg min_bottom_clearance=%.3fm bottom_samples=[%s]" % [
+					body_pitch_deg, route_pitch_deg, minimum_bottom_clearance, ", ".join(bottom_samples)
+				]
 			print("GEVP AI TRACE t=%.1fs progress=%.1fm error=%.2fm speed=%.1fkm/h forward=%.1fkm/h rpm=%.0f torque=%.1f throttle=%.3f/%.3f brake=%.3f steer=%.3f heading_dot=%.3f position=%s body_contacts=[%s] wheels=[%s]." % [
 				float(frame_index) / 60.0, route_ai_driver.progress_distance - ai_start_distance,
 				diagnostic_error, honda_rival.linear_velocity.length() * 3.6,
