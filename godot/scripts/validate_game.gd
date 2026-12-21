@@ -939,7 +939,7 @@ func _run_checks() -> void:
 		if turn_angle > 0.001:
 			minimum_curve_radius = minf(minimum_curve_radius, 20.0 / turn_angle)
 		profile_samples += 1
-	var route_origin := race.call("_load_route_origin") as Vector2
+	var route_origin: Vector2 = race.get_meta("route_origin", Vector2.ZERO)
 	var ground_scale := cos(deg_to_rad(route_origin.y))
 	var before_lon := route_origin.x + rad_to_deg(maximum_grade_before.x / (6378137.0 * ground_scale))
 	var origin_mercator_y := 6378137.0 * log(tan(PI * 0.25 + deg_to_rad(route_origin.y) * 0.5))
