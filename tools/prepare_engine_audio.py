@@ -54,7 +54,7 @@ def prepare(source: str, target: str, start: float, end: float):
     start_frame = int(start * rate)
     end_frame = int(end * rate)
     source_frames = len(raw) // channels
-    if start_frame < 0 or end_frame > source_frames or end_frame - start_frame < rate:
+    if start_frame < 0 or end_frame > source_frames or end_frame - start_frame < int(0.8 * rate):
         raise RuntimeError(f"{source}: selected loop range is outside the recording")
 
     data = [v / 32768.0 for v in raw[start_frame * channels:end_frame * channels]]
