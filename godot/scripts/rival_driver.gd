@@ -23,6 +23,31 @@ func setup(target_vehicle: VehicleController, route_points: PackedVector3Array) 
 	for i in range(1, route.size()):
 		cumulative_distance[i] = cumulative_distance[i - 1] + route[i - 1].distance_to(route[i])
 
+	# The race grid is deliberately placed at a safe point partway along the
+	# canonical route. Start AI progress at the vehicle's actual projected
+	# position instead of zero, otherwise it targets the beginning of the road
+	# and cannot follow the course from the selected grid.
+	var car_position := vehicle.global_position
+	var best_distance_squared := INF
+	var projected_progress := 0.0
+	for i in range(route.size() - 1):
+		var a := route[i]
+		var b := route[i + 1]
+		var segment := b - a
+		var horizontal_length_squared := segment.x * segment.x + segment.z * segment.z
+		if horizontal_length_squared < 0.0001:
+			continue
+		var t := clampf(((car_position.x - a.x) * segment.x + (car_position.z - a.z) * segment.z) / horizontal_length_squared, 0.0, 1.0)
+		var projected := a.lerp(b, t)
+		var dx := car_position.x - projected.x
+		var dz := car_position.z - projected.z
+		var distance_squared := dx * dx + dz * dz
+		if distance_squared < best_distance_squared:
+			best_distance_squared = distance_squared
+			projected_progress = lerpf(cumulative_distance[i], cumulative_distance[i + 1], t)
+	progress_distance = projected_progress
+	print("RIVAL AI INITIAL PROJECTION: progress=%.1fm lateral_error=%.2fm" % [progress_distance, sqrt(best_distance_squared)])
+
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(vehicle) or route.size() < 3:
 		return
