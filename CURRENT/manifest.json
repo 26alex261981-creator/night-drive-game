@@ -21,8 +21,8 @@
     "pull_request": 15,
     "main_branch_policy": "DO_NOT_MODIFY_WITHOUT_EXPLICIT_APPROVAL",
     "old_branches_policy": "Historical only; never use as source without explicit file/history comparison",
-    "current_branch_head": "1b39710b98c18c1b69824419458d9fef91c89e50",
-    "current_head_commit_type": "Workflow-only commit after latest game-code SHA 9c676c53b8f235d0a5e9d4f5923fc4deb9a7fb9e; includes route parse reuse, awaited mapped-road generation, and time-based startup validation."
+    "current_branch_head": "47d33c5aaa431692f93d226c6bf98a51630db07c",
+    "current_head_commit_type": "Documentation-only commit after latest game-code SHA 9c676c53b8f235d0a5e9d4f5923fc4deb9a7fb9e."
   },
   "build_status": {
     "apk_build_requested": true,
@@ -39,7 +39,7 @@
     "latest_run_id": "50733528277",
     "latest_run_number": 638,
     "latest_verified_core_commit": "09fbc414289a94220bd90ff63883f5c7d9f46a28",
-    "current_branch_head": "1b39710b98c18c1b69824419458d9fef91c89e50",
+    "current_branch_head": "47d33c5aaa431692f93d226c6bf98a51630db07c",
     "successful_checks": [
       "Godot 4.8 import/parse",
       "offline terrain, roads and buildings",
