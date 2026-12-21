@@ -31,6 +31,16 @@ var _height_tiles: Dictionary = {}
 # Row-major tile array for the hot DEM sampling path; avoids constructing
 # Vector2i keys and hashing a Dictionary entry for every sampled corner.
 var _height_tile_data: Array[PackedFloat32Array] = []
+# Cached final terrain-mesh vertex heights. Road and shoulder sampling hits this
+# grid millions of times; using it avoids four DEM tile lookups and grade-index
+# queries per sample while preserving the exact piecewise-triangle surface.
+var _mesh_height_grid := PackedFloat64Array()
+var _mesh_grid_columns := 0
+var _mesh_grid_rows := 0
+var _mesh_grid_start_x := 0.0
+var _mesh_grid_start_y := 0.0
+var _mesh_grid_end_x := 0.0
+var _mesh_grid_end_y := 0.0
 var _origin_pixel := Vector2.ZERO
 var _pixel_scale := float((1 << TILE_ZOOM) * TILE_SIZE) / EARTH_CIRCUMFERENCE
 var _ground_scale := 1.0
@@ -60,6 +70,9 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 	_tiles.clear()
 	_height_tiles.clear()
 	_height_tile_data.clear()
+	_mesh_height_grid.clear()
+	_mesh_grid_columns = 0
+	_mesh_grid_rows = 0
 	_ground_scale = cos(deg_to_rad(clampf(route_origin_lat, -85.0, 85.0)))
 	_origin_pixel = _geo_to_global_pixel(route_origin_lon, route_origin_lat)
 
@@ -173,6 +186,34 @@ func height_for_local_position(local_position: Vector3) -> float:
 ## This keeps the road and vehicle spawn heights aligned with the coarse terrain mesh,
 ## rather than with the higher-resolution raw DEM samples.
 func mesh_height_for_local_position(local_position: Vector3) -> float:
+	if _mesh_grid_columns > 1 and _mesh_grid_rows > 1 and _mesh_height_grid.size() == _mesh_grid_columns * _mesh_grid_rows:
+		var px := clampf(_origin_pixel.x + local_position.x * _pixel_scale / _ground_scale, _mesh_grid_start_x, _mesh_grid_end_x)
+		var py := clampf(_origin_pixel.y + local_position.z * _pixel_scale / _ground_scale, _mesh_grid_start_y, _mesh_grid_end_y)
+		var column := clampi(floori((px - _mesh_grid_start_x) / float(PIXEL_STEP)), 0, _mesh_grid_columns - 2)
+		var row := clampi(floori((py - _mesh_grid_start_y) / float(PIXEL_STEP)), 0, _mesh_grid_rows - 2)
+		var x0 := _mesh_grid_start_x + float(column * PIXEL_STEP)
+		var x1 := minf(x0 + float(PIXEL_STEP), _mesh_grid_end_x)
+		var y0 := _mesh_grid_start_y + float(row * PIXEL_STEP)
+		var y1 := minf(y0 + float(PIXEL_STEP), _mesh_grid_end_y)
+		var fx := clampf((px - x0) / maxf(x1 - x0, 0.001), 0.0, 1.0)
+		var fy := clampf((py - y0) / maxf(y1 - y0, 0.001), 0.0, 1.0)
+		var row_start := row * _mesh_grid_columns
+		var h00 := _mesh_height_grid[row_start + column]
+		var h10 := _mesh_height_grid[row_start + column + 1]
+		var h01 := _mesh_height_grid[row_start + _mesh_grid_columns + column]
+		var h11 := _mesh_height_grid[row_start + _mesh_grid_columns + column + 1]
+		if fx + fy <= 1.0:
+			return h00 + fy * (h01 - h00) + fx * (h10 - h00)
+		return h11 + (1.0 - fy) * (h10 - h11) + (1.0 - fx) * (h01 - h11)
+	return _mesh_height_for_local_position_from_dem(local_position)
+
+
+## Reference sampler retained for deterministic equivalence checks.
+func mesh_height_for_local_position_reference(local_position: Vector3) -> float:
+	return _mesh_height_for_local_position_from_dem(local_position)
+
+
+func _mesh_height_for_local_position_from_dem(local_position: Vector3) -> float:
 	var px := clampf(_origin_pixel.x + local_position.x * _pixel_scale / _ground_scale,
 		float(TILE_X_MIN * TILE_SIZE), float((TILE_X_MAX + 1) * TILE_SIZE - 1))
 	var py := clampf(_origin_pixel.y + local_position.z * _pixel_scale / _ground_scale,
@@ -635,6 +676,13 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 	var end_y := (TILE_Y_MAX + 1) * TILE_SIZE - 1
 	var columns := int(ceil(float(end_x - start_x) / PIXEL_STEP)) + 1
 	var rows := int(ceil(float(end_y - start_y) / PIXEL_STEP)) + 1
+	_mesh_grid_start_x = float(start_x)
+	_mesh_grid_start_y = float(start_y)
+	_mesh_grid_end_x = float(end_x)
+	_mesh_grid_end_y = float(end_y)
+	_mesh_grid_columns = columns
+	_mesh_grid_rows = rows
+	_mesh_height_grid.resize(columns * rows)
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -665,6 +713,7 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 			var dz := (south - north) / (2.0 * meters_per_sample)
 			var slope := Vector2(dx, dz).length()
 			var index := row * columns + column
+			_mesh_height_grid[index] = elevation
 			vertices[index] = Vector3(local_x, elevation, local_z)
 			normals[index] = Vector3(-dx, 1.0, -dz).normalized()
 			colors[index] = _terrain_color(_height_at_global_pixel(px, py), slope, local_x, local_z)
