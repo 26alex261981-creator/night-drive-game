@@ -29,7 +29,7 @@ const FACTORY_CUT_FILL_FADE_M := 12.0
 const FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M := 4.25
 const FACTORY_CUT_FILL_OUTER_WIDTH_M := 18.0
 const FACTORY_CUT_FILL_CROSS_SLOPE := 0.02
-const FACTORY_CUT_FILL_CELL_SUBDIVISIONS := 8
+const FACTORY_CUT_FILL_CELL_SUBDIVISIONS := 16
 const FACTORY_CUT_FILL_REFINE_MARGIN_M := 22.0
 
 var _tiles: Dictionary = {}
@@ -196,7 +196,8 @@ func build(route_origin_lon: float, route_origin_lat: float, parent: Node, route
 func height_for_local_position(local_position: Vector3) -> float:
 	var px := _origin_pixel.x + local_position.x * _pixel_scale / _ground_scale
 	var py := _origin_pixel.y + local_position.z * _pixel_scale / _ground_scale
-	return _height_at_global_pixel(px, py) - _base_height + _grade_correction_for_local_position(local_position)
+	var base_height := _height_at_global_pixel(px, py) - _base_height + _grade_correction_for_local_position(local_position)
+	return _factory_cut_fill_height(local_position, base_height)
 
 ## Samples the exact piecewise-triangle surface used by the rendered/collidable DEM mesh.
 ## This keeps the road and vehicle spawn heights aligned with the coarse terrain mesh,
