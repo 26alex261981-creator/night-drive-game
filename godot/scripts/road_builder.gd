@@ -48,18 +48,6 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 			elif distance >= range_start and distance < range_end:
 				step = minf(step, maxf(refined_ranges_spacing, 0.05))
 				step = minf(step, range_end - distance)
-		# A narrow isolated DEM spike needs a still finer local grid: its
-		# terrain facets change faster than the normal engineered road zones.
-		for fine_range in fine_refined_ranges:
-			var fine_start := fine_range.x
-			var fine_end := fine_range.y
-			if fine_end <= fine_start:
-				continue
-			if distance < fine_start and distance + step > fine_start:
-				step = minf(step, fine_start - distance)
-			elif distance >= fine_start and distance < fine_end:
-				step = minf(step, maxf(fine_refined_ranges_spacing, 0.025))
-				step = minf(step, fine_end - distance)
 		distance = minf(distance + step, total_length)
 		if parent != null and sample_distances.size() % 1024 == 0:
 			await parent.get_tree().process_frame
