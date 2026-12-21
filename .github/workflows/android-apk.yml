@@ -1,12 +1,7 @@
 name: Godot Android APK
 
 on:
-  push:
-    branches: [experiment/easy-vehicle-physics, fix/reverse-audio-rideheight-controls, fix/mobile-back-and-vehicle-ride-height, fix/camera-physics-collisions, work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, release/clean-start-screen-and-gameplay, feature/road-grounding-environment-textures]
-    paths:
-      - "godot/**"
-      - "tools/**"
-      - ".github/workflows/android-apk.yml"
+  # APK exports are intentionally manual; project validation runs separately.
   workflow_dispatch:
 
 permissions:
