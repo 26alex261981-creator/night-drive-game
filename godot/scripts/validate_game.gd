@@ -30,7 +30,7 @@ func _run_checks() -> void:
 	print("SMOKE 4: road built, adding collision")
 	var road_collision := RoadBuilder.add_mesh_collision(road, test_root)
 	print("SMOKE 5: adding road details")
-	var road_details := RoadBuilder.add_road_details(smoke_road_points, 12.0, test_root)
+	var road_details := await RoadBuilder.add_road_details(smoke_road_points, 12.0, test_root)
 	print("SMOKE 6: road details built")
 	if road_details.get_child_count() < 5:
 		_fail("Road shoulders and lane marking details were not generated.")
@@ -63,7 +63,7 @@ func _run_checks() -> void:
 		Vector3(13.0, 0.0, -35.0),
 		Vector3(23.0, 0.0, -37.0)
 	])
-	var curved_root := RoadBuilder.add_road_details(curved_points, 12.0, test_root)
+	var curved_root := await RoadBuilder.add_road_details(curved_points, 12.0, test_root)
 	var guardrail_mesh := curved_root.find_child("CurveGuardrailBeams", true, false) as MeshInstance3D
 	var guardrail_collision := curved_root.find_child("CurveGuardrail_Collision", true, false) as StaticBody3D
 	var guardrail_posts := curved_root.find_child("CurveGuardrailPosts", true, false) as MultiMeshInstance3D
