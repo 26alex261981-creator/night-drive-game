@@ -2,7 +2,7 @@ extends RefCounted
 class_name RoadBuilder
 
 const SHOULDER_WIDTH := 1.25
-const MARKING_Y := 0.010
+const MARKING_Y := 0.020
 const SHOULDER_Y := 0.012
 
 static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1, parent: Node = null) -> MeshInstance3D:
@@ -171,8 +171,13 @@ static func add_road_details(points: PackedVector3Array, road_width: float, pare
 	gravel_material.roughness = 1.0
 
 	var marking_material := StandardMaterial3D.new()
-	marking_material.albedo_color = Color(0.88, 0.87, 0.81)
+	# Road markings must remain legible on mobile at shallow viewing angles.
+	# Unshaded rendering avoids the pale paint disappearing under low ambient
+	# light; double-sided faces protect the narrow strips on either road side.
+	marking_material.albedo_color = Color(0.96, 0.95, 0.88)
 	marking_material.roughness = 0.94
+	marking_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	marking_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	# The inner shoulder is compacted dark material; the outer 0.4 m blends into gravel.
 	await _add_offset_strip(detail_points, half_width, half_width + 0.85, SHOULDER_Y, shoulder_material, root, false, terrain, half_width, road_clearance, true, false, "RightCompactedShoulder")
@@ -420,7 +425,7 @@ static func _add_broken_center_line(points: PackedVector3Array, y_offset: float,
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var dash_length := 3.0
 	var cycle_length := 9.0
-	var half_line := 0.055
+	var half_line := 0.070
 	var mesh_sample_step := 0.5
 	var dash_count := int(ceil(total / cycle_length))
 	for dash_index in range(dash_count):
