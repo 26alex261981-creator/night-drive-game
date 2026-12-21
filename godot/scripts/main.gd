@@ -855,49 +855,22 @@ func _is_start_grid_supported(center: Vector3, forward: Vector3) -> bool:
 	return true
 
 func _find_start_grid_distance(points: PackedVector3Array) -> float:
+	# The start belongs at the beginning of the canonical route. Search only
+	# the opening section and take the first collision-free, road-supported
+	# position; never move the start hundreds of metres to find a flatter spot.
 	var route_length := _route_length(points)
-	var best_distance := -1.0
-	var best_score := INF
-	var found_clear_candidate := false
-	var search_end := minf(route_length - 20.0, 1500.0)
+	var search_end := minf(route_length - 20.0, 150.0)
 	var distance := 20.0
 	while distance <= search_end:
 		var center := _sample_route(points, distance)
 		var forward := _route_tangent(points, distance)
-		if not _is_start_grid_supported(center, forward):
-			distance += 5.0
-			continue
-		if not _is_start_slot_clear(center, forward, -1.25) or not _is_start_slot_clear(center, forward, 1.25):
-			distance += 5.0
-			continue
-		found_clear_candidate = true
-		var side := Vector3(-forward.z, 0.0, forward.x)
-		var min_height := INF
-		var max_height := -INF
-		# Evaluate both start-grid lanes and all eight wheel contact patches.
-		for lane_index in range(2):
-			var lane_offset: float = -1.25 if lane_index == 0 else 1.25
-			for axle_index in range(2):
-				var axle_offset: float = -1.325 if axle_index == 0 else 1.325
-				for track_index in range(2):
-					var track_offset: float = -0.7725 if track_index == 0 else 0.7725
-					var wheel_position: Vector3 = center + forward * axle_offset + side * (lane_offset + track_offset)
-					var height: float = _terrain_builder.mesh_height_for_local_position(wheel_position)
-					min_height = minf(min_height, height)
-					max_height = maxf(max_height, height)
-		var before := _sample_route(points, maxf(0.0, distance - 4.0))
-		var after := _sample_route(points, minf(route_length, distance + 4.0))
-		var horizontal_distance := Vector2(after.x - before.x, after.z - before.z).length()
-		var grade := absf(after.y - before.y) / maxf(horizontal_distance, 0.1)
-		var before_tangent := _route_tangent(points, maxf(0.0, distance - 8.0))
-		var after_tangent := _route_tangent(points, minf(route_length, distance + 8.0))
-		var turn_angle := acos(clampf(before_tangent.dot(after_tangent), -1.0, 1.0))
-		var score := (max_height - min_height) * 2.0 + grade * 2.0 + turn_angle * 0.5
-		if score < best_score:
-			best_score = score
-			best_distance = distance
-		distance += 5.0
-	return best_distance
+		if _is_start_grid_supported(center, forward):
+			if _is_start_slot_clear(center, forward, -1.25) and _is_start_slot_clear(center, forward, 1.25):
+				print("Selected opening-section start grid at %.1f m along canonical route." % distance)
+				return distance
+		distance += 2.5
+	push_error("No collision-free two-car start grid found within the first 150 m of the canonical route.")
+	return -1.0
 
 func _format_time(seconds: float) -> String:
 	var minutes := int(seconds) / 60

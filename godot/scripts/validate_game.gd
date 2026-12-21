@@ -1081,6 +1081,11 @@ func _run_checks() -> void:
 	if subaru_button == null:
 		_fail("Vehicle selection screen is missing its Subaru button.")
 		return
+	var validated_start_distance: float = race.call("_find_start_grid_distance", live_route)
+	if validated_start_distance < 0.0 or validated_start_distance > 150.0:
+		_fail("Start grid must be placed within the first 150 m of the canonical route; got %.1f m." % validated_start_distance)
+		return
+	print("START GRID VALIDATION: first collision-free start position=%.1f m from route origin (limit 150 m)." % validated_start_distance)
 	subaru_button.pressed.emit()
 	await process_frame
 	if race.find_child("Start_Label", true, false) == null or race.find_child("Start_Gantry_Top", true, false) == null:
