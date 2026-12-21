@@ -83,22 +83,22 @@ func _run() -> void:
 		var raw_angle := rad_to_deg(atan(raw_delta / ROAD_WIDTH_M))
 		var final_angle := rad_to_deg(atan(final_delta / ROAD_WIDTH_M))
 		var category := 0
-		if final_angle > 10.0:
+		if raw_angle > 10.0:
 			category = 2
-		elif final_angle > 5.0:
+		elif raw_angle > 5.0:
 			category = 1
 		counts[category] += 1
 		distances[category] += SAMPLE_STEP_M
 		if final_angle > maximum_angle:
 			maximum_angle = final_angle
 			maximum_station = station
-		if final_angle > 10.0:
+		if raw_angle > 10.0:
 			if current_run_start < 0.0:
 				current_run_start = station
-				current_run_peak = final_angle
+				current_run_peak = raw_angle
 				current_run_peak_station = station
-			elif final_angle > current_run_peak:
-				current_run_peak = final_angle
+			elif raw_angle > current_run_peak:
+				current_run_peak = raw_angle
 				current_run_peak_station = station
 		else:
 			if current_run_start >= 0.0:
@@ -111,14 +111,14 @@ func _run() -> void:
 		runs.append({"start": current_run_start, "end": total, "peak": current_run_peak, "peak_station": current_run_peak_station})
 
 	print("CROSSFALL SUMMARY: route=%.1f m; samples=%.0f; width=%.1f m; sample_step=%.1f m." % [total, float(counts[0] + counts[1] + counts[2]), ROAD_WIDTH_M, SAMPLE_STEP_M])
-	print("CROSSFALL CLASS 1 (0-5 deg): %.1f m (%.1f%%)." % [distances[0], 100.0 * distances[0] / maxf(total, 1.0)])
-	print("CROSSFALL CLASS 2 (>5-10 deg): %.1f m (%.1f%%)." % [distances[1], 100.0 * distances[1] / maxf(total, 1.0)])
-	print("CROSSFALL CLASS 3 (>10 deg): %.1f m (%.1f%%)." % [distances[2], 100.0 * distances[2] / maxf(total, 1.0)])
-	print("CROSSFALL MAX: %.2f deg at station %.1f m." % [maximum_angle, maximum_station])
-	print("CROSSFALL OVER-10 RUNS: %d." % runs.size())
+	print("RAW CROSSFALL CLASS 1 (0-5 deg): %.1f m (%.1f%%)." % [distances[0], 100.0 * distances[0] / maxf(total, 1.0)])
+	print("RAW CROSSFALL CLASS 2 (>5-10 deg): %.1f m (%.1f%%)." % [distances[1], 100.0 * distances[1] / maxf(total, 1.0)])
+	print("RAW CROSSFALL CLASS 3 (>10 deg): %.1f m (%.1f%%)." % [distances[2], 100.0 * distances[2] / maxf(total, 1.0)])
+	print("RAW CROSSFALL MAX: %.2f deg at station %.1f m." % [maximum_angle, maximum_station])
+	print("RAW CROSSFALL OVER-10 RUNS: %d." % runs.size())
 	for run in runs:
 		var length := float(run.end) - float(run.start) + SAMPLE_STEP_M
-		print("CROSSFALL OVER-10: %.1f-%.1f m (length %.1f m), peak %.2f deg at %.1f m." % [run.start, run.end, length, run.peak, run.peak_station])
+		print("RAW CROSSFALL OVER-10: %.1f-%.1f m (length %.1f m), peak %.2f deg at %.1f m." % [run.start, run.end, length, run.peak, run.peak_station])
 	print("CROSSFALL FOCUS 2400-3200 m:")
 	for sample in focus:
 		if int(round((float(sample.station) - REVIEW_START_M) / 10.0)) == (int(round((float(sample.station) - REVIEW_START_M) / SAMPLE_STEP_M)) / 4):
