@@ -21,7 +21,11 @@ func setup(target_vehicle: VehicleController, route_points: PackedVector3Array) 
 		return
 	cumulative_distance[0] = 0.0
 	for i in range(1, route.size()):
-		cumulative_distance[i] = cumulative_distance[i - 1] + route[i - 1].distance_to(route[i])
+		# Match main.gd route distances exactly: progress is measured in the XZ map plane.
+		# 3D distance incorrectly includes elevation and shifts AI targets on steep grades.
+		var previous_xz := Vector2(route[i - 1].x, route[i - 1].z)
+		var current_xz := Vector2(route[i].x, route[i].z)
+		cumulative_distance[i] = cumulative_distance[i - 1] + previous_xz.distance_to(current_xz)
 
 	# The race grid is deliberately placed at a safe point partway along the
 	# canonical route. Start AI progress at the vehicle's actual projected
