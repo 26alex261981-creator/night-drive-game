@@ -3,7 +3,7 @@ class_name RoadBuilder
 
 const SHOULDER_WIDTH := 1.25
 const MARKING_Y := 0.020
-const SHOULDER_Y := 0.017
+const SHOULDER_Y := 0.0055
 
 static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1, parent: Node = null, refined_range_2_start_m: float = -1.0, refined_range_2_end_m: float = -1.0, refined_longitudinal_spacing_2: float = 0.1, refined_ranges: Array[Vector2] = [], refined_ranges_spacing: float = 0.1) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
