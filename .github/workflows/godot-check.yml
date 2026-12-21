@@ -11,6 +11,7 @@ on:
     paths:
       - "godot/**"
       - ".github/workflows/godot-check.yml"
+      - ".github/workflows/android-apk.yml"
       - "tools/prepare_engine_audio.py"
       - "Subaru sound.wav"
       - "honda sound.wav"
