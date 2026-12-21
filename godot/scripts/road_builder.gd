@@ -5,7 +5,7 @@ const SHOULDER_WIDTH := 1.25
 const MARKING_Y := 0.020
 const SHOULDER_Y := 0.012
 
-static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1, parent: Node = null) -> MeshInstance3D:
+static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1, parent: Node = null, refined_range_2_start_m: float = -1.0, refined_range_2_end_m: float = -1.0, refined_longitudinal_spacing_2: float = 0.1) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "RoadSurface"
 	if points.size() < 2:
@@ -29,9 +29,12 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		if distance < refined_range_start_m and distance + step > refined_range_start_m:
 			step = refined_range_start_m - distance
 		elif distance >= refined_range_start_m and distance < refined_range_end_m:
-			step = maxf(refined_longitudinal_spacing, 0.05)
-			if distance + step > refined_range_end_m:
-				step = refined_range_end_m - distance
+			step = minf(maxf(refined_longitudinal_spacing, 0.05), refined_range_end_m - distance)
+		if distance < refined_range_2_start_m and distance + step > refined_range_2_start_m:
+			step = minf(step, refined_range_2_start_m - distance)
+		elif distance >= refined_range_2_start_m and distance < refined_range_2_end_m:
+			step = minf(step, maxf(refined_longitudinal_spacing_2, 0.05))
+			step = minf(step, refined_range_2_end_m - distance)
 		distance = minf(distance + step, total_length)
 		if parent != null and sample_distances.size() % 1024 == 0:
 			await parent.get_tree().process_frame
