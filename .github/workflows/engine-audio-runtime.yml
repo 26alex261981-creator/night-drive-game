@@ -46,6 +46,61 @@ jobs:
       - name: Import project resources and parse scripts
         run: godot --headless --editor --path godot --quit
 
+      - name: Verify Godot imported both OGG streams for export
+        run: |
+          set -euo pipefail
+          find godot/.godot/imported -maxdepth 1 -type f -printf '%f\n' | sort | tee /tmp/imported-audio.txt
+          grep -E '^subaru_levorg_engine_loop\.ogg-.*\.oggstr        run: godot --headless --path godot --script res://scripts/validate_engine_audio.gd
+
+      - name: Run full game smoke test against the OGG audio controller
+        run: godot --headless --path godot --script res://scripts/validate_game.gd
+
+      - name: Assemble audio integration package
+        run: |
+          mkdir -p dist/engine-audio-integration/godot/scripts
+          mkdir -p dist/engine-audio-integration/godot/audio/engines
+          cp godot/scripts/vehicle_controller.gd dist/engine-audio-integration/godot/scripts/
+          cp godot/scripts/validate_engine_audio.gd dist/engine-audio-integration/godot/scripts/
+          cp godot/audio/engines/subaru_levorg_engine_loop.ogg dist/engine-audio-integration/godot/audio/engines/
+          cp godot/audio/engines/honda_crz_engine_loop.ogg dist/engine-audio-integration/godot/audio/engines/
+          cp godot/audio/engines/ENGINE_AUDIO_INTEGRATION.md dist/engine-audio-integration/
+          cd dist
+          zip -r engine-audio-integration.zip engine-audio-integration
+
+      - name: Upload verified integration package
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-audio-integration
+          path: dist/engine-audio-integration.zip
+          if-no-files-found: error
+          retention-days: 14
+ /tmp/imported-audio.txt
+          grep -E '^honda_crz_engine_loop\.ogg-.*\.oggstr        run: godot --headless --path godot --script res://scripts/validate_engine_audio.gd
+
+      - name: Run full game smoke test against the OGG audio controller
+        run: godot --headless --path godot --script res://scripts/validate_game.gd
+
+      - name: Assemble audio integration package
+        run: |
+          mkdir -p dist/engine-audio-integration/godot/scripts
+          mkdir -p dist/engine-audio-integration/godot/audio/engines
+          cp godot/scripts/vehicle_controller.gd dist/engine-audio-integration/godot/scripts/
+          cp godot/scripts/validate_engine_audio.gd dist/engine-audio-integration/godot/scripts/
+          cp godot/audio/engines/subaru_levorg_engine_loop.ogg dist/engine-audio-integration/godot/audio/engines/
+          cp godot/audio/engines/honda_crz_engine_loop.ogg dist/engine-audio-integration/godot/audio/engines/
+          cp godot/audio/engines/ENGINE_AUDIO_INTEGRATION.md dist/engine-audio-integration/
+          cd dist
+          zip -r engine-audio-integration.zip engine-audio-integration
+
+      - name: Upload verified integration package
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-audio-integration
+          path: dist/engine-audio-integration.zip
+          if-no-files-found: error
+          retention-days: 14
+ /tmp/imported-audio.txt
+
       - name: Test actual VehicleController audio setup for both cars and both roles
         run: godot --headless --path godot --script res://scripts/validate_engine_audio.gd
 
