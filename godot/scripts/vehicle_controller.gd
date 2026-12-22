@@ -516,9 +516,9 @@ func _setup_engine_audio() -> void:
 		AudioServer.set_bus_mute(master_bus_index, false)
 		AudioServer.set_bus_volume_db(master_bus_index, 0.0)
 
-	# The generated recordings are normalized to -19.6 dBFS. Give both cars
-	# enough headroom on phone speakers; the rival remains quieter but audible.
-	# Generated idle loops are normalized conservatively; add phone-speaker headroom.
+	# Generated idle loops target about -14.9 dBFS RMS with peaks capped
+	# below -0.9 dBFS. Give the player enough phone-speaker headroom while
+	# keeping positional AI engines slightly quieter.
 	_engine_audio_base_volume_db = 0.0 if not ai_controlled else -4.0
 	if ai_controlled:
 		# Rivals retain positional audio so their engines can be located on track.
