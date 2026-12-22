@@ -1,8 +1,10 @@
 name: Godot Android APK
 
 on:
-  # APK exports are intentionally manual; routine commits run validation only.
+  # Explicit manual export remains available in GitHub Actions.
   workflow_dispatch:
+  # Reusable entry point: the validation workflow calls this only on request.
+  workflow_call:
 
 permissions:
   contents: write
