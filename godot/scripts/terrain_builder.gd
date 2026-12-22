@@ -467,13 +467,130 @@ func _route_bounds_for_interval(route_points: PackedVector3Array, start_m: float
 func _factory_cut_fill_cell_needs_refinement(min_x: float, max_x: float, min_z: float, max_z: float) -> bool:
 	if not _factory_cut_fill_enabled:
 		return false
+	if (
+		max_x < _factory_cut_fill_min_x or min_x > _factory_cut_fill_max_x or
+		max_z < _factory_cut_fill_min_z or min_z > _factory_cut_fill_max_z
+	):
+		return false
+	var cell_diagonal := Vector2(max_x - min_x, max_z - min_z).length()
+	# Keep a full-cell-diagonal halo beyond the 18 m correction radius. Every
+	# refined/coarse shared edge is therefore outside the active height blend,
+	# so the coarse DEM and refined mesh meet at the exact same base surface.
+	var refine_radius := FACTORY_CUT_FILL_OUTER_WIDTH_M + cell_diagonal
+	var search_min := Vector2(min_x, min_z) - Vector2.ONE * cell_diagonal
+	var search_max := Vector2(max_x, max_z) + Vector2.ONE * cell_diagonal
+	var min_bucket := Vector2i(
+		floori(search_min.x / GRADE_SEGMENT_INDEX_CELL_SIZE),
+		floori(search_min.y / GRADE_SEGMENT_INDEX_CELL_SIZE)
+	)
+	var max_bucket := Vector2i(
+		floori(search_max.x / GRADE_SEGMENT_INDEX_CELL_SIZE),
+		floori(search_max.y / GRADE_SEGMENT_INDEX_CELL_SIZE)
+	)
+	var checked_segments: Dictionary = {}
+	var refine_radius_squared := refine_radius * refine_radius
+	for bucket_x in range(min_bucket.x, max_bucket.x + 1):
+		for bucket_z in range(min_bucket.y, max_bucket.y + 1):
+			var bucket_segments: Array = _factory_cut_fill_segment_spatial_index.get(Vector2i(bucket_x, bucket_z), [])
+			for segment_value in bucket_segments:
+				var segment_index := int(segment_value)
+				if checked_segments.has(segment_index):
+					continue
+				checked_segments[segment_index] = true
+				var station_start := _factory_cut_fill_segment_distances[segment_index]
+				var station_end := station_start + _factory_cut_fill_segment_lengths[segment_index]
+				if not _factory_cut_fill_segment_overlaps_active_section(station_start, station_end):
+					continue
+				var segment_a := _factory_cut_fill_segment_starts[segment_index]
+				var segment_b := _factory_cut_fill_segment_ends[segment_index]
+				var expanded_min_x := minf(segment_a.x, segment_b.x) - refine_radius
+				var expanded_max_x := maxf(segment_a.x, segment_b.x) + refine_radius
+				var expanded_min_z := minf(segment_a.z, segment_b.z) - refine_radius
+				var expanded_max_z := maxf(segment_a.z, segment_b.z) + refine_radius
+				if (
+					expanded_max_x < min_x or expanded_min_x > max_x or
+					expanded_max_z < min_z or expanded_min_z > max_z
+				):
+					continue
+			var distance_squared := _factory_cut_fill_segment_rect_distance_squared(
+					segment_a, segment_b, min_x, max_x, min_z, max_z
+				)
+				if distance_squared <= refine_radius_squared:
+					return true
+	return false
+
+
+func _factory_cut_fill_segment_overlaps_active_section(station_start: float, station_end: float) -> bool:
 	for section in _factory_cut_fill_sections:
-		if (
-			max_x >= float(section.min_x) and min_x <= float(section.max_x) and
-			max_z >= float(section.min_z) and min_z <= float(section.max_z)
-		):
+		var active_start := float(section.start) - float(section.fade)
+		var active_end := float(section.end) + float(section.fade)
+		if station_end >= active_start and station_start <= active_end:
 			return true
 	return false
+
+
+func _factory_cut_fill_segment_rect_distance_squared(
+	segment_a: Vector3, segment_b: Vector3,
+	min_x: float, max_x: float, min_z: float, max_z: float
+) -> float:
+	var a := Vector2(segment_a.x, segment_a.z)
+	var b := Vector2(segment_b.x, segment_b.z)
+	var delta := b - a
+	var t_min := 0.0
+	var t_max := 1.0
+	for axis in range(2):
+		var origin := a.x if axis == 0 else a.y
+		var direction := delta.x if axis == 0 else delta.y
+		var slab_min := min_x if axis == 0 else min_z
+		var slab_max := max_x if axis == 0 else max_z
+		if absf(direction) < 0.000001:
+			if origin < slab_min or origin > slab_max:
+				return _factory_cut_fill_segment_rect_edge_distance_squared(a, b, min_x, max_x, min_z, max_z)
+			continue
+		var t1 := (slab_min - origin) / direction
+		var t2 := (slab_max - origin) / direction
+		if t1 > t2:
+			var swap := t1
+			t1 = t2
+			t2 = swap
+		t_min = maxf(t_min, t1)
+		t_max = minf(t_max, t2)
+		if t_min > t_max:
+			return _factory_cut_fill_segment_rect_edge_distance_squared(a, b, min_x, max_x, min_z, max_z)
+	return 0.0
+
+
+func _factory_cut_fill_segment_rect_edge_distance_squared(
+	a: Vector2, b: Vector2, min_x: float, max_x: float, min_z: float, max_z: float
+) -> float:
+	var result := minf(
+		_factory_cut_fill_point_rect_distance_squared(a, min_x, max_x, min_z, max_z),
+		_factory_cut_fill_point_rect_distance_squared(b, min_x, max_x, min_z, max_z)
+	)
+	var corners := [
+		Vector2(min_x, min_z), Vector2(max_x, min_z),
+		Vector2(min_x, max_z), Vector2(max_x, max_z)
+	]
+	for corner in corners:
+		result = minf(result, _factory_cut_fill_point_segment_distance_squared(corner, a, b))
+	return result
+
+
+func _factory_cut_fill_point_rect_distance_squared(
+	point: Vector2, min_x: float, max_x: float, min_z: float, max_z: float
+) -> float:
+	var closest_x := clampf(point.x, min_x, max_x)
+	var closest_z := clampf(point.y, min_z, max_z)
+	return point.distance_squared_to(Vector2(closest_x, closest_z))
+
+
+func _factory_cut_fill_point_segment_distance_squared(point: Vector2, a: Vector2, b: Vector2) -> float:
+	var segment := b - a
+	var length_squared := segment.length_squared()
+	if length_squared <= 0.000001:
+		return point.distance_squared_to(a)
+	var t := clampf((point - a).dot(segment) / length_squared, 0.0, 1.0)
+	return point.distance_squared_to(a + segment * t)
 
 
 func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> float:
