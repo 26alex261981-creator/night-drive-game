@@ -143,6 +143,9 @@ func _run() -> void:
 	print("RAW CROSSFALL CLASS 3 (>10 deg): %.1f m (%.1f%%)." % [distances[2], 100.0 * distances[2] / maxf(total, 1.0)])
 	print("RAW CROSSFALL MAX: %.2f deg at station %.1f m." % [raw_maximum_angle, raw_maximum_station])
 	print("FINAL CROSSFALL MAX: %.2f deg at station %.1f m." % [final_maximum_angle, final_maximum_station])
+	if final_maximum_angle > 10.0:
+		_fail("Full-route edge-to-edge crossfall remains above 10 degrees: %.2f deg at %.1f m." % [final_maximum_angle, final_maximum_station])
+		return
 	print("RAW CROSSFALL OVER-10 RUNS: %d." % runs.size())
 	for run in runs:
 		var length := float(run.end) - float(run.start) + SAMPLE_STEP_M

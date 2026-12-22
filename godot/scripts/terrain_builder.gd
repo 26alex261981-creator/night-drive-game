@@ -365,8 +365,8 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 	_configure_factory_cut_fill_corner_frames(route_points)
 
 	# Preserve previously corrected sections and include every sustained residual
-	# cross-section above 10 degrees from survey #806. Short isolated DEM spikes
-	# remain review-only. The 200 m factory reference and its 12 m guard are fixed.
+	# cross-section above 10 degrees. Short isolated DEM spikes remain review-only.
+	# The 200 m factory core remains fixed; its tie-in bands are smoothed separately.
 	# Sign convention: +1 drains left, -1 drains right.
 	var sections: Array[Dictionary] = [
 		{"start": 1320.0, "end": 1422.5, "fade": 35.0, "label": "north approach", "drainage_sign": 1.0, "zone_id": 8},
@@ -380,9 +380,9 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		{"start": 2413.60, "end": 2447.57, "fade": 35.0, "label": "zone 3 residual south 2", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2452.5, "end": 2487.5, "fade": 35.0, "label": "ridge approach", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2492.67, "end": 2541.19, "fade": 35.0, "label": "zone 3 residual south 3", "drainage_sign": -1.0, "zone_id": 3},
-		{"start": 2542.5, "end": 2668.0, "fade": 35.0, "label": "factory approach", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2542.5, "end": 2668.0, "fade": 5.0, "label": "factory approach", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": FACTORY_CUT_FILL_START_M, "end": FACTORY_CUT_FILL_END_M, "fade": FACTORY_CUT_FILL_FADE_M, "label": "factory 200 m reference", "drainage_sign": -1.0},
-		{"start": 2902.0, "end": 3377.5, "fade": 35.0, "label": "factory exit and long descent", "drainage_sign": -1.0, "zone_id": 4},
+		{"start": 2902.0, "end": 3377.5, "fade": 5.0, "label": "factory exit and long descent", "drainage_sign": -1.0, "zone_id": 4},
 		{"start": 3380.36, "end": 3429.28, "fade": 65.0, "label": "zone 4 residual >10 deg", "drainage_sign": -1.0, "zone_id": 4},
 		{"start": 4071.59, "end": 4089.30, "fade": 45.0, "label": "zone 5 residual >10 deg", "drainage_sign": 1.0, "zone_id": 5},
 		{"start": 4097.01, "end": 4129.46, "fade": 35.0, "label": "zone 5 legacy residual >15 deg", "drainage_sign": 1.0, "zone_id": 5},
