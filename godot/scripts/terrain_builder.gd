@@ -630,10 +630,11 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 		return base_height
 
 	# At tight bends, points on opposite sides of one road cross-section can be
-	# geometrically closer to different adjacent route segments. A raw nearest-
-	# segment frame then jumps across the corner and creates a false terrain
-	# twist. Blend nearby sharp vertices into one miter frame and pin the local
-	# station/center to that vertex through the road-width overlap.
+	# geometrically closer to different adjacent route segments. Blend nearby
+	# sharp vertices into one miter side frame, but retain each point's actual
+	# nearest station and center so longitudinal elevations are not displaced.
+	# The mapped serpentine bend has a separate station-based relief window
+	# because its natural crossfall is already below the 10 degree limit.
 	var corner_weight := 0.0
 	var selected_corner := -1
 	for corner_index in range(_factory_cut_fill_corner_stations.size()):
