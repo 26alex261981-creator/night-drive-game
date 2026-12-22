@@ -81,6 +81,10 @@ var _factory_cut_fill_segment_ends := PackedVector3Array()
 var _factory_cut_fill_segment_distances := PackedFloat32Array()
 var _factory_cut_fill_segment_lengths := PackedFloat32Array()
 var _factory_cut_fill_segment_spatial_index: Dictionary = {}
+var _factory_cut_fill_corner_stations := PackedFloat32Array()
+var _factory_cut_fill_corner_positions := PackedVector3Array()
+var _factory_cut_fill_corner_tangents := PackedVector3Array()
+var _factory_cut_fill_corner_vertex_indices := PackedInt32Array()
 var _factory_cut_fill_refined_heights: Dictionary = {}
 var _factory_cut_fill_min_x := INF
 var _factory_cut_fill_max_x := -INF
@@ -323,6 +327,10 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 	_factory_cut_fill_segment_distances.clear()
 	_factory_cut_fill_segment_lengths.clear()
 	_factory_cut_fill_segment_spatial_index.clear()
+	_factory_cut_fill_corner_stations.clear()
+	_factory_cut_fill_corner_positions.clear()
+	_factory_cut_fill_corner_tangents.clear()
+	_factory_cut_fill_corner_vertex_indices.clear()
 	if route_points.size() < 2:
 		return
 
@@ -353,6 +361,8 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 				bucket.append(segment_index)
 				_factory_cut_fill_segment_spatial_index[cell] = bucket
 		indexed_route_distance += route_segment_length
+
+	_configure_factory_cut_fill_corner_frames(route_points)
 
 	# Preserve previously corrected sections and include every sustained residual
 	# cross-section above 10 degrees from survey #806. Short isolated DEM spikes
@@ -406,6 +416,32 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 	_factory_cut_fill_enabled = not _factory_cut_fill_sections.is_empty()
 
 
+func _configure_factory_cut_fill_corner_frames(route_points: PackedVector3Array) -> void:
+	# Build a compact list of genuine sharp route vertices. The corner bisector
+	# supplies a stable road frame for terrain points that fall into the overlap
+	# of adjacent segments at a tight turn. Canonical route vertices are retained.
+	var station := 0.0
+	for vertex_index in range(1, route_points.size() - 1):
+		var previous := route_points[vertex_index - 1]
+		var current := route_points[vertex_index]
+		var following := route_points[vertex_index + 1]
+		var incoming := Vector2(current.x - previous.x, current.z - previous.z)
+		var outgoing := Vector2(following.x - current.x, following.z - current.z)
+		if incoming.length_squared() > 0.0001 and outgoing.length_squared() > 0.0001:
+			incoming = incoming.normalized()
+			outgoing = outgoing.normalized()
+			var turn_deg := rad_to_deg(acos(clampf(incoming.dot(outgoing), -1.0, 1.0)))
+			if turn_deg >= 35.0 and turn_deg <= 155.0:
+				var bisector := incoming + outgoing
+				if bisector.length_squared() > 0.0001:
+					bisector = bisector.normalized()
+					_factory_cut_fill_corner_stations.append(station)
+					_factory_cut_fill_corner_positions.append(current)
+					_factory_cut_fill_corner_tangents.append(Vector3(bisector.x, 0.0, bisector.y))
+					_factory_cut_fill_corner_vertex_indices.append(vertex_index)
+		station += Vector2(following.x - current.x, following.z - current.z).length()
+
+
 func _route_bounds_for_interval(route_points: PackedVector3Array, start_m: float, end_m: float) -> Rect2:
 	var route_distance := 0.0
 	var min_x := INF
@@ -457,6 +493,7 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 	var nearest_route_distance := -1.0
 	var nearest_center := Vector3.ZERO
 	var nearest_side := Vector3.ZERO
+	var nearest_segment_index := -1
 	for segment_value in candidate_segments:
 		var segment_index := int(segment_value)
 		var a := _factory_cut_fill_segment_starts[segment_index]
@@ -473,10 +510,48 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 			nearest_distance = lateral_distance
 			nearest_route_distance = _factory_cut_fill_segment_distances[segment_index] + t * _factory_cut_fill_segment_lengths[segment_index]
 			nearest_center = closest
+			nearest_segment_index = segment_index
 			var tangent := Vector3(segment.x, 0.0, segment.y).normalized()
 			nearest_side = Vector3(-tangent.z, 0.0, tangent.x)
 	if nearest_route_distance < 0.0:
 		return base_height
+
+	# At tight bends, points on opposite sides of one road cross-section can be
+	# geometrically closer to different adjacent route segments. A raw nearest-
+	# segment frame then jumps across the corner and creates a false terrain
+	# twist. Blend nearby sharp vertices into one miter frame and pin the local
+	# station/center to that vertex through the road-width overlap.
+	var corner_weight := 0.0
+	var selected_corner := -1
+	for corner_index in range(_factory_cut_fill_corner_stations.size()):
+		if abs(_factory_cut_fill_corner_vertex_indices[corner_index] - nearest_segment_index) > 1:
+			continue
+		var corner_position := _factory_cut_fill_corner_positions[corner_index]
+		var corner_distance := Vector2(
+			local_position.x - corner_position.x,
+			local_position.z - corner_position.z
+		).length()
+		var weight := 1.0
+		if corner_distance > 12.0:
+			weight = 1.0 - _quintic_smootherstep((corner_distance - 12.0) / 8.0)
+		if weight > corner_weight:
+			corner_weight = weight
+			selected_corner = corner_index
+	if selected_corner >= 0 and corner_weight > 0.0:
+		nearest_route_distance = lerpf(
+			nearest_route_distance,
+			_factory_cut_fill_corner_stations[selected_corner],
+			corner_weight
+		)
+		nearest_center = nearest_center.lerp(
+			_factory_cut_fill_corner_positions[selected_corner],
+			corner_weight
+		)
+		var corner_tangent := _factory_cut_fill_corner_tangents[selected_corner]
+		var corner_side := Vector3(-corner_tangent.z, 0.0, corner_tangent.x)
+		var blended_side := nearest_side.lerp(corner_side, corner_weight)
+		if blended_side.length_squared() > 0.0001:
+			nearest_side = blended_side.normalized()
 
 	var selected_section: Dictionary = {}
 	var selected_section_weight := 0.0
