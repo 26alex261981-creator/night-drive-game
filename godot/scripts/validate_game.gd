@@ -744,9 +744,10 @@ func _run_checks() -> void:
 			continue
 		route_tangent = route_tangent.normalized()
 		var road_side := Vector3(-route_tangent.z, 0.0, route_tangent.x).normalized()
-		# Probe both wheel tracks as well as the centre: the widened collision
-		# surface must cover the complete 6 m carriageway, not just its centre.
-		for lateral_probe in [-2.7, 0.0, 2.7]:
+		# Probe both wheel tracks inside the asphalt core. Shoulder collision
+		# intentionally overlaps the outer 0.3 m of asphalt to prevent physics
+		# gaps; the exact 6 m edge-to-edge mesh width is checked separately below.
+		for lateral_probe in [-2.4, 0.0, 2.4]:
 			var probe_position: Vector3 = road_probe + road_side * lateral_probe
 			probe_position.y = terrain_sampler.mesh_height_for_local_position(probe_position) + 2.0
 			var road_ray := PhysicsRayQueryParameters3D.create(probe_position, probe_position - Vector3.UP * 3.0)
