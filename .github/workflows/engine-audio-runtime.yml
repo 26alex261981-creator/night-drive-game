@@ -1,0 +1,67 @@
+name: Engine audio runtime validation and package
+
+on:
+  push:
+    branches:
+      - audio/fix-ogg-engine-runtime-2026-12-22
+    paths:
+      - "godot/audio/engines/*.ogg"
+      - "godot/audio/engines/ENGINE_AUDIO_INTEGRATION.md"
+      - "godot/scripts/vehicle_controller.gd"
+      - "godot/scripts/validate_engine_audio.gd"
+      - ".github/workflows/engine-audio-runtime.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-audio-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Verify both committed OGG recordings
+        run: |
+          test -s godot/audio/engines/subaru_levorg_engine_loop.ogg
+          test -s godot/audio/engines/honda_crz_engine_loop.ogg
+          file godot/audio/engines/subaru_levorg_engine_loop.ogg
+          file godot/audio/engines/honda_crz_engine_loop.ogg
+
+      - name: Install Godot 4.8
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          use-dotnet: false
+          cache: true
+
+      - name: Import project resources and parse scripts
+        run: godot --headless --editor --path godot --quit
+
+      - name: Test actual VehicleController audio setup for both cars and both roles
+        run: godot --headless --path godot --script res://scripts/validate_engine_audio.gd
+
+      - name: Assemble audio integration package
+        run: |
+          mkdir -p dist/engine-audio-integration/godot/scripts
+          mkdir -p dist/engine-audio-integration/godot/audio/engines
+          cp godot/scripts/vehicle_controller.gd dist/engine-audio-integration/godot/scripts/
+          cp godot/scripts/validate_engine_audio.gd dist/engine-audio-integration/godot/scripts/
+          cp godot/audio/engines/subaru_levorg_engine_loop.ogg dist/engine-audio-integration/godot/audio/engines/
+          cp godot/audio/engines/honda_crz_engine_loop.ogg dist/engine-audio-integration/godot/audio/engines/
+          cp godot/audio/engines/ENGINE_AUDIO_INTEGRATION.md dist/engine-audio-integration/
+          cd dist
+          zip -r engine-audio-integration.zip engine-audio-integration
+
+      - name: Upload verified integration package
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-audio-integration
+          path: dist/engine-audio-integration.zip
+          if-no-files-found: error
+          retention-days: 14
