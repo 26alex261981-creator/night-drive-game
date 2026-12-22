@@ -205,6 +205,12 @@ func _validate_schedule_against_production(terrain: TerrainBuilder, route_length
 		):
 			_fail("Earthwork survey active-zone selection differs from production at %.1f m." % station)
 			return false
+		if not production_section.is_empty():
+			var survey_direction := _scheduled_direction_sign(station, survey_section)
+			var production_direction := terrain._scheduled_cut_fill_direction(station, production_section)
+			if absf(survey_direction - production_direction) > 0.0001:
+				_fail("Earthwork survey drainage direction differs from production at %.1f m." % station)
+				return false
 	print("EARTHWORK SCHEDULE MATCH: %d zones and %d full-route station checks match production bounds, fades, overlap selection and drainage signs." % [ZONES.size(), sample_count + 1])
 	return true
 
