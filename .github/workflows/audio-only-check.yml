@@ -1,0 +1,40 @@
+name: Engine audio only validation
+
+on:
+  push:
+    branches:
+      - audio/engine-loop-repair-894
+    paths:
+      - "godot/scripts/vehicle_controller.gd"
+      - "godot/scripts/validate_engine_audio.gd"
+      - "tools/prepare_engine_audio.py"
+      - "Subaru sound.wav"
+      - "honda sound.wav"
+      - ".github/workflows/audio-only-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-audio-only-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audio-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Prepare and validate idle loops from original recordings
+        run: python3 tools/prepare_engine_audio.py
+      - name: Install Godot 4.8
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          use-dotnet: false
+          cache: true
+      - name: Import project resources and parse scripts
+        run: godot --headless --editor --path godot --quit
+      - name: Validate engine audio runtime only
+        run: godot --headless --path godot --script res://scripts/validate_engine_audio.gd
