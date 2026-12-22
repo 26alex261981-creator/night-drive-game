@@ -17,7 +17,7 @@ const REPORT_PATH := "res://crossfall_earthwork_report.json"
 const ZONES := [
 	{"id": 1, "start": 1320.0, "end": 1422.5, "transition_in": 12.0, "transition_out": 12.0, "direction_sign": 1},
 	{"id": 2, "start": 1442.68, "end": 1482.12, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
-	{"id": 3, "start": 1503.46, "end": 1664.39, "transition_in": 50.0, "transition_out": 50.0, "direction_sign": -1, "direction_transition": {"start": 1590.0, "end": 1620.0, "from_sign": -1, "to_sign": 1}},
+	{"id": 3, "start": 1503.46, "end": 1680.0, "transition_in": 50.0, "transition_out": 50.0, "direction_sign": -1, "direction_transition": {"start": 1590.0, "end": 1620.0, "from_sign": -1, "to_sign": 1}},
 	{"id": 4, "start": 1835.38, "end": 1850.28, "transition_in": 45.0, "transition_out": 45.0, "direction_sign": -1},
 	{"id": 5, "start": 1857.5, "end": 1960.0, "transition_in": 12.0, "transition_out": 12.0, "direction_sign": -1},
 	{"id": 6, "start": 1967.38, "end": 2348.89, "transition_in": 60.0, "transition_out": 60.0, "direction_sign": -1},
@@ -33,8 +33,8 @@ const ZONES := [
 	{"id": 16, "start": 4071.59, "end": 4089.30, "transition_in": 45.0, "transition_out": 45.0, "direction_sign": 1},
 	{"id": 17, "start": 4097.01, "end": 4129.46, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": 1},
 	{"id": 18, "start": 4255.34, "end": 4330.61, "transition_in": 65.0, "transition_out": 65.0, "direction_sign": 1},
-	{"id": 19, "start": 4551.40, "end": 4565.67, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": 1},
-	{"id": 20, "start": 4567.5, "end": 4582.5, "transition_in": 5.0, "transition_out": 5.0, "direction_sign": 1}
+	{"id": 19, "start": 4551.40, "end": 4592.5, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": 1},
+	{"id": 21, "start": 5418.0, "end": 5438.0, "transition_in": 15.0, "transition_out": 15.0, "direction_sign": 1}
 ]
 
 func _initialize() -> void:
