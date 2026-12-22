@@ -55,7 +55,7 @@ try:
 
         imported_audio = [
             n for n in names
-            if n.startswith("assets/.godot/imported/") and n.endswith(".oggstr")
+            if n.startswith("assets/.godot/imported/") and n.endswith(".oggvorbisstr")
         ]
         for stem, label in [
             ("subaru_levorg_engine_loop.ogg-", "Subaru recorded engine OGG loop"),
