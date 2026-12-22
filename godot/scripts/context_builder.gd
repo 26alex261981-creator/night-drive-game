@@ -499,6 +499,7 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 
 	var distance := 13.0
 	var vegetation_yield_distance := distance
+	var road_overlap_tree_candidates := 0
 	while distance < total - 12.0:
 		if distance - vegetation_yield_distance >= 120.0:
 			vegetation_yield_distance = distance
@@ -515,6 +516,14 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 				if rng.randf() < forest_density:
 					var offset := rng.randf_range(20.0, 46.0) if cluster_phase < 46.0 else rng.randf_range(25.0, 62.0)
 					var position: Vector3 = point + side * float(sign_value) * offset
+					# A roadside tree offset from the local tangent can still land on
+					# another leg of a tight serpentine/hairpin. Check against the full
+					# canonical road polyline, not only the route station at this sample.
+					var nearest_road_distance := _distance_to_route_centerline_xz(position, route_points)
+					if nearest_road_distance < 7.5:
+						road_overlap_tree_candidates += 1
+						print("VEGETATION ROAD OVERLAP FILTER: skipped tree at route station %.1fm; nearest road centerline %.2fm." % [distance, nearest_road_distance])
+						continue
 					if _is_near_building_footprint(position, building_clearance, 5.0):
 						continue
 					if terrain.slope_for_local_position(position) > 0.62:
@@ -634,7 +643,24 @@ static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain
 		pine_material.uv1_scale = Vector3(0.52, 0.52, 0.52)
 		pine_group.material_override = pine_material
 		parent.add_child(pine_group)
+	print("VEGETATION ROAD OVERLAP FILTER: removed %d tree candidates within 7.5m of any canonical road segment." % road_overlap_tree_candidates)
 	return trunk_transforms.size()
+
+
+static func _distance_to_route_centerline_xz(position: Vector3, route_points: PackedVector3Array) -> float:
+	var nearest_distance_squared := INF
+	for segment_index in range(route_points.size() - 1):
+		var a := Vector2(route_points[segment_index].x, route_points[segment_index].z)
+		var b := Vector2(route_points[segment_index + 1].x, route_points[segment_index + 1].z)
+		var p := Vector2(position.x, position.z)
+		var segment := b - a
+		var segment_length_squared := segment.length_squared()
+		var weight := 0.0
+		if segment_length_squared > 0.0001:
+			weight = clampf((p - a).dot(segment) / segment_length_squared, 0.0, 1.0)
+		var closest := a + segment * weight
+		nearest_distance_squared = minf(nearest_distance_squared, p.distance_squared_to(closest))
+	return sqrt(nearest_distance_squared)
 
 
 ## Low-cost roadside ground cover: instanced grass tufts and collidable rock clusters.
