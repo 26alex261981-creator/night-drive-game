@@ -51,8 +51,8 @@ jobs:
         run: |
           set -euo pipefail
           find godot/.godot/imported -maxdepth 1 -type f -printf '%f\n' | sort | tee /tmp/imported-audio.txt
-          grep -E '^subaru_levorg_engine_loop[.]ogg-.*[.]oggstr$' /tmp/imported-audio.txt
-          grep -E '^honda_crz_engine_loop[.]ogg-.*[.]oggstr$' /tmp/imported-audio.txt
+          grep -E '^subaru_levorg_engine_loop[.]ogg-.*[.]oggvorbisstr$' /tmp/imported-audio.txt
+          grep -E '^honda_crz_engine_loop[.]ogg-.*[.]oggvorbisstr$' /tmp/imported-audio.txt
 
       - name: Test actual VehicleController audio setup for both cars and both roles
         run: godot --headless --path godot --script res://scripts/validate_engine_audio.gd
