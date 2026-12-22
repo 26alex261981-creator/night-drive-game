@@ -511,6 +511,11 @@ static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: f
 	# corridor; this avoids changing the rest of the road or multiplying the
 	# full-route shoulder mesh size.
 	var base_cross_count := maxi(cross_section_subdivisions, 1)
+	# Shoulder collision must use the exact same distance-based, corner-stabilized
+	# frame as the asphalt. An index-window tangent can rotate at unevenly sampled
+	# bends and push the inner shoulder collider over the outer 0.3 m of asphalt.
+	var cumulative_distances := _build_distance_lookup(points)
+	var route_corner_frames := _build_route_corner_frames(points)
 	var accumulated_distance := 0.0
 	for i in range(points.size() - 1):
 		var segment_start := points[i]
@@ -521,7 +526,19 @@ static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: f
 		var refinement_factor := 4 if refine_dem_facets else 1
 		var cross_count := base_cross_count * refinement_factor
 		var segment_step := longitudinal_step / float(refinement_factor)
-		var tangent := _segment_tangent(points, i)
+		var tangent_before := _sample_center_at_distance(
+			points, cumulative_distances, maxf(0.0, segment_mid_distance - 1.0)
+		)
+		var tangent_after := _sample_center_at_distance(
+			points, cumulative_distances, minf(cumulative_distances[cumulative_distances.size() - 1], segment_mid_distance + 1.0)
+		)
+		var tangent := tangent_after - tangent_before
+		tangent.y = 0.0
+		if tangent.length_squared() < 0.0001:
+			tangent = _segment_tangent(points, i)
+		else:
+			tangent = tangent.normalized()
+		tangent = _apply_corner_frame(tangent, segment_mid_distance, route_corner_frames)
 		if tangent.length_squared() < 0.0001:
 			accumulated_distance += segment_length
 			continue
