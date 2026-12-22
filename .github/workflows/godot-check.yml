@@ -7,7 +7,7 @@ concurrency:
 
 on:
   push:
-    branches: [work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, feature/road-grounding-environment-textures, experiment/cut-fill-factory-200m, release/clean-start-screen-and-gameplay]
+    branches: [work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, feature/road-grounding-environment-textures, experiment/cut-fill-factory-200m, analysis/crossfall-v2, release/clean-start-screen-and-gameplay]
     paths:
       - "godot/**"
       - ".github/workflows/godot-check.yml"
@@ -40,9 +40,17 @@ jobs:
           cache: true
       - name: Import project and parse resources
         run: godot --headless --editor --path godot --quit
-      - name: Classify crossfall across the complete canonical road
-        run: timeout 600s godot --verbose --headless --path godot --script res://scripts/validate_route_crossfall.gd
+      - name: Independent v2 survey of longitudinal and transverse route grades
+        run: timeout 900s godot --verbose --headless --path godot --script res://scripts/analyze_route_grades_v2.gd
 
+      - name: Upload read-only crossfall v2 survey
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nakhodka-crossfall-v2-survey
+          path: godot/crossfall_v2_report.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Validate bundled offline terrain, roads and buildings
         run: timeout 600s godot --verbose --headless --path godot --script res://scripts/validate_offline_environment.gd
       - name: Validate canonical route data
