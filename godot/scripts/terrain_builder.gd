@@ -716,7 +716,8 @@ func _crossfall_corner_relief_weight(station_m: float, section: Dictionary) -> f
 	# different drainage directions from nearest-segment projection. Fade out
 	# before the turn and fade back in on the straight approach where the raw
 	# crossfall again exceeds 10 degrees. The centerline height is untouched.
-	if int(section.get("zone_id", 0)) != 3:
+	var section_zone_id := int(section.get("zone_id", section.get("id", 0)))
+	if section_zone_id != 3:
 		return 1.0
 	var fade_out := _quintic_smootherstep((station_m - 1585.0) / 10.0)
 	var fade_in := _quintic_smootherstep((station_m - 1624.0) / 8.0)
