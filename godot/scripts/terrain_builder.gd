@@ -22,15 +22,15 @@ const GRADE_SMOOTHING_FADE_RADIUS_M := 200.0
 const GRADE_SMOOTHING_LATERAL_FULL_M := 6.0
 const GRADE_SMOOTHING_LATERAL_FADE_M := 20.0
 
-# Temporary 200 m cut-and-fill trial around the cement-plant descent.
-const FACTORY_CUT_FILL_START_M := 2685.0
-const FACTORY_CUT_FILL_END_M := 2885.0
-const FACTORY_CUT_FILL_FADE_M := 60.0
-const FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M := 4.25
-const FACTORY_CUT_FILL_OUTER_WIDTH_M := 18.0
-const FACTORY_CUT_FILL_CROSS_SLOPE := 0.02
-const FACTORY_CUT_FILL_CELL_SUBDIVISIONS := 32
-const FACTORY_CUT_FILL_REFINE_MARGIN_M := 22.0
+# Unified route-wide crossfall correction parameters. Station intervals below schedule where surveyed crossfall needs correction; they are not separate road segments.
+const CROSSFALL_CONTINUITY_START_M := 2685.0
+const CROSSFALL_CONTINUITY_END_M := 2885.0
+const CROSSFALL_CONTINUITY_FADE_M := 60.0
+const CROSSFALL_ROAD_HALF_WIDTH_M := 4.25
+const CROSSFALL_OUTER_BLEND_WIDTH_M := 18.0
+const CROSSFALL_TARGET_RATIO := 0.02
+const CROSSFALL_CELL_SUBDIVISIONS := 32
+const CROSSFALL_REFINE_MARGIN_M := 22.0
 
 var _tiles: Dictionary = {}
 # Terrarium elevations are decoded once into compact float arrays. Road and
@@ -234,7 +234,7 @@ func mesh_height_for_local_position(local_position: Vector3) -> float:
 	var y1 := minf(y0 + float(PIXEL_STEP), _mesh_grid_end_y)
 	var fx := clampf((px - x0) / maxf(x1 - x0, 0.001), 0.0, 1.0)
 	var fy := clampf((py - y0) / maxf(y1 - y0, 0.001), 0.0, 1.0)
-	var subdivisions := FACTORY_CUT_FILL_CELL_SUBDIVISIONS
+	var subdivisions := CROSSFALL_CELL_SUBDIVISIONS
 	var sub_x := minf(fx * float(subdivisions), float(subdivisions) - 0.0001)
 	var sub_y := minf(fy * float(subdivisions), float(subdivisions) - 0.0001)
 	var cell_x := clampi(floori(sub_x), 0, subdivisions - 1)
@@ -293,7 +293,7 @@ func mesh_height_for_local_position_reference(local_position: Vector3) -> float:
 	var y1 := minf(y0 + float(PIXEL_STEP), _mesh_grid_end_y)
 	var u := clampf((px - x0) / maxf(x1 - x0, 0.001), 0.0, 1.0)
 	var v := clampf((py - y0) / maxf(y1 - y0, 0.001), 0.0, 1.0)
-	var n := FACTORY_CUT_FILL_CELL_SUBDIVISIONS + 1
+	var n := CROSSFALL_CELL_SUBDIVISIONS + 1
 	var gx := minf(u * float(n - 1), float(n - 1) - 0.0001)
 	var gy := minf(v * float(n - 1), float(n - 1) - 0.0001)
 	var ix := clampi(floori(gx), 0, n - 2)
@@ -350,8 +350,8 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		_factory_cut_fill_segment_distances.append(indexed_route_distance)
 		_factory_cut_fill_segment_lengths.append(route_segment_length)
 		var segment_index := _factory_cut_fill_segment_starts.size() - 1
-		var expanded_min := Vector2(minf(route_a.x, route_b.x), minf(route_a.z, route_b.z)) - Vector2.ONE * FACTORY_CUT_FILL_OUTER_WIDTH_M
-		var expanded_max := Vector2(maxf(route_a.x, route_b.x), maxf(route_a.z, route_b.z)) + Vector2.ONE * FACTORY_CUT_FILL_OUTER_WIDTH_M
+		var expanded_min := Vector2(minf(route_a.x, route_b.x), minf(route_a.z, route_b.z)) - Vector2.ONE * CROSSFALL_OUTER_BLEND_WIDTH_M
+		var expanded_max := Vector2(maxf(route_a.x, route_b.x), maxf(route_a.z, route_b.z)) + Vector2.ONE * CROSSFALL_OUTER_BLEND_WIDTH_M
 		var min_cell := Vector2i(floori(expanded_min.x / GRADE_SEGMENT_INDEX_CELL_SIZE), floori(expanded_min.y / GRADE_SEGMENT_INDEX_CELL_SIZE))
 		var max_cell := Vector2i(floori(expanded_max.x / GRADE_SEGMENT_INDEX_CELL_SIZE), floori(expanded_max.y / GRADE_SEGMENT_INDEX_CELL_SIZE))
 		for cell_x in range(min_cell.x, max_cell.x + 1):
@@ -364,10 +364,10 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 
 	_configure_factory_cut_fill_corner_frames(route_points)
 
-	# Preserve previously corrected sections and include every sustained residual
-	# cross-section above 10 degrees. Short isolated DEM spikes remain review-only.
-	# The 200 m factory core remains fixed; its tie-in bands are smoothed separately.
-	# Sign convention: +1 drains left, -1 drains right.
+	# One continuous route surface: all scheduled correction intervals use the same
+	# cross-section function, fade logic, terrain sampler and refinement mesh.
+	# No interval is a protected/test-only segment; the cement-plant stretch is
+	# simply part of the same route-wide surface. Sign: +1 drains left, -1 right.
 	var sections: Array[Dictionary] = [
 		{"start": 1320.0, "end": 1422.5, "fade": 35.0, "label": "north approach", "drainage_sign": 1.0, "zone_id": 8},
 		{"start": 1442.68, "end": 1482.12, "fade": 35.0, "label": "zone 1 legacy residual >15 deg", "drainage_sign": -1.0, "zone_id": 8},
@@ -381,7 +381,7 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		{"start": 2452.5, "end": 2487.5, "fade": 35.0, "label": "ridge approach", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2492.67, "end": 2541.19, "fade": 35.0, "label": "zone 3 residual south 3", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2542.5, "end": 2668.0, "fade": 5.0, "label": "factory approach", "drainage_sign": -1.0, "zone_id": 3},
-		{"start": FACTORY_CUT_FILL_START_M, "end": FACTORY_CUT_FILL_END_M, "fade": FACTORY_CUT_FILL_FADE_M, "label": "factory 200 m reference", "drainage_sign": -1.0},
+		{"start": CROSSFALL_CONTINUITY_START_M, "end": CROSSFALL_CONTINUITY_END_M, "fade": CROSSFALL_CONTINUITY_FADE_M, "label": "factory 200 m reference", "drainage_sign": -1.0},
 		{"start": 2902.0, "end": 3377.5, "fade": 5.0, "label": "factory exit and long descent", "drainage_sign": -1.0, "zone_id": 4},
 		{"start": 3380.36, "end": 3429.28, "fade": 65.0, "label": "zone 4 residual >10 deg", "drainage_sign": -1.0, "zone_id": 4},
 		{"start": 4071.59, "end": 4089.30, "fade": 45.0, "label": "zone 5 residual >10 deg", "drainage_sign": 1.0, "zone_id": 5},
@@ -399,10 +399,10 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		if not bounds.has_area():
 			continue
 		var drainage_sign := float(section.get("drainage_sign", -1.0))
-		section["min_x"] = float(bounds.position.x) - FACTORY_CUT_FILL_OUTER_WIDTH_M - FACTORY_CUT_FILL_REFINE_MARGIN_M
-		section["max_x"] = float(bounds.end.x) + FACTORY_CUT_FILL_OUTER_WIDTH_M + FACTORY_CUT_FILL_REFINE_MARGIN_M
-		section["min_z"] = float(bounds.position.y) - FACTORY_CUT_FILL_OUTER_WIDTH_M - FACTORY_CUT_FILL_REFINE_MARGIN_M
-		section["max_z"] = float(bounds.end.y) + FACTORY_CUT_FILL_OUTER_WIDTH_M + FACTORY_CUT_FILL_REFINE_MARGIN_M
+		section["min_x"] = float(bounds.position.x) - CROSSFALL_OUTER_BLEND_WIDTH_M - CROSSFALL_REFINE_MARGIN_M
+		section["max_x"] = float(bounds.end.x) + CROSSFALL_OUTER_BLEND_WIDTH_M + CROSSFALL_REFINE_MARGIN_M
+		section["min_z"] = float(bounds.position.y) - CROSSFALL_OUTER_BLEND_WIDTH_M - CROSSFALL_REFINE_MARGIN_M
+		section["max_z"] = float(bounds.end.y) + CROSSFALL_OUTER_BLEND_WIDTH_M + CROSSFALL_REFINE_MARGIN_M
 		_factory_cut_fill_sections.append(section)
 		_factory_cut_fill_min_x = minf(_factory_cut_fill_min_x, float(section.min_x))
 		_factory_cut_fill_max_x = maxf(_factory_cut_fill_max_x, float(section.max_x))
@@ -476,7 +476,7 @@ func _factory_cut_fill_cell_needs_refinement(min_x: float, max_x: float, min_z: 
 	# Keep a full-cell-diagonal halo beyond the 18 m correction radius. Every
 	# refined/coarse shared edge is therefore outside the active height blend,
 	# so the coarse DEM and refined mesh meet at the exact same base surface.
-	var refine_radius := FACTORY_CUT_FILL_OUTER_WIDTH_M + cell_diagonal
+	var refine_radius := CROSSFALL_OUTER_BLEND_WIDTH_M + cell_diagonal
 	var search_min := Vector2(min_x, min_z) - Vector2.ONE * cell_diagonal
 	var search_max := Vector2(max_x, max_z) + Vector2.ONE * cell_diagonal
 	var min_bucket := Vector2i(
@@ -685,7 +685,7 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 		if section_weight > selected_section_weight:
 			selected_section_weight = section_weight
 			selected_section = section
-	if selected_section.is_empty() or selected_section_weight <= 0.0 or nearest_distance >= FACTORY_CUT_FILL_OUTER_WIDTH_M:
+	if selected_section.is_empty() or selected_section_weight <= 0.0 or nearest_distance >= CROSSFALL_OUTER_BLEND_WIDTH_M:
 		return base_height
 
 	var signed_lateral := Vector2(
@@ -694,10 +694,10 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 	).dot(Vector2(nearest_side.x, nearest_side.z))
 	var center_height := _base_mesh_height_for_local_position(nearest_center)
 	var drainage_sign := _scheduled_cut_fill_direction(nearest_route_distance, selected_section)
-	var road_plane_height := center_height + drainage_sign * FACTORY_CUT_FILL_CROSS_SLOPE * signed_lateral
+	var road_plane_height := center_height + drainage_sign * CROSSFALL_TARGET_RATIO * signed_lateral
 	var transition := _quintic_smootherstep(
-		(nearest_distance - FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M) /
-		maxf(FACTORY_CUT_FILL_OUTER_WIDTH_M - FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M, 0.001)
+		(nearest_distance - CROSSFALL_ROAD_HALF_WIDTH_M) /
+		maxf(CROSSFALL_OUTER_BLEND_WIDTH_M - CROSSFALL_ROAD_HALF_WIDTH_M, 0.001)
 	)
 	var engineered_height := lerpf(road_plane_height, base_height, transition)
 	return lerpf(base_height, engineered_height, selected_section_weight)
@@ -1137,7 +1137,7 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 			var max_z := maxf(vertices[a].z, vertices[d].z)
 			if _factory_cut_fill_cell_needs_refinement(min_x, max_x, min_z, max_z):
 				refined_cut_fill_cells += 1
-				var subdivisions := FACTORY_CUT_FILL_CELL_SUBDIVISIONS
+				var subdivisions := CROSSFALL_CELL_SUBDIVISIONS
 				var refined_base := vertices.size()
 				var refined_heights := PackedFloat32Array()
 				refined_heights.resize((subdivisions + 1) * (subdivisions + 1))
@@ -1193,8 +1193,8 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 		if row % 32 == 0:
 			await parent.get_tree().process_frame
 	print("FACTORY CUT-FILL MESH: refined_cells=%d, subdivisions=%dx%d, maximum terrain adjustment=%.2fm." % [
-		refined_cut_fill_cells, FACTORY_CUT_FILL_CELL_SUBDIVISIONS,
-		FACTORY_CUT_FILL_CELL_SUBDIVISIONS, maximum_cut_fill_adjustment
+		refined_cut_fill_cells, CROSSFALL_CELL_SUBDIVISIONS,
+		CROSSFALL_CELL_SUBDIVISIONS, maximum_cut_fill_adjustment
 	])
 
 	print("STARTUP: DEM MESH INDEX PASS: %.2f s (%d triangles)" % [float(Time.get_ticks_msec() - mesh_stage_started_msec) / 1000.0, indices.size() / 3])
