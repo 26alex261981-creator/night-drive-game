@@ -1,4 +1,5 @@
 name: Godot project validation
+# Crossfall correction branch uses the same full validation suite before any APK build.
 # CI verifies race-scene transforms, terrain import and both cars.
 
 concurrency:
