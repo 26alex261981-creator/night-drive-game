@@ -497,18 +497,18 @@ func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 
 func _setup_engine_audio() -> void:
-	# Stable temporary engine audio from the pinned Kenney Starter Kit Racing
-	# library. Use the same known-good loop for both cars until vehicle-specific
-	# sound design is revisited near the end of the project.
-	var engine_path := "res://audio/kenney/engine.ogg"
+	# Use the separately prepared, seamless idle recording for each vehicle.
+	# The loop contains only steady idle; RPM/load are expressed by playback pitch
+	# and volume, so throttle transients cannot repeat while the car is parked.
+	var engine_path := "res://audio/engines/honda_crz_idle_loop.wav" if vehicle_profile == VehicleProfile.HONDA_CRZ else "res://audio/engines/subaru_levorg_idle_loop.wav"
 	if not ResourceLoader.exists(engine_path):
-		push_warning("Kenney library engine loop is missing: " + engine_path)
+		push_warning("Vehicle-specific idle engine loop is missing: " + engine_path)
 		return
-	var engine_stream := load(engine_path) as AudioStreamOggVorbis
+	var engine_stream := load(engine_path) as AudioStreamWAV
 	if engine_stream == null:
-		push_warning("Kenney library engine loop could not be loaded: " + engine_path)
+		push_warning("Vehicle-specific idle engine loop could not be loaded as WAV: " + engine_path)
 		return
-	engine_stream.loop = true
+	engine_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	_engine_audio_restart_wait = 0.0
 
 	# Explicitly unmute the master output on mobile. Android devices may restore
@@ -545,7 +545,7 @@ func _setup_engine_audio() -> void:
 		add_child(_engine_audio_global_player)
 		_engine_audio_global_player.play()
 	_engine_audio_smoothed_rpm = idle_rpm
-	print("RECORDED IDLE ENGINE LOOP READY: %s (%s, %s, %.2fs, loop=%d)" % [
+	print("VEHICLE-SPECIFIC IDLE ENGINE LOOP READY: %s (%s, %s, %.2fs, loop_mode=%d)" % [
 		name,
 		"Honda CR-Z" if vehicle_profile == VehicleProfile.HONDA_CRZ else "Subaru Levorg",
 		"spatial" if ai_controlled else "global player audio",
