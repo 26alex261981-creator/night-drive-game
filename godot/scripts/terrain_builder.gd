@@ -25,7 +25,7 @@ const GRADE_SMOOTHING_LATERAL_FADE_M := 20.0
 # Temporary 200 m cut-and-fill trial around the cement-plant descent.
 const FACTORY_CUT_FILL_START_M := 2685.0
 const FACTORY_CUT_FILL_END_M := 2885.0
-const FACTORY_CUT_FILL_FADE_M := 12.0
+const FACTORY_CUT_FILL_FADE_M := 60.0
 const FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M := 4.25
 const FACTORY_CUT_FILL_OUTER_WIDTH_M := 18.0
 const FACTORY_CUT_FILL_CROSS_SLOPE := 0.02
@@ -369,26 +369,26 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 	# remain review-only. The 200 m factory reference and its 12 m guard are fixed.
 	# Sign convention: +1 drains left, -1 drains right.
 	var sections: Array[Dictionary] = [
-		{"start": 1320.0, "end": 1422.5, "fade": 12.0, "label": "north approach", "drainage_sign": 1.0},
-		{"start": 1442.68, "end": 1482.12, "fade": 8.0, "label": "zone 1 legacy residual >15 deg", "drainage_sign": -1.0, "zone_id": 1},
+		{"start": 1320.0, "end": 1422.5, "fade": 35.0, "label": "north approach", "drainage_sign": 1.0, "zone_id": 8},
+		{"start": 1442.68, "end": 1482.12, "fade": 35.0, "label": "zone 1 legacy residual >15 deg", "drainage_sign": -1.0, "zone_id": 8},
 		{"start": 1503.46, "end": 1680.0, "fade": 50.0, "label": "zone 1 residual >10 deg", "drainage_sign": -1.0, "zone_id": 1},
 		{"start": 1835.38, "end": 1850.28, "fade": 45.0, "label": "zone 2 residual >10 deg", "drainage_sign": -1.0, "zone_id": 2},
-		{"start": 1857.5, "end": 1960.0, "fade": 12.0, "label": "upper descent", "drainage_sign": -1.0, "zone_id": 2},
+		{"start": 1857.5, "end": 1960.0, "fade": 35.0, "label": "upper descent", "drainage_sign": -1.0, "zone_id": 2},
 		{"start": 1967.38, "end": 2348.89, "fade": 60.0, "label": "zone 3 residual >10 deg", "drainage_sign": -1.0, "zone_id": 3},
-		{"start": 2355.12, "end": 2403.93, "fade": 8.0, "label": "zone 3 residual south 1", "drainage_sign": -1.0, "zone_id": 3},
-		{"start": 2405.0, "end": 2412.5, "fade": 5.0, "label": "short ridge", "drainage_sign": -1.0, "zone_id": 3},
-		{"start": 2413.60, "end": 2447.57, "fade": 8.0, "label": "zone 3 residual south 2", "drainage_sign": -1.0, "zone_id": 3},
-		{"start": 2452.5, "end": 2487.5, "fade": 8.0, "label": "ridge approach", "drainage_sign": -1.0, "zone_id": 3},
-		{"start": 2492.67, "end": 2541.19, "fade": 8.0, "label": "zone 3 residual south 3", "drainage_sign": -1.0, "zone_id": 3},
-		{"start": 2542.5, "end": 2668.0, "fade": 5.0, "label": "factory approach", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2355.12, "end": 2403.93, "fade": 35.0, "label": "zone 3 residual south 1", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2405.0, "end": 2412.5, "fade": 35.0, "label": "short ridge", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2413.60, "end": 2447.57, "fade": 35.0, "label": "zone 3 residual south 2", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2452.5, "end": 2487.5, "fade": 35.0, "label": "ridge approach", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2492.67, "end": 2541.19, "fade": 35.0, "label": "zone 3 residual south 3", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2542.5, "end": 2668.0, "fade": 35.0, "label": "factory approach", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": FACTORY_CUT_FILL_START_M, "end": FACTORY_CUT_FILL_END_M, "fade": FACTORY_CUT_FILL_FADE_M, "label": "factory 200 m reference", "drainage_sign": -1.0},
-		{"start": 2902.0, "end": 3377.5, "fade": 5.0, "label": "factory exit and long descent", "drainage_sign": -1.0, "zone_id": 4},
+		{"start": 2902.0, "end": 3377.5, "fade": 35.0, "label": "factory exit and long descent", "drainage_sign": -1.0, "zone_id": 4},
 		{"start": 3380.36, "end": 3429.28, "fade": 65.0, "label": "zone 4 residual >10 deg", "drainage_sign": -1.0, "zone_id": 4},
 		{"start": 4071.59, "end": 4089.30, "fade": 45.0, "label": "zone 5 residual >10 deg", "drainage_sign": 1.0, "zone_id": 5},
-		{"start": 4097.01, "end": 4129.46, "fade": 8.0, "label": "zone 5 legacy residual >15 deg", "drainage_sign": 1.0, "zone_id": 5},
+		{"start": 4097.01, "end": 4129.46, "fade": 35.0, "label": "zone 5 legacy residual >15 deg", "drainage_sign": 1.0, "zone_id": 5},
 		{"start": 4255.34, "end": 4330.61, "fade": 65.0, "label": "zone 6 residual >10 deg", "drainage_sign": 1.0, "zone_id": 6},
-		{"start": 4551.40, "end": 4565.67, "fade": 8.0, "label": "zone 6 legacy residual >15 deg", "drainage_sign": 1.0, "zone_id": 6},
-		{"start": 4567.5, "end": 4582.5, "fade": 5.0, "label": "southern descent", "drainage_sign": 1.0, "zone_id": 6}
+		{"start": 4551.40, "end": 4592.5, "fade": 35.0, "label": "southern descent and residual crossfall tie-in", "drainage_sign": 1.0, "zone_id": 6},
+		{"start": 5418.0, "end": 5438.0, "fade": 15.0, "label": "finish approach local cross-section smoothing", "drainage_sign": 1.0, "zone_id": 7}
 	]
 
 	for section in sections:
@@ -592,9 +592,18 @@ func _quintic_smootherstep(value: float) -> float:
 
 
 func _scheduled_cut_fill_direction(station_m: float, section: Dictionary) -> float:
-	# Zone 1 reverses drainage across the full surveyed gap between the right- and
-	# left-draining raw sections. The 80 m quintic transition limits longitudinal
-	# twist at the road edges; the correction core extends beyond it to stay full.
+	# The north approach changes drainage side across the mapped saddle. A quintic
+	# reversal over the 20.18 m gap keeps the crossfall rate within the road tie-in.
+	if int(section.get("zone_id", 0)) == 8:
+		if station_m <= 1422.5:
+			return 1.0
+		if station_m >= 1442.68:
+			return -1.0
+		var north_t := clampf((station_m - 1422.5) / (1442.68 - 1422.5), 0.0, 1.0)
+		var north_eased := north_t * north_t * north_t * (north_t * (north_t * 6.0 - 15.0) + 10.0)
+		return lerpf(1.0, -1.0, north_eased)
+	# Zone 1 reverses drainage across the surveyed 80 m gap between right- and
+	# left-draining sections. The correction core extends beyond it to stay full.
 	if int(section.get("zone_id", 0)) == 1:
 		if station_m <= 1550.0:
 			return -1.0
@@ -611,11 +620,13 @@ func _cut_face_stone_mask(base_height: float, engineered_height: float, slope_ra
 	# embankments (fill) stay ground-covered. Cut depth fades the mask smoothly
 	# at each section's longitudinal tie-in and at the outer terrain blend.
 	var cut_depth := base_height - engineered_height
-	if cut_depth <= 0.35:
+	# Match the earthwork screening criteria: do not paint ordinary grading or
+	# shallow cuts. Full stone coverage requires a clearly exposed deep, steep face.
+	if cut_depth <= 0.75:
 		return 0.0
 	var face_slope_deg := rad_to_deg(atan(slope_ratio))
-	var depth_mask := _quintic_smootherstep((cut_depth - 0.35) / 0.50)
-	var slope_mask := _quintic_smootherstep((face_slope_deg - 28.0) / 8.0)
+	var depth_mask := _quintic_smootherstep((cut_depth - 0.75) / 0.25)
+	var slope_mask := _quintic_smootherstep((face_slope_deg - 32.0) / 8.0)
 	return clampf(depth_mask * slope_mask, 0.0, 1.0)
 
 func _mesh_height_for_local_position_from_dem(local_position: Vector3) -> float:

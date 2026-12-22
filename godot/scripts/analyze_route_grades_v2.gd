@@ -11,7 +11,7 @@ const LONGITUDINAL_BASELINE_M := 20.0
 const LONGITUDINAL_CHECK_BASELINE_M := 40.0
 const LOCAL_PROFILE_MEDIAN_WINDOW_STATIONS := 5
 const LOCAL_PROFILE_MIN_PERSISTENCE_M := 5.0
-const FACTORY_REFERENCE_GUARD_M := 12.0
+const FACTORY_REFERENCE_GUARD_M := 0.0
 const CROSS_SLOPE_LIMIT_DEG := 10.0
 const TARGET_CROSS_SLOPE_RATIO := 0.02
 const MAX_CROSS_SLOPE_CHANGE_PERCENT_PER_M := 0.40
@@ -90,7 +90,7 @@ func _run() -> void:
 			factory_reference_unchanged = (
 				is_equal_approx(section_start, 2685.0) and
 				is_equal_approx(section_end, 2885.0) and
-				is_equal_approx(section_fade, 12.0)
+				is_equal_approx(section_fade, 60.0)
 			)
 		elif section_start - section_fade < contract_factory_guard_end and section_end + section_fade > contract_factory_guard_start:
 			_fail("New crossfall section overlaps protected factory reference corridor: " + section_label)
@@ -234,8 +234,8 @@ func _run() -> void:
 	var longitudinal_intervals := _extract_intervals(samples, "longitudinal_abs_deg", "", "", CROSS_SLOPE_LIMIT_DEG)
 	var longitudinal_40m_intervals := _extract_intervals(samples, "longitudinal_40m_abs_deg", "", "", CROSS_SLOPE_LIMIT_DEG)
 
-	# Keep the known factory trial and its 12 m tie-in bands completely out of
-	# the new work plan. Report any residual there as a protected exception.
+	# Preserve the verified 200 m factory core, but include its transition bands
+	# and every metre of the core in the final crossfall/local-profile checks.
 	var factory_guard_start := FACTORY_REFERENCE_START_M - FACTORY_REFERENCE_GUARD_M
 	var factory_guard_end := FACTORY_REFERENCE_END_M + FACTORY_REFERENCE_GUARD_M
 	var protected_reference_residuals: Array[Dictionary] = []
@@ -246,9 +246,9 @@ func _run() -> void:
 		issue.issue_type = "crossfall"
 		if float(issue.length_m) < LOCAL_PROFILE_MIN_PERSISTENCE_M:
 			short_crossfall_spikes.append(issue)
-		elif _overlaps_interval(float(issue.start_m), float(issue.end_m), factory_guard_start, factory_guard_end):
-			protected_reference_residuals.append(issue)
 		else:
+			if _overlaps_interval(float(issue.start_m), float(issue.end_m), factory_guard_start, factory_guard_end):
+				protected_reference_residuals.append(issue)
 			planning_issues.append(issue)
 	var short_local_spikes: Array[Dictionary] = []
 	for interval in persistent_local_intervals:
@@ -256,9 +256,9 @@ func _run() -> void:
 		issue.issue_type = "local_profile"
 		if float(issue.length_m) < LOCAL_PROFILE_MIN_PERSISTENCE_M:
 			short_local_spikes.append(issue)
-		elif _overlaps_interval(float(issue.start_m), float(issue.end_m), factory_guard_start, factory_guard_end):
-			protected_reference_residuals.append(issue)
 		else:
+			if _overlaps_interval(float(issue.start_m), float(issue.end_m), factory_guard_start, factory_guard_end):
+				protected_reference_residuals.append(issue)
 			planning_issues.append(issue)
 
 	# Plan from the union of persistent local-profile defects and residual
@@ -307,7 +307,7 @@ func _run() -> void:
 		"transition_model": "quintic smootherstep: 6t^5 - 15t^4 + 10t^3; zero slope and curvature at both ends",
 		"transition_rate_limit_percent_points_per_m": MAX_CROSS_SLOPE_CHANGE_PERCENT_PER_M,
 		"factory_reference_m": [FACTORY_REFERENCE_START_M, FACTORY_REFERENCE_END_M],
-		"factory_protected_guard_m": [factory_guard_start, factory_guard_end],
+		"factory_protected_core_m": [factory_guard_start, factory_guard_end],
 		"longitudinal_grade_baselines_m": [LONGITUDINAL_BASELINE_M, LONGITUDINAL_CHECK_BASELINE_M],
 		"local_profile_persistence_window_m": LOCAL_PROFILE_MEDIAN_WINDOW_STATIONS,
 		"raw_crossfall_over_10_intervals": crossfall_intervals,
@@ -361,12 +361,12 @@ func _run() -> void:
 	file.close()
 
 	if not planning_issues.is_empty():
-		_fail("Sustained crossfall/local-profile defects above 10 degrees remain outside the protected factory guard: %d unresolved intervals." % planning_issues.size())
+		_fail("Sustained crossfall/local-profile defects above 10 degrees remain anywhere on the route, including factory core: %d unresolved intervals." % planning_issues.size())
 		return
 	if max_centerline_delta_m > 0.01 or max_centerline_grade_delta_20m_deg > 0.03 or max_centerline_grade_delta_40m_deg > 0.03:
 		_fail("Centerline preservation tolerance exceeded: max height delta %.4f m; 20 m grade delta %.4f deg; 40 m grade delta %.4f deg." % [max_centerline_delta_m, max_centerline_grade_delta_20m_deg, max_centerline_grade_delta_40m_deg])
 		return
-	print("CROSSFALL CORRECTION CONTRACT OK: sustained >10 degree residuals cleared outside protected factory guard; factory reference untouched; centerline max height delta %.6f m; 20 m grade delta %.4f deg; 40 m grade delta %.4f deg." % [max_centerline_delta_m, max_centerline_grade_delta_20m_deg, max_centerline_grade_delta_40m_deg])
+	print("CROSSFALL CORRECTION CONTRACT OK: sustained >10 degree residuals cleared over the full route; factory 200 m core retained; centerline max height delta %.6f m; 20 m grade delta %.4f deg; 40 m grade delta %.4f deg." % [max_centerline_delta_m, max_centerline_grade_delta_20m_deg, max_centerline_grade_delta_40m_deg])
 	print("CROSSFALL V2 SUMMARY: route %.1f m; stations %d; raw crossfall >10 deg %.2f m in %d intervals." % [route_length, samples.size(), raw_total, crossfall_intervals.size()])
 	print("CROSSFALL V2 REMAINING: final surface >10 deg %.2f m in %d intervals." % [remaining_total, remaining_intervals.size()])
 	print("CROSSFALL V2 WORK PLAN: %.2f m total envelope including transitions, grouped into %d work zones; factory reference guard %.1f-%.1f m excluded." % [transition_total, merged_envelopes.size(), factory_guard_start, factory_guard_end])

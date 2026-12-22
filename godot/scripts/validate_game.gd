@@ -1627,6 +1627,20 @@ func _run_bump_recovery_test(parent: Node3D, use_honda: bool, test_x: float) -> 
 	return true
 
 
+func _sample_route_at_distance(route: PackedVector3Array, target_distance: float) -> Vector3:
+	var remaining := maxf(target_distance, 0.0)
+	for route_index in range(route.size() - 1):
+		var route_a: Vector3 = route[route_index]
+		var route_b: Vector3 = route[route_index + 1]
+		var segment_length := Vector2(route_b.x - route_a.x, route_b.z - route_a.z).length()
+		if segment_length < 0.0001:
+			continue
+		if remaining <= segment_length:
+			return route_a.lerp(route_b, clampf(remaining / segment_length, 0.0, 1.0))
+		remaining -= segment_length
+	return route[route.size() - 1]
+
+
 func _route_location_for_point(route: PackedVector3Array, point: Vector3) -> Vector2:
 	var best_lateral := INF
 	var best_station := 0.0

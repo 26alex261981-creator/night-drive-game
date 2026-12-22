@@ -27,6 +27,7 @@ func _run() -> void:
 		return
 
 	var total := _route_length(route)
+	var route_corner_frames := RoadBuilder._build_route_corner_frames(route)
 	var target_sections: Array[Dictionary] = [
 		{"start": 1320.0, "end": 1422.5, "label": "north approach"},
 		{"start": 1452.5, "end": 1452.5, "label": "isolated DEM peak"},
@@ -37,7 +38,9 @@ func _run() -> void:
 		{"start": 2452.5, "end": 2487.5, "label": "ridge approach"},
 		{"start": 2542.5, "end": 2677.5, "label": "factory approach"},
 		{"start": 2895.0, "end": 3377.5, "label": "factory exit"},
-		{"start": 4567.5, "end": 4582.5, "label": "southern descent"}
+		{"start": 4551.4, "end": 4592.5, "label": "southern descent and tie-in"},
+		{"start": 5418.0, "end": 5438.0, "label": "finish approach local smoothing"},
+		{"start": 2685.0, "end": 2885.0, "label": "factory 200 m reference"}
 	]
 	var target_maximum_final := 0.0
 	for section in target_sections:
@@ -47,6 +50,7 @@ func _run() -> void:
 		while sample_station <= float(section.end) + 0.001:
 			var center := _sample_route_at_distance(route, sample_station)
 			var tangent := _route_tangent(route, sample_station)
+			tangent = RoadBuilder._apply_corner_frame(tangent, sample_station, route_corner_frames)
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
 			var left := center - side * CROSS_SECTION_HALF_WIDTH_M
 			var right := center + side * CROSS_SECTION_HALF_WIDTH_M
@@ -57,10 +61,10 @@ func _run() -> void:
 			sample_station += SAMPLE_STEP_M
 		target_maximum_final = maxf(target_maximum_final, final_maximum)
 		print("CUT-FILL VERIFY %s %.1f-%.1f m: raw max %.2f deg -> final max %.2f deg." % [section.label, section.start, section.end, raw_maximum, final_maximum])
-		if final_maximum > 15.0:
-			_fail("Target section %s still exceeds the 15 degree crossfall limit (%.2f deg)." % [section.label, final_maximum])
+		if final_maximum > 10.0:
+			_fail("Target section %s still exceeds the 10 degree crossfall limit (%.2f deg)." % [section.label, final_maximum])
 			return
-	print("NON-FACTORY CUT-FILL SECTIONS PASSED: max final crossfall %.2f deg (15 degree limit)." % target_maximum_final)
+	print("FULL-ROUTE CUT-FILL SECTIONS PASSED: max final crossfall %.2f deg (10 degree limit); factory 200 m core included." % target_maximum_final)
 
 	var counts := [0, 0, 0]
 	var distances := [0.0, 0.0, 0.0]
@@ -83,6 +87,7 @@ func _run() -> void:
 	while station <= total:
 		var center := _sample_route_at_distance(route, station)
 		var tangent := _route_tangent(route, station)
+		tangent = RoadBuilder._apply_corner_frame(tangent, station, route_corner_frames)
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
 		var left := center - side * CROSS_SECTION_HALF_WIDTH_M
 		var right := center + side * CROSS_SECTION_HALF_WIDTH_M
