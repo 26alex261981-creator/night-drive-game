@@ -11,7 +11,7 @@ concurrency:
 
 on:
   push:
-    branches: [work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, feature/road-grounding-environment-textures, experiment/cut-fill-factory-200m, analysis/crossfall-v2, work/crossfall-road-correction, perf/startup-dem-acceleration, release/clean-start-screen-and-gameplay, fix/tree-road-overlap]
+    branches: [work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, feature/road-grounding-environment-textures, experiment/cut-fill-factory-200m, analysis/crossfall-v2, work/crossfall-road-correction, perf/startup-dem-acceleration, release/clean-start-screen-and-gameplay, fix/tree-road-overlap, fix/road-geometry-terrain-audio-bundle]
     paths:
       - "godot/**"
       - ".github/workflows/godot-check.yml"
