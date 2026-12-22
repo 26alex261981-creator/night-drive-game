@@ -373,7 +373,6 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		{"start": 2542.5, "end": 2670.0, "fade": 3.0, "label": "factory approach", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": FACTORY_CUT_FILL_START_M, "end": FACTORY_CUT_FILL_END_M, "fade": FACTORY_CUT_FILL_FADE_M, "label": "factory 200 m reference", "drainage_sign": -1.0},
 		{"start": 2900.0, "end": 3377.5, "fade": 3.0, "label": "factory exit and long descent", "drainage_sign": -1.0, "zone_id": 4},
-		{"start": 3379.13, "end": 3429.28, "fade": 8.0, "label": "zone 4 residual >15 deg", "drainage_sign": -1.0, "zone_id": 4},
 		{"start": 4097.01, "end": 4129.46, "fade": 8.0, "label": "zone 5 residual >15 deg", "drainage_sign": 1.0, "zone_id": 5},
 		{"start": 4551.40, "end": 4565.67, "fade": 8.0, "label": "zone 6 residual >15 deg", "drainage_sign": 1.0, "zone_id": 6},
 		{"start": 4567.5, "end": 4582.5, "fade": 4.0, "label": "southern descent", "drainage_sign": 1.0, "zone_id": 6}
