@@ -201,7 +201,7 @@ func _validate_schedule_against_production(terrain: TerrainBuilder, route_length
 		var survey_section: Dictionary = survey_selection.section
 		if (
 			absf(float(survey_selection.weight) - production_weight) > 0.0001 or
-			int(survey_section.get("zone_id", 0)) != int(production_section.get("zone_id", 0))
+			int(survey_section.get("id", 0)) != int(production_section.get("zone_id", 0))
 		):
 			_fail("Earthwork survey active-zone selection differs from production at %.1f m." % station)
 			return false
