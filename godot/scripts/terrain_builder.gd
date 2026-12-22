@@ -683,6 +683,8 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 		if section_weight > selected_section_weight:
 			selected_section_weight = section_weight
 			selected_section = section
+	if not selected_section.is_empty():
+		selected_section_weight *= _crossfall_corner_relief_weight(nearest_route_distance, selected_section)
 	if selected_section.is_empty() or selected_section_weight <= 0.0 or nearest_distance >= CROSSFALL_OUTER_BLEND_WIDTH_M:
 		return base_height
 
@@ -704,6 +706,20 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 func _quintic_smootherstep(value: float) -> float:
 	var t := clampf(value, 0.0, 1.0)
 	return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+
+
+func _crossfall_corner_relief_weight(station_m: float, section: Dictionary) -> float:
+	# The 124.5 degree serpentine corner near station 1608 m already has a
+	# natural crossfall below 10 degrees. Suppress the scheduled plane through
+	# this short corner corridor so points on opposite legs cannot inherit
+	# different drainage directions from nearest-segment projection. Fade out
+	# before the turn and fade back in on the straight approach where the raw
+	# crossfall again exceeds 10 degrees. The centerline height is untouched.
+	if int(section.get("zone_id", 0)) != 3:
+		return 1.0
+	var fade_out := _quintic_smootherstep((station_m - 1585.0) / 10.0)
+	var fade_in := _quintic_smootherstep((station_m - 1624.0) / 8.0)
+	return clampf(maxf(1.0 - fade_out, fade_in), 0.0, 1.0)
 
 
 func _scheduled_cut_fill_direction(station_m: float, section: Dictionary) -> float:
