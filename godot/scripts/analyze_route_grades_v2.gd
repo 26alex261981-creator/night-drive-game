@@ -274,7 +274,7 @@ func _build_transition_envelopes(intervals: Array[Dictionary], route_length: flo
 		var peak_ratio := tan(deg_to_rad(float(interval.peak_deg)))
 		var delta_percent := absf(peak_ratio - TARGET_CROSS_SLOPE_RATIO) * 100.0
 		var needed := maxf(MIN_TRANSITION_LENGTH_M, delta_percent / MAX_CROSS_SLOPE_CHANGE_PERCENT_PER_M)
-		var transition_length := ceil(needed / TRANSITION_ROUNDING_M) * TRANSITION_ROUNDING_M
+		var transition_length: float = ceil(needed / TRANSITION_ROUNDING_M) * TRANSITION_ROUNDING_M
 		var start_m := maxf(0.0, float(interval.start_m) - transition_length)
 		var end_m := minf(route_length, float(interval.end_m) + transition_length)
 		result.append({
@@ -315,7 +315,7 @@ func _merge_envelopes(envelopes: Array[Dictionary]) -> Array[Dictionary]:
 			last.drainage_sides = sides
 			merged[merged.size() - 1] = last
 		else:
-			var fresh := zone.duplicate(true)
+			var fresh: Dictionary = zone.duplicate(true)
 			fresh.drainage_direction_conflict = false
 			fresh.drainage_sides = [fresh.drainage_side]
 			merged.append(fresh)
