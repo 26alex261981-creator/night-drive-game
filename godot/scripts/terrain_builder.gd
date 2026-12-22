@@ -367,7 +367,7 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 	# simply part of the same route-wide surface. Sign: +1 drains left, -1 right.
 	var sections: Array[Dictionary] = [
 		{"start": 1320.0, "end": 1422.5, "fade": 35.0, "label": "zone 1 north approach", "drainage_sign": 1.0, "zone_id": 1},
-		{"start": 1442.68, "end": 1482.12, "fade": 35.0, "label": "zone 2 legacy residual >15 deg", "drainage_sign": -1.0, "zone_id": 2},
+		{"start": 1442.68, "end": 1482.12, "fade": 35.0, "label": "zone 2 residual >10 deg", "drainage_sign": -1.0, "zone_id": 2},
 		{"start": 1503.46, "end": 1680.0, "fade": 50.0, "label": "zone 3 serpentine residual >10 deg", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 1835.38, "end": 1850.28, "fade": 45.0, "label": "zone 4 residual >10 deg", "drainage_sign": -1.0, "zone_id": 4},
 		{"start": 1857.5, "end": 1960.0, "fade": 35.0, "label": "zone 5 upper descent", "drainage_sign": -1.0, "zone_id": 5},
@@ -382,7 +382,7 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		{"start": 2902.0, "end": 3377.5, "fade": 5.0, "label": "zone 14 continuous descent tie-in", "drainage_sign": -1.0, "zone_id": 14},
 		{"start": 3380.36, "end": 3429.28, "fade": 65.0, "label": "zone 15 residual >10 deg", "drainage_sign": -1.0, "zone_id": 15},
 		{"start": 4071.59, "end": 4089.30, "fade": 45.0, "label": "zone 16 residual >10 deg", "drainage_sign": 1.0, "zone_id": 16},
-		{"start": 4097.01, "end": 4129.46, "fade": 35.0, "label": "zone 17 legacy residual >15 deg", "drainage_sign": 1.0, "zone_id": 17},
+		{"start": 4097.01, "end": 4129.46, "fade": 35.0, "label": "zone 17 residual >10 deg", "drainage_sign": 1.0, "zone_id": 17},
 		{"start": 4255.34, "end": 4330.61, "fade": 65.0, "label": "zone 18 residual >10 deg", "drainage_sign": 1.0, "zone_id": 18},
 		{"start": 4551.40, "end": 4592.5, "fade": 35.0, "label": "zone 19 southern descent tie-in", "drainage_sign": 1.0, "zone_id": 19},
 		{"start": 5418.0, "end": 5438.0, "fade": 15.0, "label": "finish approach local cross-section smoothing", "drainage_sign": 1.0, "zone_id": 21}
@@ -707,28 +707,19 @@ func _quintic_smootherstep(value: float) -> float:
 
 
 func _scheduled_cut_fill_direction(station_m: float, section: Dictionary) -> float:
-	# The north approach changes drainage side across the mapped saddle. A quintic
-	# reversal over the 20.18 m gap keeps the crossfall rate within the road tie-in.
-	if int(section.get("zone_id", 0)) == 1:
-		if station_m <= 1422.5:
-			return 1.0
-		if station_m >= 1442.68:
-			return -1.0
+	# Drainage reversals are station-based, not section-ID-based. The active
+	# correction envelope can switch from zone 1 to zone 2 inside the 20.18 m
+	# tie-in; tying the reversal to zone 1 would otherwise create a direction
+	# discontinuity when the stronger overlapping section wins.
+	if station_m >= 1422.5 and station_m <= 1442.68:
 		var north_t := clampf((station_m - 1422.5) / (1442.68 - 1422.5), 0.0, 1.0)
-		var north_eased := north_t * north_t * north_t * (north_t * (north_t * 6.0 - 15.0) + 10.0)
+		var north_eased := _quintic_smootherstep(north_t)
 		return lerpf(1.0, -1.0, north_eased)
-	# The long north-serpentine correction interval follows the surveyed
-	# drainage reversal at 1590-1620 m. Keep this transition identical to the
-	# read-only earthwork schedule; the wider correction envelope is only a
-	# tie-in and must not move the reversal itself.
-	if int(section.get("zone_id", 0)) == 3:
-		if station_m <= 1590.0:
-			return -1.0
-		if station_m >= 1620.0:
-			return 1.0
+	# The north-serpentine drainage reversal is likewise a route-station
+	# invariant, independent of which overlapping correction envelope wins.
+	if station_m >= 1590.0 and station_m <= 1620.0:
 		var t := clampf((station_m - 1590.0) / 30.0, 0.0, 1.0)
-		var eased := t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
-		return lerpf(-1.0, 1.0, eased)
+		return lerpf(-1.0, 1.0, _quintic_smootherstep(t))
 	return float(section.get("drainage_sign", -1.0))
 
 
