@@ -79,3 +79,8 @@ jobs:
           path: dist/engine-audio-integration.zip
           if-no-files-found: error
           retention-days: 14
+
+  build-android-apk:
+    needs: validate-and-package
+    uses: ./.github/workflows/android-apk.yml
+    secrets: inherit
