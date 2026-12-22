@@ -1,38 +1,77 @@
 {
-  "schema_version": 3,
-  "updated": "2026-12-21",
+  "schema_version": 5,
+  "updated": "2026-12-22",
   "repository": "26alex261981-creator/night-drive-game",
   "project_path": "godot/",
   "engine": "Godot 4.8",
   "renderer": "Mobile",
   "main_scene": "godot/scenes/main.tscn",
   "branch_policy": {
-    "last_user_installed_baseline": {
-      "branch": "fix/reverse-audio-rideheight-controls",
-      "commit_sha": "643bba64836301681838a39204f46871f515b49e",
-      "apk_build": 185,
-      "workflow_run_id": "50577891010",
-      "apk_url": "https://github.com/26alex261981-creator/night-drive-game/releases/download/android-latest/NakhodkaRoadRace.apk"
+    "canonical_branch": "main",
+    "canonical_baseline_branch": "fix/road-geometry-terrain-audio-bundle",
+    "canonical_baseline_commit": "754300b687076c1eefec8b02b7ae60c9839b4921",
+    "canonical_user_installed_apk": {
+      "build": 894,
+      "version_code": 894,
+      "version_name": "0.1.0",
+      "workflow_run_id": "51004305874",
+      "artifact_id": "17525380232",
+      "artifact_created_at": "2026-12-22T08:02:58Z",
+      "reported_phone_download_time": "2026-12-22 approximately 18:05 UTC+10",
+      "apk_sha256": "355a8307444135e3a0ea873925e16e8bcf3afa3f55e71aa74f67b76f55453326",
+      "signing": {
+        "v1": false,
+        "v2": true,
+        "v3": true
+      }
     },
-    "integration_base_branch": "fix/reverse-audio-rideheight-controls",
-    "active_work_branch": "feature/road-grounding-environment-textures",
-    "last_code_change_sha": "9c676c53b8f235d0a5e9d4f5923fc4deb9a7fb9e",
-    "head_resolution_rule": "Resolve the current branch HEAD directly from GitHub at the start of every session; documentation commits may advance HEAD without changing game code.",
-    "pull_request": 15,
-    "main_branch_policy": "DO_NOT_MODIFY_WITHOUT_EXPLICIT_APPROVAL",
-    "old_branches_policy": "Historical only; never use as source without explicit file/history comparison",
-    "current_branch_head": "47d33c5aaa431692f93d226c6bf98a51630db07c",
-    "current_head_commit_type": "Documentation-only commit after latest game-code SHA 9c676c53b8f235d0a5e9d4f5923fc4deb9a7fb9e."
+    "sole_active_branch": true,
+    "previous_main_backup": "archive/pre-installed-apk-baseline-2026-12-22",
+    "pre_consolidation_main_backup": "archive/pre-consolidation-main-2026-12-22",
+    "later_noncanonical_apk": {
+      "build": 902,
+      "workflow_run_id": "51010665755",
+      "source_sha": "888e44a92a84aa8463da4343c55852ab7a8f75f7",
+      "artifact_id": "17526279410",
+      "status": "NOT_USER_DESIGNATED_BASELINE"
+    },
+    "old_branches_policy": "Historical/archive only; do not use as work branches.",
+    "physical_branch_deletion": "NOT_PERFORMED: available GitHub operations do not expose safe branch-ref deletion.",
+    "head_resolution_rule": "Resolve main HEAD directly from GitHub at every session; use exact ref main."
   },
   "build_status": {
-    "apk_build_requested": true,
-    "apk_build_performed_for_current_changes": false,
-    "last_installed_apk": "Build #185",
-    "physical_device_test": "User installed build #185; current PR #15 changes not yet device-tested",
-    "android_workflow_run_id": "50733510726",
-    "android_workflow_run_number": 216,
-    "android_workflow_status": "in_progress",
-    "android_build_source_sha": "9c676c53b8f235d0a5e9d4f5923fc4deb9a7fb9e"
+    "canonical_user_installed_apk": {
+      "build": 894,
+      "version_code": 894,
+      "version_name": "0.1.0",
+      "workflow_run_id": "51004305874",
+      "source_sha": "754300b687076c1eefec8b02b7ae60c9839b4921",
+      "artifact_id": "17525380232",
+      "artifact_name": "NakhodkaRoadRace-Android-debug",
+      "artifact_size_bytes": 157466759,
+      "artifact_created_at": "2026-12-22T08:02:58Z",
+      "apk_sha256": "355a8307444135e3a0ea873925e16e8bcf3afa3f55e71aa74f67b76f55453326",
+      "package_id": "com.nakhodka.roadrace",
+      "signing": {
+        "v1": false,
+        "v2": true,
+        "v3": true
+      },
+      "status": "USER_INSTALLED_BASELINE_NOT_RELEASE_READY"
+    },
+    "later_build_902": {
+      "workflow_run_id": "51010665755",
+      "source_sha": "888e44a92a84aa8463da4343c55852ab7a8f75f7",
+      "artifact_id": "17526279410",
+      "status": "LATER_BUILD_NOT_CANONICAL"
+    },
+    "next_apk_for_current_audio_changes": "NOT_BUILT",
+    "required_signing_for_future_release": {
+      "v1": true,
+      "v2": true,
+      "v3": true
+    },
+    "physical_device_audio_test": "PENDING"
   },
   "validation": {
     "status": "PENDING_CI_AFTER_ENGINE_AUDIO_AND_STARTUP_FIXES",
@@ -116,5 +155,31 @@
     "rdp_applied": false,
     "interpolation_used": false
   },
-  "cleanup_policy": "Do not delete assets or historical branches until dependencies and unique commits are checked. Runtime resources remain in godot/ with stable res:// paths. Legacy files remain clearly separated from runtime."
+  "cleanup_policy": "Do not delete assets or historical branches until dependencies and unique commits are checked. Runtime resources remain in godot/ with stable res:// paths. Legacy files remain clearly separated from runtime.",
+  "current_scope": {
+    "focus": "AUDIO_ONLY",
+    "allowed": [
+      "original engine recordings",
+      "engine loop preparation",
+      "audio playback/controller logic",
+      "mixing and levels",
+      "audio-focused tests and required CI"
+    ],
+    "forbidden_without_new_approval": [
+      "track geometry",
+      "route data",
+      "DEM",
+      "road meshes/collisions/shoulders",
+      "environment",
+      "vehicle GLB/models/visuals",
+      "vehicle physics or handling"
+    ]
+  },
+  "notes": [
+    "User explicitly identified APK downloaded to phone around 18:05 on 2026-12-22; matching GitHub artifact #894 was created at 18:02:58 UTC+10.",
+    "Use source SHA 754300b687076c1eefec8b02b7ae60c9839b4921 as the baseline for all further work.",
+    "APK #902 is later but is not the user-designated baseline.",
+    "Preserve all route, DEM, building/road, game, vehicle and original audio source files.",
+    "Current work phase is audio-only."
+  ]
 }
