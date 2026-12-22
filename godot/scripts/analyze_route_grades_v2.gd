@@ -7,7 +7,11 @@ const ROUTE_ORIGIN_LAT := 42.782296
 const ROAD_HALF_WIDTH_M := 3.0
 const LATERAL_STEP_M := 0.5
 const STATION_STEP_M := 1.0
-const LONGITUDINAL_BASELINE_M := 5.0
+const LONGITUDINAL_BASELINE_M := 20.0
+const LONGITUDINAL_CHECK_BASELINE_M := 40.0
+const LOCAL_PROFILE_MEDIAN_WINDOW_STATIONS := 5
+const LOCAL_PROFILE_MIN_PERSISTENCE_M := 5.0
+const FACTORY_REFERENCE_GUARD_M := 12.0
 const CROSS_SLOPE_LIMIT_DEG := 10.0
 const TARGET_CROSS_SLOPE_RATIO := 0.02
 const MAX_CROSS_SLOPE_CHANGE_PERCENT_PER_M := 0.40
@@ -61,6 +65,12 @@ func _run() -> void:
 		var after_height := terrain._base_mesh_height_for_local_position(after)
 		var longitudinal_distance := before.distance_to(after)
 		var longitudinal_signed := rad_to_deg(atan((after_height - before_height) / maxf(longitudinal_distance, 0.001)))
+		var before_smooth := _sample_route_at_distance(route, maxf(station - LONGITUDINAL_CHECK_BASELINE_M * 0.5, 0.0))
+		var after_smooth := _sample_route_at_distance(route, minf(station + LONGITUDINAL_CHECK_BASELINE_M * 0.5, route_length))
+		var before_smooth_height := terrain._base_mesh_height_for_local_position(before_smooth)
+		var after_smooth_height := terrain._base_mesh_height_for_local_position(after_smooth)
+		var smooth_distance := before_smooth.distance_to(after_smooth)
+		var longitudinal_40m_signed := rad_to_deg(atan((after_smooth_height - before_smooth_height) / maxf(smooth_distance, 0.001)))
 		var edge_raw := rad_to_deg(atan((raw_heights[raw_heights.size() - 1] - raw_heights[0]) / (ROAD_HALF_WIDTH_M * 2.0)))
 		var edge_final := rad_to_deg(atan((final_heights[final_heights.size() - 1] - final_heights[0]) / (ROAD_HALF_WIDTH_M * 2.0)))
 		samples.append({
@@ -79,6 +89,8 @@ func _run() -> void:
 			"final_profile_residual_m": final_fit.max_residual_m,
 			"longitudinal_signed_deg": longitudinal_signed,
 			"longitudinal_abs_deg": absf(longitudinal_signed),
+			"longitudinal_40m_signed_deg": longitudinal_40m_signed,
+			"longitudinal_40m_abs_deg": absf(longitudinal_40m_signed),
 			"center_raw_height_m": terrain._base_mesh_height_for_local_position(center)
 		})
 		station += STATION_STEP_M
@@ -89,21 +101,53 @@ func _run() -> void:
 	var remaining_intervals := _extract_intervals(samples, "final_crossfall_abs_deg", "final_crossfall_signed_deg", "", CROSS_SLOPE_LIMIT_DEG)
 	var local_profile_intervals := _extract_intervals(samples, "raw_local_max_deg", "raw_crossfall_signed_deg", "final_local_max_deg", CROSS_SLOPE_LIMIT_DEG)
 	var final_local_profile_intervals := _extract_intervals(samples, "final_local_max_deg", "final_crossfall_signed_deg", "", CROSS_SLOPE_LIMIT_DEG)
-	var longitudinal_intervals := _extract_intervals(samples, "longitudinal_abs_deg", "longitudinal_signed_deg", "", CROSS_SLOPE_LIMIT_DEG)
-	# Work zones are planned only for crossfall that remains >10 degrees on the
-	# currently rendered terrain. The raw intervals remain a separate baseline.
-	var envelopes := _build_transition_envelopes(remaining_intervals, route_length)
+	var filtered_samples := _median_filter_samples(samples, "final_local_max_deg", LOCAL_PROFILE_MEDIAN_WINDOW_STATIONS, "final_local_max_median_deg")
+	var persistent_local_intervals := _extract_intervals(filtered_samples, "final_local_max_median_deg", "final_crossfall_signed_deg", "", CROSS_SLOPE_LIMIT_DEG)
+	var longitudinal_intervals := _extract_intervals(samples, "longitudinal_abs_deg", "", "", CROSS_SLOPE_LIMIT_DEG)
+	var longitudinal_40m_intervals := _extract_intervals(samples, "longitudinal_40m_abs_deg", "", "", CROSS_SLOPE_LIMIT_DEG)
+
+	# Keep the known factory trial and its 12 m tie-in bands completely out of
+	# the new work plan. Report any residual there as a protected exception.
+	var factory_guard_start := FACTORY_REFERENCE_START_M - FACTORY_REFERENCE_GUARD_M
+	var factory_guard_end := FACTORY_REFERENCE_END_M + FACTORY_REFERENCE_GUARD_M
+	var protected_reference_residuals: Array[Dictionary] = []
+	var planning_issues: Array[Dictionary] = []
+	for interval in remaining_intervals:
+		var issue: Dictionary = interval.duplicate(true)
+		issue.issue_type = "crossfall"
+		if _overlaps_interval(float(issue.start_m), float(issue.end_m), factory_guard_start, factory_guard_end):
+			protected_reference_residuals.append(issue)
+		else:
+			planning_issues.append(issue)
+	var short_local_spikes: Array[Dictionary] = []
+	for interval in persistent_local_intervals:
+		var issue: Dictionary = interval.duplicate(true)
+		issue.issue_type = "local_profile"
+		if float(issue.length_m) < LOCAL_PROFILE_MIN_PERSISTENCE_M:
+			short_local_spikes.append(issue)
+		elif _overlaps_interval(float(issue.start_m), float(issue.end_m), factory_guard_start, factory_guard_end):
+			protected_reference_residuals.append(issue)
+		else:
+			planning_issues.append(issue)
+
+	# Plan from the union of persistent local-profile defects and residual
+	# full-width crossfall. Single-station lateral spikes are reported, not
+	# automatically converted into long earthworks.
+	var envelopes := _build_transition_envelopes(planning_issues, route_length)
 	var merged_envelopes := _merge_envelopes(envelopes)
 	var raw_total := _sum_interval_lengths(crossfall_intervals)
 	var remaining_total := _sum_interval_lengths(remaining_intervals)
+	var persistent_local_total := _sum_interval_lengths(persistent_local_intervals)
 	var transition_total := _sum_interval_lengths(merged_envelopes)
 	var longitudinal_total := _sum_interval_lengths(longitudinal_intervals)
+	var longitudinal_40m_total := _sum_interval_lengths(longitudinal_40m_intervals)
 	var local_total := _sum_interval_lengths(local_profile_intervals)
 	var final_local_total := _sum_interval_lengths(final_local_profile_intervals)
 	var raw_max := _maximum_sample(samples, "raw_crossfall_abs_deg")
 	var final_max := _maximum_sample(samples, "final_crossfall_abs_deg")
 	var local_max := _maximum_sample(samples, "raw_local_max_deg")
 	var longitudinal_max := _maximum_sample(samples, "longitudinal_abs_deg")
+	var longitudinal_40m_max := _maximum_sample(samples, "longitudinal_40m_abs_deg")
 	var direction_reversals := _count_direction_reversals(samples, crossfall_intervals)
 
 	var report := {
@@ -118,11 +162,19 @@ func _run() -> void:
 		"transition_model": "quintic smootherstep: 6t^5 - 15t^4 + 10t^3; zero slope and curvature at both ends",
 		"transition_rate_limit_percent_points_per_m": MAX_CROSS_SLOPE_CHANGE_PERCENT_PER_M,
 		"factory_reference_m": [FACTORY_REFERENCE_START_M, FACTORY_REFERENCE_END_M],
+		"factory_protected_guard_m": [factory_guard_start, factory_guard_end],
+		"longitudinal_grade_baselines_m": [LONGITUDINAL_BASELINE_M, LONGITUDINAL_CHECK_BASELINE_M],
+		"local_profile_persistence_window_m": LOCAL_PROFILE_MEDIAN_WINDOW_STATIONS,
 		"raw_crossfall_over_10_intervals": crossfall_intervals,
 		"remaining_final_crossfall_over_10_intervals": remaining_intervals,
 		"raw_local_profile_over_10_intervals": local_profile_intervals,
-		"remaining_final_local_profile_over_10_intervals": final_local_profile_intervals,
-		"raw_longitudinal_over_10_intervals_not_for_correction": longitudinal_intervals,
+		"remaining_final_local_profile_over_10_intervals_unfiltered": final_local_profile_intervals,
+		"remaining_final_local_profile_over_10_intervals_persistent": persistent_local_intervals,
+		"short_local_profile_spikes_review_only": short_local_spikes,
+		"protected_factory_reference_residuals_not_for_work": protected_reference_residuals,
+		"raw_longitudinal_over_10_intervals_20m_report_only": longitudinal_intervals,
+		"raw_longitudinal_over_10_intervals_40m_report_only": longitudinal_40m_intervals,
+		"planning_issues": planning_issues,
 		"transition_envelopes": envelopes,
 		"merged_engineering_work_zones": merged_envelopes,
 		"direction_reversal_stations_m": direction_reversals,
@@ -130,20 +182,26 @@ func _run() -> void:
 			"raw_crossfall_over_10_m": raw_total,
 			"remaining_final_crossfall_over_10_m": remaining_total,
 			"proposed_work_zone_m_including_transitions": transition_total,
-			"raw_longitudinal_over_10_m_report_only": longitudinal_total,
+			"raw_longitudinal_over_10_m_20m_report_only": longitudinal_total,
+			"raw_longitudinal_over_10_m_40m_report_only": longitudinal_40m_total,
 			"raw_local_profile_over_10_m_report_only": local_total,
-			"remaining_final_local_profile_over_10_m_review_only": final_local_total,
+			"remaining_final_local_profile_over_10_m_unfiltered": final_local_total,
+			"remaining_final_local_profile_over_10_m_persistent": persistent_local_total,
+			"factory_reference_residual_interval_count": protected_reference_residuals.size(),
+			"short_local_spike_count_review_only": short_local_spikes.size(),
 			"raw_crossfall_peak_deg": raw_max.value,
 			"raw_crossfall_peak_station_m": raw_max.station,
 			"current_final_crossfall_peak_deg": final_max.value,
 			"current_final_crossfall_peak_station_m": final_max.station,
 			"raw_local_profile_peak_deg": local_max.value,
 			"raw_local_profile_peak_station_m": local_max.station,
-			"raw_longitudinal_peak_deg": longitudinal_max.value,
-			"raw_longitudinal_peak_station_m": longitudinal_max.station,
+			"raw_longitudinal_peak_deg_20m": longitudinal_max.value,
+			"raw_longitudinal_peak_station_m_20m": longitudinal_max.station,
+			"raw_longitudinal_peak_deg_40m": longitudinal_40m_max.value,
+			"raw_longitudinal_peak_station_m_40m": longitudinal_40m_max.station,
 			"crossfall_direction_reversal_count": direction_reversals.size()
 		},
-		"samples": samples
+		"samples": filtered_samples
 	}
 	var file := FileAccess.open(REPORT_PATH, FileAccess.WRITE)
 	if file == null:
@@ -154,13 +212,14 @@ func _run() -> void:
 
 	print("CROSSFALL V2 SUMMARY: route %.1f m; stations %d; raw crossfall >10 deg %.2f m in %d intervals." % [route_length, samples.size(), raw_total, crossfall_intervals.size()])
 	print("CROSSFALL V2 REMAINING: final surface >10 deg %.2f m in %d intervals." % [remaining_total, remaining_intervals.size()])
-	print("CROSSFALL V2 WORK PLAN: %.2f m total envelope including transitions, grouped into %d work zones." % [transition_total, merged_envelopes.size()])
-	print("CROSSFALL V2 LONGITUDINAL: >10 deg %.2f m in %d intervals (report only; no correction)." % [longitudinal_total, longitudinal_intervals.size()])
-	print("CROSSFALL V2 LOCAL PROFILE: raw adjacent lateral faces >10 deg %.2f m in %d intervals; current final surface %.2f m in %d intervals (separate surface-shape review)." % [local_total, local_profile_intervals.size(), final_local_total, final_local_profile_intervals.size()])
+	print("CROSSFALL V2 WORK PLAN: %.2f m total envelope including transitions, grouped into %d work zones; factory reference guard %.1f-%.1f m excluded." % [transition_total, merged_envelopes.size(), factory_guard_start, factory_guard_end])
+	print("CROSSFALL V2 LONGITUDINAL: 20 m baseline >10 deg %.2f m in %d intervals; 40 m cross-check %.2f m in %d intervals (report only; no correction)." % [longitudinal_total, longitudinal_intervals.size(), longitudinal_40m_total, longitudinal_40m_intervals.size()])
+	print("CROSSFALL V2 LOCAL PROFILE: raw adjacent faces >10 deg %.2f m; persistent current-final defects %.2f m in %d intervals; short spikes=%d." % [local_total, persistent_local_total, persistent_local_intervals.size(), short_local_spikes.size()])
 	print("CROSSFALL V2 PEAKS: raw crossfall %.2f deg at %.1f m; current final %.2f deg at %.1f m; local %.2f deg at %.1f m; longitudinal %.2f deg at %.1f m." % [
 		raw_max.value, raw_max.station, final_max.value, final_max.station,
 		local_max.value, local_max.station, longitudinal_max.value, longitudinal_max.station
 	])
+	print("CROSSFALL V2 LONGITUDINAL PEAK CROSS-CHECK: 40 m baseline %.2f deg at %.1f m." % [longitudinal_40m_max.value, longitudinal_40m_max.station])
 	for interval in crossfall_intervals:
 		print("CROSSFALL V2 RAW ZONE: %.2f-%.2f m length %.2f m peak %.2f deg at %.2f m; current final peak %.2f deg; direction reversals %d; sign %s." % [
 			interval.start_m, interval.end_m, interval.length_m, interval.peak_deg,
@@ -174,6 +233,23 @@ func _run() -> void:
 	print("CROSSFALL V2 REPORT: " + REPORT_PATH)
 	print("CROSSFALL V2 READ-ONLY PASS.")
 	quit(0)
+
+func _median_filter_samples(samples: Array[Dictionary], metric_key: String, window_size: int, output_key: String) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var radius := int(floor(float(window_size) * 0.5))
+	for i in range(samples.size()):
+		var values: Array[float] = []
+		for j in range(maxi(0, i - radius), mini(samples.size(), i + radius + 1)):
+			values.append(float(samples[j][metric_key]))
+		values.sort()
+		var median_value := values[values.size() / 2]
+		var sample_copy: Dictionary = samples[i].duplicate(true)
+		sample_copy[output_key] = median_value
+		result.append(sample_copy)
+	return result
+
+func _overlaps_interval(start_m: float, end_m: float, guard_start_m: float, guard_end_m: float) -> bool:
+	return end_m >= guard_start_m and start_m <= guard_end_m
 
 func _fit_cross_section(offsets: PackedFloat32Array, heights: PackedFloat32Array) -> Dictionary:
 	var count := float(offsets.size())
@@ -287,6 +363,8 @@ func _build_transition_envelopes(intervals: Array[Dictionary], route_length: flo
 			"transition_out_m": minf(transition_length, route_length - float(interval.end_m)),
 			"transition_function": "6t^5 - 15t^4 + 10t^3",
 			"transition_length_each_end_m": transition_length,
+			"issue_type": str(interval.get("issue_type", "crossfall")),
+			"issue_types": [str(interval.get("issue_type", "crossfall"))],
 			"drainage_side": interval.drainage_side,
 			"drainage_sides": [interval.drainage_side],
 			"drainage_direction_conflict": false,
@@ -306,6 +384,10 @@ func _merge_envelopes(envelopes: Array[Dictionary]) -> Array[Dictionary]:
 		if float(zone.start_m) <= float(last.end_m):
 			last.end_m = maxf(float(last.end_m), float(zone.end_m))
 			last.length_m = float(last.end_m) - float(last.start_m)
+			last.raw_start_m = minf(float(last.raw_start_m), float(zone.raw_start_m))
+			last.raw_end_m = maxf(float(last.raw_end_m), float(zone.raw_end_m))
+			last.transition_in_m = maxf(float(last.raw_start_m) - float(last.start_m), 0.0)
+			last.transition_out_m = maxf(float(last.end_m) - float(last.raw_end_m), 0.0)
 			var side_conflict := str(zone.drainage_side) != str(last.drainage_side)
 			last.drainage_direction_conflict = bool(last.get("drainage_direction_conflict", false)) or side_conflict
 			last.drainage_review_required = bool(last.drainage_review_required) or bool(zone.drainage_review_required) or side_conflict
@@ -313,11 +395,17 @@ func _merge_envelopes(envelopes: Array[Dictionary]) -> Array[Dictionary]:
 			if not sides.has(zone.drainage_side):
 				sides.append(zone.drainage_side)
 			last.drainage_sides = sides
+			var issue_types: Array = last.get("issue_types", [last.get("issue_type", "crossfall")])
+			for issue_type in zone.get("issue_types", [zone.get("issue_type", "crossfall")]):
+				if not issue_types.has(issue_type):
+					issue_types.append(issue_type)
+			last.issue_types = issue_types
 			merged[merged.size() - 1] = last
 		else:
 			var fresh: Dictionary = zone.duplicate(true)
 			fresh.drainage_direction_conflict = false
 			fresh.drainage_sides = [fresh.drainage_side]
+			fresh.issue_types = [fresh.get("issue_type", "crossfall")]
 			merged.append(fresh)
 	return merged
 
