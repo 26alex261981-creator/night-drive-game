@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Read-only earthwork survey for every active crossfall section, including the protected factory reference.
+# Read-only earthwork survey for all scheduled correction intervals on the unified route surface.
 # It estimates where a 2% planning plane would require cut or fill and where
 # the blended terrain face becomes steep. It never changes project geometry.
 const ROUTE_PATH := "res://tracks/nakhodka/route.geojson"
