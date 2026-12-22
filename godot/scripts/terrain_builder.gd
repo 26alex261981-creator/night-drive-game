@@ -366,16 +366,16 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		{"start": 1995.0, "end": 2065.0, "fade": 12.0, "label": "middle descent", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2165.0, "end": 2257.5, "fade": 12.0, "label": "lower descent", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2355.12, "end": 2403.93, "fade": 8.0, "label": "zone 3 residual south 1", "drainage_sign": -1.0, "zone_id": 3},
-		{"start": 2405.0, "end": 2412.5, "fade": 2.0, "label": "short ridge", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2405.0, "end": 2412.5, "fade": 5.0, "label": "short ridge", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2413.60, "end": 2447.57, "fade": 8.0, "label": "zone 3 residual south 2", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2452.5, "end": 2487.5, "fade": 8.0, "label": "ridge approach", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2492.67, "end": 2541.19, "fade": 8.0, "label": "zone 3 residual south 3", "drainage_sign": -1.0, "zone_id": 3},
-		{"start": 2542.5, "end": 2670.0, "fade": 3.0, "label": "factory approach", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2542.5, "end": 2668.0, "fade": 5.0, "label": "factory approach", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": FACTORY_CUT_FILL_START_M, "end": FACTORY_CUT_FILL_END_M, "fade": FACTORY_CUT_FILL_FADE_M, "label": "factory 200 m reference", "drainage_sign": -1.0},
-		{"start": 2900.0, "end": 3377.5, "fade": 3.0, "label": "factory exit and long descent", "drainage_sign": -1.0, "zone_id": 4},
+		{"start": 2902.0, "end": 3377.5, "fade": 5.0, "label": "factory exit and long descent", "drainage_sign": -1.0, "zone_id": 4},
 		{"start": 4097.01, "end": 4129.46, "fade": 8.0, "label": "zone 5 residual >15 deg", "drainage_sign": 1.0, "zone_id": 5},
 		{"start": 4551.40, "end": 4565.67, "fade": 8.0, "label": "zone 6 residual >15 deg", "drainage_sign": 1.0, "zone_id": 6},
-		{"start": 4567.5, "end": 4582.5, "fade": 4.0, "label": "southern descent", "drainage_sign": 1.0, "zone_id": 6}
+		{"start": 4567.5, "end": 4582.5, "fade": 5.0, "label": "southern descent", "drainage_sign": 1.0, "zone_id": 6}
 	]
 
 	for section in sections:
@@ -483,13 +483,11 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 		var section_fade := float(section.fade)
 		if nearest_route_distance < section_start - section_fade or nearest_route_distance > section_end + section_fade:
 			continue
-		var start_weight := smoothstep(
-			0.0, 1.0,
-			clampf((nearest_route_distance - (section_start - section_fade)) / maxf(section_fade, 0.001), 0.0, 1.0)
+		var start_weight := _quintic_smootherstep(
+			(nearest_route_distance - (section_start - section_fade)) / maxf(section_fade, 0.001)
 		)
-		var end_weight := smoothstep(
-			0.0, 1.0,
-			clampf(((section_end + section_fade) - nearest_route_distance) / maxf(section_fade, 0.001), 0.0, 1.0)
+		var end_weight := _quintic_smootherstep(
+			((section_end + section_fade) - nearest_route_distance) / maxf(section_fade, 0.001)
 		)
 		var section_weight := minf(start_weight, end_weight)
 		# At overlapping tie-ins, use the section whose engineered plane has
@@ -508,13 +506,17 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 	var center_height := _base_mesh_height_for_local_position(nearest_center)
 	var drainage_sign := _scheduled_cut_fill_direction(nearest_route_distance, selected_section)
 	var road_plane_height := center_height + drainage_sign * FACTORY_CUT_FILL_CROSS_SLOPE * signed_lateral
-	var transition := smoothstep(
-		FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M,
-		FACTORY_CUT_FILL_OUTER_WIDTH_M,
-		nearest_distance
+	var transition := _quintic_smootherstep(
+		(nearest_distance - FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M) /
+		maxf(FACTORY_CUT_FILL_OUTER_WIDTH_M - FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M, 0.001)
 	)
 	var engineered_height := lerpf(road_plane_height, base_height, transition)
 	return lerpf(base_height, engineered_height, selected_section_weight)
+
+
+func _quintic_smootherstep(value: float) -> float:
+	var t := clampf(value, 0.0, 1.0)
+	return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 
 
 func _scheduled_cut_fill_direction(station_m: float, section: Dictionary) -> float:
@@ -539,8 +541,8 @@ func _cut_face_stone_mask(base_height: float, engineered_height: float, slope_ra
 	if cut_depth <= 0.35:
 		return 0.0
 	var face_slope_deg := rad_to_deg(atan(slope_ratio))
-	var depth_mask := smoothstep(0.35, 0.85, cut_depth)
-	var slope_mask := smoothstep(28.0, 36.0, face_slope_deg)
+	var depth_mask := _quintic_smootherstep((cut_depth - 0.35) / 0.50)
+	var slope_mask := _quintic_smootherstep((face_slope_deg - 28.0) / 8.0)
 	return clampf(depth_mask * slope_mask, 0.0, 1.0)
 
 func _mesh_height_for_local_position_from_dem(local_position: Vector3) -> float:

@@ -52,8 +52,8 @@ func _run() -> void:
 		"zone 6 residual >15 deg": 1.0
 	}
 	var found_sections: Dictionary = {}
-	var factory_guard_start := FACTORY_REFERENCE_START_M - FACTORY_REFERENCE_GUARD_M
-	var factory_guard_end := FACTORY_REFERENCE_END_M + FACTORY_REFERENCE_GUARD_M
+	var contract_factory_guard_start := FACTORY_REFERENCE_START_M - FACTORY_REFERENCE_GUARD_M
+	var contract_factory_guard_end := FACTORY_REFERENCE_END_M + FACTORY_REFERENCE_GUARD_M
 	var factory_reference_unchanged := false
 	for section in terrain._factory_cut_fill_sections:
 		var section_label := str(section.get("label", ""))
@@ -71,7 +71,7 @@ func _run() -> void:
 				is_equal_approx(section_end, 2885.0) and
 				is_equal_approx(section_fade, 12.0)
 			)
-		elif section_start - section_fade < factory_guard_end and section_end + section_fade > factory_guard_start:
+		elif section_start - section_fade < contract_factory_guard_end and section_end + section_fade > contract_factory_guard_start:
 			_fail("New crossfall section overlaps protected factory reference corridor: " + section_label)
 			return
 	if found_sections.size() != required_sections.size():
