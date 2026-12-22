@@ -718,14 +718,16 @@ func _scheduled_cut_fill_direction(station_m: float, section: Dictionary) -> flo
 		var north_t := clampf((station_m - 1422.5) / (1442.68 - 1422.5), 0.0, 1.0)
 		var north_eased := north_t * north_t * north_t * (north_t * (north_t * 6.0 - 15.0) + 10.0)
 		return lerpf(1.0, -1.0, north_eased)
-	# Zone 1 reverses drainage across the surveyed 80 m gap between right- and
-	# left-draining sections. The correction core extends beyond it to stay full.
+	# The long north-serpentine correction interval follows the surveyed
+	# drainage reversal at 1590-1620 m. Keep this transition identical to the
+	# read-only earthwork schedule; the wider correction envelope is only a
+	# tie-in and must not move the reversal itself.
 	if int(section.get("zone_id", 0)) == 1:
-		if station_m <= 1550.0:
+		if station_m <= 1590.0:
 			return -1.0
-		if station_m >= 1630.0:
+		if station_m >= 1620.0:
 			return 1.0
-		var t := clampf((station_m - 1550.0) / 80.0, 0.0, 1.0)
+		var t := clampf((station_m - 1590.0) / 30.0, 0.0, 1.0)
 		var eased := t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 		return lerpf(-1.0, 1.0, eased)
 	return float(section.get("drainage_sign", -1.0))
