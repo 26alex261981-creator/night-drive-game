@@ -100,7 +100,8 @@ func _run() -> void:
 		"planning_cross_slope_ratio": TARGET_CROSS_SLOPE,
 		"face_candidate_slope_threshold_deg": ROCK_CANDIDATE_SLOPE_DEG,
 		"minimum_cut_depth_for_face_candidate_m": MIN_CUT_FOR_FACE_M,
-		"method": "Preserve raw DEM centerline elevation; apply a signed 2% planning plane over the 6m road width; quintic blend back to current terrain mesh between 3m and 18m lateral distance; compare proposed surface to current mesh on both sides.",
+		"method": "Preserve current terrain-mesh centerline elevation; use explicit survey-derived drainage directions per zone; ease reversals continuously; apply a signed 2% screening plane over the 6m road width; quintic blend back to current terrain mesh between 3m and 18m lateral distance.",
+		"drainage_direction_policy": "Explicit schedule independent of local terrain sign. Zone 1 transitions from right-draining to left-draining across 1590-1620m; other zones use their surveyed dominant direction.",
 		"limitations": [
 			"2% is only a screening reference; final curve crossfall and drainage direction require engineering review.",
 			"Steep-cut candidates identify geometry only; DEM cannot prove exposed bedrock or soil type.",
@@ -136,7 +137,8 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 	var raw_signed_slope := left_right_delta / 6.0
 	var sign := 1 if raw_signed_slope > 0.0005 else (-1 if raw_signed_slope < -0.0005 else 0)
 	var transition_weight := _zone_weight(station, zone)
-	var target_slope := float(sign) * TARGET_CROSS_SLOPE * transition_weight
+	var scheduled_direction := _scheduled_direction_sign(station, zone)
+	var target_slope := scheduled_direction * TARGET_CROSS_SLOPE * transition_weight
 	var max_cut_left := 0.0
 	var max_cut_right := 0.0
 	var max_fill_left := 0.0
@@ -211,9 +213,26 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 	}
 
 func _zone_weight(station: float, zone: Dictionary) -> float:
-	var start_weight := _smooth5(clampf((station - float(zone.start)) / maxf(float(zone.transition_in), 0.001), 0.0, 1.0))
-	var end_weight := _smooth5(clampf((float(zone.end) - station) / maxf(float(zone.transition_out), 0.001), 0.0, 1.0))
+	var transition_in := float(zone.get("transition_in", zone.get("in", 0.0)))
+	var transition_out := float(zone.get("transition_out", zone.get("out", 0.0)))
+	var start_weight := _smooth5(clampf((station - float(zone.start)) / maxf(transition_in, 0.001), 0.0, 1.0))
+	var end_weight := _smooth5(clampf((float(zone.end) - station) / maxf(transition_out, 0.001), 0.0, 1.0))
 	return minf(start_weight, end_weight)
+
+func _scheduled_direction_sign(station: float, zone: Dictionary) -> float:
+	# +1 drains left; -1 drains right. Never infer design direction from local terrain.
+	if zone.has("direction_transition"):
+		var transition: Dictionary = zone.direction_transition
+		var transition_start := float(transition.start)
+		var transition_end := float(transition.end)
+		if station >= transition_start and station <= transition_end:
+			var t := clampf((station - transition_start) / maxf(transition_end - transition_start, 0.001), 0.0, 1.0)
+			return lerpf(float(transition.from_sign), float(transition.to_sign), _smooth5(t))
+	if zone.has("direction_segments"):
+		for segment in zone.direction_segments:
+			if station >= float(segment.start) and station < float(segment.end):
+				return float(segment.sign)
+	return float(zone.get("direction_sign", 0.0))
 
 func _smooth5(t: float) -> float:
 	return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
