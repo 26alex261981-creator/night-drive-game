@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Prepare clean, seamless idle loops from the original vehicle recordings.
 
+# Audio repair package validated on 2026-12-22; see CI audio asset checks.
+
 The source WAVs in the repository root are never modified. Only steady idle
 sections are used for continuous playback; throttle sweeps and limiter events
 are deliberately excluded so they cannot recur while the car is parked.
