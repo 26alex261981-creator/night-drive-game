@@ -242,7 +242,8 @@ func _median_filter_samples(samples: Array[Dictionary], metric_key: String, wind
 		for j in range(maxi(0, i - radius), mini(samples.size(), i + radius + 1)):
 			values.append(float(samples[j][metric_key]))
 		values.sort()
-		var median_value := values[values.size() / 2]
+		var median_index := int(floor(float(values.size()) * 0.5))
+		var median_value := values[median_index]
 		var sample_copy: Dictionary = samples[i].duplicate(true)
 		sample_copy[output_key] = median_value
 		result.append(sample_copy)
