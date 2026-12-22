@@ -336,7 +336,7 @@ func _run() -> void:
 	print("CROSSFALL CORRECTION CONTRACT OK: sustained >10 degree residuals cleared over the continuous full route; centerline max height delta %.6f m; 20 m grade delta %.4f deg; 40 m grade delta %.4f deg." % [max_centerline_delta_m, max_centerline_grade_delta_20m_deg, max_centerline_grade_delta_40m_deg])
 	print("CROSSFALL V2 SUMMARY: route %.1f m; stations %d; raw crossfall >10 deg %.2f m in %d intervals." % [route_length, samples.size(), raw_total, crossfall_intervals.size()])
 	print("CROSSFALL V2 REMAINING: final surface >10 deg %.2f m in %d intervals." % [remaining_total, remaining_intervals.size()])
-	print("CROSSFALL V2 WORK PLAN: %.2f m total envelope including transitions, grouped into %d work zones; factory 200 m core %.1f-%.1f m retained and checked." % [transition_total, merged_envelopes.size(), factory_guard_start, factory_guard_end])
+	print("CROSSFALL V2 WORK PLAN: %.2f m total envelope including smooth transitions, grouped into %d scheduling envelopes along one continuous route." % [transition_total, merged_envelopes.size()])
 	print("CROSSFALL V2 LONGITUDINAL: 20 m baseline >10 deg %.2f m in %d intervals; 40 m cross-check %.2f m in %d intervals (report only; no correction)." % [longitudinal_total, longitudinal_intervals.size(), longitudinal_40m_total, longitudinal_40m_intervals.size()])
 	print("CROSSFALL V2 LOCAL PROFILE: raw adjacent faces >10 deg %.2f m; persistent current-final defects %.2f m in %d intervals; short spikes=%d." % [local_total, persistent_local_total, persistent_local_intervals.size(), short_local_spikes.size()])
 	print("CROSSFALL V2 PEAKS: raw crossfall %.2f deg at %.1f m; current final %.2f deg at %.1f m; local %.2f deg at %.1f m; longitudinal %.2f deg at %.1f m." % [
