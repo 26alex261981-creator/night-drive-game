@@ -40,18 +40,27 @@ func _run() -> void:
 		_fail("DEM build failed: " + str(build_result.get("error", "unknown")))
 		return
 
-	# Enforce the correction contract before surveying: only the six persistent
-	# >15 degree residuals are added, and no new work envelope may enter the
-	# protected 2673-2897 m factory reference corridor.
+	# Enforce the complete >10 degree correction contract before surveying.
+	# Every sustained residual section is explicit; no new work envelope may enter
+	# the protected 2673-2897 m factory reference corridor.
 	var required_sections := {
-		"zone 1 residual >15 deg": -1.0,
-		"zone 3 residual south 1": -1.0,
-		"zone 3 residual south 2": -1.0,
-		"zone 3 residual south 3": -1.0,
-		"zone 5 residual >15 deg": 1.0,
-		"zone 6 residual >15 deg": 1.0
+			"zone 1 residual >10 deg": -1.0,
+			"zone 2 residual >10 deg": -1.0,
+			"zone 3 residual >10 deg": -1.0,
+			"zone 4 residual >10 deg": -1.0,
+			"zone 5 residual >10 deg": 1.0,
+		"zone 6 residual >10 deg": 1.0
+	}
+	var required_bounds := {
+			"zone 1 residual >10 deg": [1503.46, 1664.39, 50.0, 1],
+		"zone 2 residual >10 deg": [1835.38, 1850.28, 45.0, 2],
+		"zone 3 residual >10 deg": [1967.38, 2348.89, 60.0, 3],
+		"zone 4 residual >10 deg": [3380.36, 3429.28, 65.0, 4],
+		"zone 5 residual >10 deg": [4071.59, 4089.30, 45.0, 5],
+		"zone 6 residual >10 deg": [4255.34, 4330.61, 65.0, 6]
 	}
 	var found_sections: Dictionary = {}
+	var zone_1_section: Dictionary = {}
 	var contract_factory_guard_start := FACTORY_REFERENCE_START_M - FACTORY_REFERENCE_GUARD_M
 	var contract_factory_guard_end := FACTORY_REFERENCE_END_M + FACTORY_REFERENCE_GUARD_M
 	var factory_reference_unchanged := false
@@ -61,10 +70,22 @@ func _run() -> void:
 		var section_end := float(section.get("end", INF))
 		var section_fade := float(section.get("fade", 0.0))
 		if required_sections.has(section_label):
-			if not is_equal_approx(float(section.get("drainage_sign", 0.0)), float(required_sections[section_label])):
+			var expected_sign := float(required_sections[section_label])
+			var expected: Array = required_bounds[section_label]
+			if not is_equal_approx(float(section.get("drainage_sign", 0.0)), expected_sign):
 				_fail("Incorrect scheduled drainage direction for " + section_label)
 				return
+			if (
+				absf(section_start - float(expected[0])) > 0.02 or
+				absf(section_end - float(expected[1])) > 0.02 or
+				absf(section_fade - float(expected[2])) > 0.02 or
+				int(section.get("zone_id", 0)) != int(expected[3])
+			):
+				_fail("Incorrect station envelope, transition width or zone id for " + section_label)
+				return
 			found_sections[section_label] = true
+			if section_label == "zone 1 residual >10 deg":
+				zone_1_section = section
 		if section_label == "factory 200 m reference":
 			factory_reference_unchanged = (
 				is_equal_approx(section_start, 2685.0) and
@@ -75,16 +96,48 @@ func _run() -> void:
 			_fail("New crossfall section overlaps protected factory reference corridor: " + section_label)
 			return
 	if found_sections.size() != required_sections.size():
-		_fail("One or more surveyed residual >15 degree sections are missing from terrain correction.")
+		_fail("One or more sustained >10 degree residual sections are missing from terrain correction.")
 		return
 	if not factory_reference_unchanged:
 		_fail("The verified 200 m factory reference section changed.")
 		return
-	var dir_start := terrain._scheduled_cut_fill_direction(1590.0, {"zone_id": 1})
-	var dir_mid := terrain._scheduled_cut_fill_direction(1605.0, {"zone_id": 1})
-	var dir_end := terrain._scheduled_cut_fill_direction(1620.0, {"zone_id": 1})
+	if zone_1_section.is_empty():
+		_fail("Zone 1 continuous correction envelope is missing.")
+		return
+	var dir_start := terrain._scheduled_cut_fill_direction(1590.0, zone_1_section)
+	var dir_mid := terrain._scheduled_cut_fill_direction(1605.0, zone_1_section)
+	var dir_end := terrain._scheduled_cut_fill_direction(1620.0, zone_1_section)
 	if not (is_equal_approx(dir_start, -1.0) and absf(dir_mid) < 0.001 and is_equal_approx(dir_end, 1.0)):
-		_fail("Zone 1 drainage reversal is not a smooth right-to-left transition.")
+		_fail("Zone 1 drainage reversal is not active in the actual scheduled section.")
+		return
+
+	# Rock must be painted only on sufficiently deep, steep excavation faces.
+	var fill_rock_mask := terrain._cut_face_stone_mask(0.0, 1.0, 1.0)
+	var shallow_cut_rock_mask := terrain._cut_face_stone_mask(1.0, 0.8, 1.0)
+	var gentle_cut_rock_mask := terrain._cut_face_stone_mask(1.0, 0.0, tan(deg_to_rad(20.0)))
+	var deep_steep_cut_rock_mask := terrain._cut_face_stone_mask(1.0, 0.0, tan(deg_to_rad(40.0)))
+	if fill_rock_mask > 0.001 or shallow_cut_rock_mask > 0.001 or gentle_cut_rock_mask > 0.001 or deep_steep_cut_rock_mask < 0.99:
+		_fail("Exposed-rock mask does not distinguish fill, shallow cut and steep deep cut correctly.")
+		return
+	var terrain_mesh := (build_result.mesh as MeshInstance3D).mesh as ArrayMesh
+	if terrain_mesh == null or terrain_mesh.get_surface_count() < 1:
+		_fail("Corrected terrain mesh is missing.")
+		return
+	var terrain_arrays := terrain_mesh.surface_get_arrays(0)
+	var terrain_colors: PackedColorArray = terrain_arrays[Mesh.ARRAY_COLOR]
+	var rock_vertex_count := 0
+	var ground_vertex_count := 0
+	for vertex_color in terrain_colors:
+		if vertex_color.a > 0.08:
+			rock_vertex_count += 1
+		else:
+			ground_vertex_count += 1
+	if rock_vertex_count == 0 or ground_vertex_count == 0:
+		_fail("Terrain vertex-color rock mask is absent or incorrectly covers the entire terrain.")
+		return
+	var terrain_shader := TerrainBuilder._create_terrain_blend_shader()
+	if terrain_shader == null or not terrain_shader.code.contains("COLOR.a"):
+		_fail("Terrain shader does not consume the exposed-rock vertex mask.")
 		return
 
 	var samples: Array[Dictionary] = []
@@ -182,10 +235,13 @@ func _run() -> void:
 	var factory_guard_end := FACTORY_REFERENCE_END_M + FACTORY_REFERENCE_GUARD_M
 	var protected_reference_residuals: Array[Dictionary] = []
 	var planning_issues: Array[Dictionary] = []
+	var short_crossfall_spikes: Array[Dictionary] = []
 	for interval in remaining_intervals:
 		var issue: Dictionary = interval.duplicate(true)
 		issue.issue_type = "crossfall"
-		if _overlaps_interval(float(issue.start_m), float(issue.end_m), factory_guard_start, factory_guard_end):
+		if float(issue.length_m) < LOCAL_PROFILE_MIN_PERSISTENCE_M:
+			short_crossfall_spikes.append(issue)
+		elif _overlaps_interval(float(issue.start_m), float(issue.end_m), factory_guard_start, factory_guard_end):
 			protected_reference_residuals.append(issue)
 		else:
 			planning_issues.append(issue)
@@ -230,7 +286,7 @@ func _run() -> void:
 		"centerline_preservation_tolerance_m": 0.01,
 		"centerline_grade_delta_tolerance_deg": 0.03,
 		"crossfall_correction_contract": {
-			"new_residual_sections_above_15_deg": required_sections.keys(),
+			"new_residual_sections_above_10_deg": required_sections.keys(),
 			"protected_factory_guard_respected": true,
 			"factory_200m_reference_unchanged": true,
 			"zone_1_drainage_reversal_m": [1590.0, 1620.0],
@@ -255,6 +311,7 @@ func _run() -> void:
 		"remaining_final_local_profile_over_10_intervals_unfiltered": final_local_profile_intervals,
 		"remaining_final_local_profile_over_10_intervals_persistent": persistent_local_intervals,
 		"short_local_profile_spikes_review_only": short_local_spikes,
+		"short_crossfall_spikes_review_only": short_crossfall_spikes,
 		"protected_factory_reference_residuals_not_for_work": protected_reference_residuals,
 		"raw_longitudinal_over_10_intervals_20m_report_only": longitudinal_intervals,
 		"raw_longitudinal_over_10_intervals_40m_report_only": longitudinal_40m_intervals,
@@ -273,6 +330,7 @@ func _run() -> void:
 			"remaining_final_local_profile_over_10_m_persistent": persistent_local_total,
 			"factory_reference_residual_interval_count": protected_reference_residuals.size(),
 			"short_local_spike_count_review_only": short_local_spikes.size(),
+			"short_crossfall_spike_count_review_only": short_crossfall_spikes.size(),
 			"raw_crossfall_peak_deg": raw_max.value,
 			"raw_crossfall_peak_station_m": raw_max.station,
 			"current_final_crossfall_peak_deg": final_max.value,
@@ -297,10 +355,13 @@ func _run() -> void:
 	file.store_string(JSON.stringify(report, "\t"))
 	file.close()
 
+	if not planning_issues.is_empty():
+		_fail("Sustained crossfall/local-profile defects above 10 degrees remain outside the protected factory guard: %d unresolved intervals." % planning_issues.size())
+		return
 	if max_centerline_delta_m > 0.01 or max_centerline_grade_delta_20m_deg > 0.03 or max_centerline_grade_delta_40m_deg > 0.03:
 		_fail("Centerline preservation tolerance exceeded: max height delta %.4f m; 20 m grade delta %.4f deg; 40 m grade delta %.4f deg." % [max_centerline_delta_m, max_centerline_grade_delta_20m_deg, max_centerline_grade_delta_40m_deg])
 		return
-	print("CROSSFALL CORRECTION CONTRACT OK: six >15 degree residual sections scheduled; factory reference untouched; centerline max height delta %.6f m; 20 m grade delta %.4f deg; 40 m grade delta %.4f deg." % [max_centerline_delta_m, max_centerline_grade_delta_20m_deg, max_centerline_grade_delta_40m_deg])
+	print("CROSSFALL CORRECTION CONTRACT OK: sustained >10 degree residuals cleared outside protected factory guard; factory reference untouched; centerline max height delta %.6f m; 20 m grade delta %.4f deg; 40 m grade delta %.4f deg." % [max_centerline_delta_m, max_centerline_grade_delta_20m_deg, max_centerline_grade_delta_40m_deg])
 	print("CROSSFALL V2 SUMMARY: route %.1f m; stations %d; raw crossfall >10 deg %.2f m in %d intervals." % [route_length, samples.size(), raw_total, crossfall_intervals.size()])
 	print("CROSSFALL V2 REMAINING: final surface >10 deg %.2f m in %d intervals." % [remaining_total, remaining_intervals.size()])
 	print("CROSSFALL V2 WORK PLAN: %.2f m total envelope including transitions, grouped into %d work zones; factory reference guard %.1f-%.1f m excluded." % [transition_total, merged_envelopes.size(), factory_guard_start, factory_guard_end])

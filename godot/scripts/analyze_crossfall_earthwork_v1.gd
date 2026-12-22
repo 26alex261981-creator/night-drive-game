@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Read-only earthwork survey for the six crossfall work envelopes.
+# Read-only earthwork survey for every active crossfall section, including the protected factory reference.
 # It estimates where a 2% planning plane would require cut or fill and where
 # the blended terrain face becomes steep. It never changes project geometry.
 const ROUTE_PATH := "res://tracks/nakhodka/route.geojson"
@@ -15,12 +15,26 @@ const ROCK_CANDIDATE_SLOPE_DEG := 32.0
 const MIN_CUT_FOR_FACE_M := 0.75
 const REPORT_PATH := "res://crossfall_earthwork_report.json"
 const ZONES := [
-	{"id": 1, "start": 1372.68, "end": 1714.39, "transition_in": 70.0, "transition_out": 50.0, "direction_segments": [{"start": 1372.68, "end": 1600.0, "sign": -1}, {"start": 1600.0, "end": 1714.39, "sign": 1}], "direction_transition": {"start": 1590.0, "end": 1620.0, "from_sign": -1, "to_sign": 1}},
-	{"id": 2, "start": 1790.38, "end": 1894.73, "in": 45.0, "out": 45.0, "direction_sign": -1},
-	{"id": 3, "start": 1907.70, "end": 2631.19, "in": 60.0, "out": 90.0, "direction_sign": -1},
-	{"id": 4, "start": 3314.13, "end": 3494.28, "in": 65.0, "out": 65.0, "direction_sign": -1},
-	{"id": 5, "start": 4012.01, "end": 4395.61, "in": 59.58, "out": 65.0, "direction_sign": 1},
-	{"id": 6, "start": 4456.40, "end": 4660.67, "in": 95.0, "out": 72.43, "direction_sign": 1}
+	{"id": 1, "start": 1320.0, "end": 1422.5, "transition_in": 12.0, "transition_out": 12.0, "direction_sign": 1},
+	{"id": 2, "start": 1442.68, "end": 1482.12, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
+	{"id": 3, "start": 1503.46, "end": 1664.39, "transition_in": 50.0, "transition_out": 50.0, "direction_sign": -1, "direction_transition": {"start": 1590.0, "end": 1620.0, "from_sign": -1, "to_sign": 1}},
+	{"id": 4, "start": 1835.38, "end": 1850.28, "transition_in": 45.0, "transition_out": 45.0, "direction_sign": -1},
+	{"id": 5, "start": 1857.5, "end": 1960.0, "transition_in": 12.0, "transition_out": 12.0, "direction_sign": -1},
+	{"id": 6, "start": 1967.38, "end": 2348.89, "transition_in": 60.0, "transition_out": 60.0, "direction_sign": -1},
+	{"id": 7, "start": 2355.12, "end": 2403.93, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
+	{"id": 8, "start": 2405.0, "end": 2412.5, "transition_in": 5.0, "transition_out": 5.0, "direction_sign": -1},
+	{"id": 9, "start": 2413.60, "end": 2447.57, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
+	{"id": 10, "start": 2452.5, "end": 2487.5, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
+	{"id": 11, "start": 2492.67, "end": 2541.19, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
+	{"id": 12, "start": 2542.5, "end": 2668.0, "transition_in": 5.0, "transition_out": 5.0, "direction_sign": -1},
+	{"id": 13, "start": 2685.0, "end": 2885.0, "transition_in": 12.0, "transition_out": 12.0, "direction_sign": -1},
+	{"id": 14, "start": 2902.0, "end": 3377.5, "transition_in": 5.0, "transition_out": 5.0, "direction_sign": -1},
+	{"id": 15, "start": 3380.36, "end": 3429.28, "transition_in": 65.0, "transition_out": 65.0, "direction_sign": -1},
+	{"id": 16, "start": 4071.59, "end": 4089.30, "transition_in": 45.0, "transition_out": 45.0, "direction_sign": 1},
+	{"id": 17, "start": 4097.01, "end": 4129.46, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": 1},
+	{"id": 18, "start": 4255.34, "end": 4330.61, "transition_in": 65.0, "transition_out": 65.0, "direction_sign": 1},
+	{"id": 19, "start": 4551.40, "end": 4565.67, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": 1},
+	{"id": 20, "start": 4567.5, "end": 4582.5, "transition_in": 5.0, "transition_out": 5.0, "direction_sign": 1}
 ]
 
 func _initialize() -> void:
@@ -44,6 +58,7 @@ func _run() -> void:
 	var zone_summaries: Array[Dictionary] = []
 	var total_cut_volume_proxy := 0.0
 	var total_fill_volume_proxy := 0.0
+	var counted_volume_stations: Dictionary = {}
 	for zone in ZONES:
 		var zone_rows: Array[Dictionary] = []
 		var station := float(zone.start)
@@ -70,8 +85,13 @@ func _run() -> void:
 			max_face = maxf(max_face, float(row.max_face_slope_deg))
 			if bool(row.left_rock_face_candidate) or bool(row.right_rock_face_candidate):
 				rock_candidate_stations.append(station)
-			total_cut_volume_proxy += float(row.cut_area_m2) * STATION_STEP_M
-			total_fill_volume_proxy += float(row.fill_area_m2) * STATION_STEP_M
+			# Adjacent section envelopes overlap by design; count each station once
+			# in route-wide proxies while retaining per-zone diagnostics above.
+			var volume_station_key := str(roundi(station / STATION_STEP_M))
+			if not counted_volume_stations.has(volume_station_key):
+				total_cut_volume_proxy += float(row.cut_area_m2) * STATION_STEP_M
+				total_fill_volume_proxy += float(row.fill_area_m2) * STATION_STEP_M
+				counted_volume_stations[volume_station_key] = true
 			station += STATION_STEP_M
 		zone_summaries.append({
 			"zone_id": int(zone.id),

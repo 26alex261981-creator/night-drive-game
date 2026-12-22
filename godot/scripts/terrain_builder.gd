@@ -354,17 +354,17 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 				_factory_cut_fill_segment_spatial_index[cell] = bucket
 		indexed_route_distance += route_segment_length
 
-	# Existing verified sections are retained. The six additions below target
-	# only persistent residual cross-sections above 15 degrees from survey #796.
-	# The factory 200 m reference remains byte-for-byte identical in its limits
-	# and fade; adjacent sections stop exactly at its 2673-2897 m guard envelope.
+	# Preserve previously corrected sections and include every sustained residual
+	# cross-section above 10 degrees from survey #806. Short isolated DEM spikes
+	# remain review-only. The 200 m factory reference and its 12 m guard are fixed.
 	# Sign convention: +1 drains left, -1 drains right.
 	var sections: Array[Dictionary] = [
 		{"start": 1320.0, "end": 1422.5, "fade": 12.0, "label": "north approach", "drainage_sign": 1.0},
-		{"start": 1442.68, "end": 1482.12, "fade": 8.0, "label": "zone 1 residual >15 deg", "drainage_sign": -1.0, "zone_id": 1},
+		{"start": 1442.68, "end": 1482.12, "fade": 8.0, "label": "zone 1 legacy residual >15 deg", "drainage_sign": -1.0, "zone_id": 1},
+		{"start": 1503.46, "end": 1664.39, "fade": 50.0, "label": "zone 1 residual >10 deg", "drainage_sign": -1.0, "zone_id": 1},
+		{"start": 1835.38, "end": 1850.28, "fade": 45.0, "label": "zone 2 residual >10 deg", "drainage_sign": -1.0, "zone_id": 2},
 		{"start": 1857.5, "end": 1960.0, "fade": 12.0, "label": "upper descent", "drainage_sign": -1.0, "zone_id": 2},
-		{"start": 1995.0, "end": 2065.0, "fade": 12.0, "label": "middle descent", "drainage_sign": -1.0, "zone_id": 3},
-		{"start": 2165.0, "end": 2257.5, "fade": 12.0, "label": "lower descent", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 1967.38, "end": 2348.89, "fade": 60.0, "label": "zone 3 residual >10 deg", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2355.12, "end": 2403.93, "fade": 8.0, "label": "zone 3 residual south 1", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2405.0, "end": 2412.5, "fade": 5.0, "label": "short ridge", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2413.60, "end": 2447.57, "fade": 8.0, "label": "zone 3 residual south 2", "drainage_sign": -1.0, "zone_id": 3},
@@ -373,8 +373,11 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		{"start": 2542.5, "end": 2668.0, "fade": 5.0, "label": "factory approach", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": FACTORY_CUT_FILL_START_M, "end": FACTORY_CUT_FILL_END_M, "fade": FACTORY_CUT_FILL_FADE_M, "label": "factory 200 m reference", "drainage_sign": -1.0},
 		{"start": 2902.0, "end": 3377.5, "fade": 5.0, "label": "factory exit and long descent", "drainage_sign": -1.0, "zone_id": 4},
-		{"start": 4097.01, "end": 4129.46, "fade": 8.0, "label": "zone 5 residual >15 deg", "drainage_sign": 1.0, "zone_id": 5},
-		{"start": 4551.40, "end": 4565.67, "fade": 8.0, "label": "zone 6 residual >15 deg", "drainage_sign": 1.0, "zone_id": 6},
+		{"start": 3380.36, "end": 3429.28, "fade": 65.0, "label": "zone 4 residual >10 deg", "drainage_sign": -1.0, "zone_id": 4},
+		{"start": 4071.59, "end": 4089.30, "fade": 45.0, "label": "zone 5 residual >10 deg", "drainage_sign": 1.0, "zone_id": 5},
+		{"start": 4097.01, "end": 4129.46, "fade": 8.0, "label": "zone 5 legacy residual >15 deg", "drainage_sign": 1.0, "zone_id": 5},
+		{"start": 4255.34, "end": 4330.61, "fade": 65.0, "label": "zone 6 residual >10 deg", "drainage_sign": 1.0, "zone_id": 6},
+		{"start": 4551.40, "end": 4565.67, "fade": 8.0, "label": "zone 6 legacy residual >15 deg", "drainage_sign": 1.0, "zone_id": 6},
 		{"start": 4567.5, "end": 4582.5, "fade": 5.0, "label": "southern descent", "drainage_sign": 1.0, "zone_id": 6}
 	]
 
