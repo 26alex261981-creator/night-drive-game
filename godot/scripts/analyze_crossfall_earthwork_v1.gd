@@ -148,6 +148,7 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 	var cut_area := 0.0
 	var fill_area := 0.0
 	var previous_proposed := 0.0
+	var previous_delta := 0.0
 	var previous_offset := -OUTER_BLEND_WIDTH_M
 	var have_previous := false
 	for i in range(int(round((OUTER_BLEND_WIDTH_M * 2.0) / LATERAL_STEP_M)) + 1):
@@ -173,13 +174,14 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 			cut_area += delta * LATERAL_STEP_M
 		else:
 			fill_area += -delta * LATERAL_STEP_M
-		if have_previous:
+		if have_previous and (delta > 0.05 or previous_delta > 0.05):
 			var face_angle := rad_to_deg(atan(absf(proposed - previous_proposed) / LATERAL_STEP_M))
 			if offset <= 0.0:
 				max_face_left = maxf(max_face_left, face_angle)
 			else:
 				max_face_right = maxf(max_face_right, face_angle)
 		previous_proposed = proposed
+		previous_delta = delta
 		previous_offset = offset
 		have_previous = true
 	var left_rock := max_cut_left >= MIN_CUT_FOR_FACE_M and max_face_left >= ROCK_CANDIDATE_SLOPE_DEG
