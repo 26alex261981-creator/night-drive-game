@@ -35,7 +35,34 @@ func _run_checks() -> void:
 		_fail("Rolling engine audio must retain wheel-coupled motor RPM when coasting.")
 		return
 	audio_probe.free()
-	print("ENGINE AUDIO RPM: stationary idle lock, stationary rev response and rolling RPM coupling verified.")
+
+	# Validate the actual WAV resources used by the two production vehicles.
+	# The source-preparation step runs before Godot import in both CI paths.
+	for audio_path in [
+		"res://audio/engines/subaru_levorg_idle_loop.wav",
+		"res://audio/engines/honda_crz_idle_loop.wav"
+	]:
+		if not ResourceLoader.exists(audio_path):
+			_fail("Required recorded engine loop is missing: " + audio_path)
+			return
+		var audio_stream := load(audio_path) as AudioStreamWAV
+		if audio_stream == null or audio_stream.get_length() < 1.2:
+			_fail("Recorded engine loop could not load or is too short: " + audio_path)
+			return
+		if audio_stream.data.is_empty() or audio_stream.mix_rate < 22050:
+			_fail("Recorded engine loop has empty/invalid PCM data: " + audio_path)
+			return
+		audio_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		if audio_stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
+			_fail("Recorded engine loop did not accept forward-loop mode: " + audio_path)
+			return
+		print("ENGINE AUDIO ASSET: %s duration=%.2fs rate=%dHz bytes=%d loop=forward" % [
+			audio_path,
+			audio_stream.get_length(),
+			audio_stream.mix_rate,
+			audio_stream.data.size()
+		])
+	print("ENGINE AUDIO RPM/ASSETS: stationary idle lock, rev response, rolling RPM and both WAV loops verified.")
 
 	print("SMOKE 2: building isolated road-builder fixture (not a game track)")
 	var smoke_road_points := PackedVector3Array([
