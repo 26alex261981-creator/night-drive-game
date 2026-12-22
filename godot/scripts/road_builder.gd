@@ -4,6 +4,8 @@ class_name RoadBuilder
 const SHOULDER_WIDTH := 1.25
 const MARKING_Y := 0.020
 const SHOULDER_Y := 0.0055
+const ROUTE_CORNER_FRAME_FULL_RADIUS_M := 12.0
+const ROUTE_CORNER_FRAME_FADE_RADIUS_M := 8.0
 
 static func build_road(points: PackedVector3Array, road_width: float, surface_y: float, material: Material, terrain: TerrainBuilder = null, terrain_clearance: float = 0.035, longitudinal_sample_spacing: float = 0.5, cross_section_segments: int = 24, refined_range_start_m: float = -1.0, refined_range_end_m: float = -1.0, refined_longitudinal_spacing: float = 0.1, parent: Node = null, refined_range_2_start_m: float = -1.0, refined_range_2_end_m: float = -1.0, refined_longitudinal_spacing_2: float = 0.1, refined_ranges: Array[Vector2] = [], refined_ranges_spacing: float = 0.1) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
@@ -86,6 +88,7 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	var cross_sections: Array[PackedVector3Array] = []
 	cross_sections.resize(sample_count + 1)
 	var half_width := road_width * 0.5
+	var route_corner_frames := _build_route_corner_frames(points)
 	for i in range(sample_count + 1):
 		# Use a symmetric 1 m tangent window instead of the immediately
 		# adjacent 0.1 m samples. This prevents cross-sections from snapping
@@ -101,6 +104,7 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		if tangent.length_squared() < 0.0001:
 			tangent = Vector3.FORWARD
 		tangent = tangent.normalized()
+		tangent = _apply_corner_frame(tangent, sample_distances[i], route_corner_frames)
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
 		var section := PackedVector3Array()
 		section.resize(lateral_segments + 1)
@@ -185,6 +189,54 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 
 ## Adds collidable compacted shoulders and gravel verges, a broken centre
 ## line and roadside delineators along the canonical route.
+static func _build_route_corner_frames(points: PackedVector3Array) -> Array[Dictionary]:
+	var frames: Array[Dictionary] = []
+	var station := 0.0
+	for vertex_index in range(1, points.size() - 1):
+		var previous := points[vertex_index - 1]
+		var current := points[vertex_index]
+		var following := points[vertex_index + 1]
+		var incoming := Vector2(current.x - previous.x, current.z - previous.z)
+		var outgoing := Vector2(following.x - current.x, following.z - current.z)
+		if incoming.length_squared() > 0.0001 and outgoing.length_squared() > 0.0001:
+			incoming = incoming.normalized()
+			outgoing = outgoing.normalized()
+			var turn_deg := rad_to_deg(acos(clampf(incoming.dot(outgoing), -1.0, 1.0)))
+			if turn_deg >= 35.0 and turn_deg <= 155.0:
+				var bisector := incoming + outgoing
+				if bisector.length_squared() > 0.0001:
+					bisector = bisector.normalized()
+					frames.append({
+						"station": station,
+						"tangent": Vector3(bisector.x, 0.0, bisector.y)
+					})
+		station += Vector2(following.x - current.x, following.z - current.z).length()
+	return frames
+
+
+static func _apply_corner_frame(tangent: Vector3, station: float, frames: Array[Dictionary]) -> Vector3:
+	var result := tangent
+	var best_weight := 0.0
+	for frame in frames:
+		var distance := absf(station - float(frame.station))
+		var weight := 0.0
+		if distance <= ROUTE_CORNER_FRAME_FULL_RADIUS_M:
+			weight = 1.0
+		elif distance < ROUTE_CORNER_FRAME_FULL_RADIUS_M + ROUTE_CORNER_FRAME_FADE_RADIUS_M:
+			var t := clampf(
+				(distance - ROUTE_CORNER_FRAME_FULL_RADIUS_M) / ROUTE_CORNER_FRAME_FADE_RADIUS_M,
+				0.0, 1.0
+			)
+			var eased := t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+			weight = 1.0 - eased
+		if weight > best_weight:
+			best_weight = weight
+			result = tangent.lerp(frame.tangent, weight)
+			if result.length_squared() > 0.0001:
+				result = result.normalized()
+	return result
+
+
 static func _sample_center_at_distance(centers: PackedVector3Array, distances: PackedFloat32Array, target_distance: float) -> Vector3:
 	if centers.is_empty():
 		return Vector3.ZERO
