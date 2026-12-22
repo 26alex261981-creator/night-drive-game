@@ -1,15 +1,11 @@
 # Nakhodka Road Race
 
-Рабочий проект Godot 4.8 / Android.
+Единственная рабочая ветка — `main`. Пользовательская контрольная сборка: Android APK #894, загруженная на телефон около 18:05 22.12.2026. Точный source SHA, artifact ID и SHA-256 записаны в [CURRENT/manifest.json](CURRENT/manifest.json).
 
-**Перед любой работой с репозиторием обязательно читать:**
-1. [CURRENT/README.md](CURRENT/README.md) — какая версия актуальна и какие файлы используются игрой.
-2. [CURRENT/WORKFLOW.md](CURRENT/WORKFLOW.md) — строгий порядок выбора ветки, изменения и проверки.
-3. [CURRENT/manifest.json](CURRENT/manifest.json) — машиночитаемый список контрольных SHA, ресурсов и статусов CI.
-4. [PROJECT_STATUS.md](PROJECT_STATUS.md) — краткий журнал текущего состояния.
+Перед любой работой прочитать:
+- [CURRENT/README.md](CURRENT/README.md)
+- [CURRENT/WORKFLOW.md](CURRENT/WORKFLOW.md)
+- [CURRENT/manifest.json](CURRENT/manifest.json)
+- [PROJECT_STATUS.md](PROJECT_STATUS.md)
 
-Не выбирать ветку по названию, дате или истории переписки. Всегда сверять текущий HEAD с GitHub и указывать точный `ref` при чтении файлов.
-
-Текущая рабочая доработка дороги/окружения ведётся в `feature/road-grounding-environment-textures`, PR #15. Базовая контрольная версия с установленным пользователем APK #185 — `fix/reverse-audio-rideheight-controls`, commit `643bba64836301681838a39204f46871f515b49e`.
-
-Текущие изменения исходников не являются релизом. Не собирать APK без прямого запроса пользователя.
+Текущий этап — только звук. Трассу, DEM, дорожную геометрию, машины и их визуал/физику не менять без нового прямого согласования. Все исходники трассы и игровые ресурсы сохранять.
