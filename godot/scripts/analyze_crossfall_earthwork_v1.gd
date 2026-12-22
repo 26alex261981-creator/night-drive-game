@@ -124,7 +124,7 @@ func _run() -> void:
 		"face_candidate_slope_threshold_deg": ROCK_CANDIDATE_SLOPE_DEG,
 		"minimum_cut_depth_for_face_candidate_m": MIN_CUT_FOR_FACE_M,
 		"method": "Preserve current terrain-mesh centerline elevation; use explicit survey-derived drainage directions per zone; ease reversals continuously; apply a signed 2% screening plane over the 6m road width; quintic blend back to current terrain mesh between 3m and 18m lateral distance.",
-		"drainage_direction_policy": "Explicit schedule independent of local terrain sign. Zone 1 transitions from right-draining to left-draining across 1590-1620m; other zones use their surveyed dominant direction.",
+		"drainage_direction_policy": "Explicit schedule independent of local terrain sign. Zone 3 transitions from right-draining to left-draining across 1590-1620m; other zones use their surveyed dominant direction. The production zone 1-to-zone 2 tie-in also reverses across 1422.5-1442.68m.",
 		"limitations": [
 			"2% is only a screening reference; final curve crossfall and drainage direction require engineering review.",
 			"Steep-cut candidates identify geometry only; DEM cannot prove exposed bedrock or soil type.",
