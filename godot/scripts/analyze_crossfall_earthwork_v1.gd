@@ -100,7 +100,7 @@ func _run() -> void:
 		"planning_cross_slope_ratio": TARGET_CROSS_SLOPE,
 		"face_candidate_slope_threshold_deg": ROCK_CANDIDATE_SLOPE_DEG,
 		"minimum_cut_depth_for_face_candidate_m": MIN_CUT_FOR_FACE_M,
-		"method": "Preserve raw DEM centerline elevation; apply a signed 2% planning plane over the 6m road width; quintic blend back to raw DEM between 3m and 18m lateral distance; compare proposed surface to raw DEM on both sides.",
+		"method": "Preserve raw DEM centerline elevation; apply a signed 2% planning plane over the 6m road width; quintic blend back to current terrain mesh between 3m and 18m lateral distance; compare proposed surface to current mesh on both sides.",
 		"limitations": [
 			"2% is only a screening reference; final curve crossfall and drainage direction require engineering review.",
 			"Steep-cut candidates identify geometry only; DEM cannot prove exposed bedrock or soil type.",
@@ -125,10 +125,10 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 	var center := _sample_route_at_distance(route, station)
 	var tangent := _route_tangent(route, station)
 	var side := Vector3(-tangent.z, 0.0, tangent.x)
-	var center_height := terrain._base_mesh_height_for_local_position_from_dem(center)
+	var center_height := terrain.mesh_height_for_local_position(center)
 	var left_right_delta := 0.0
 	for offset in [-3.0, 3.0]:
-		var h := terrain._base_mesh_height_for_local_position_from_dem(center + side * float(offset))
+		var h := terrain.mesh_height_for_local_position(center + side * float(offset))
 		if offset < 0.0:
 			left_right_delta -= h
 		else:
@@ -154,12 +154,13 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 	for i in range(int(round((OUTER_BLEND_WIDTH_M * 2.0) / LATERAL_STEP_M)) + 1):
 		var offset := -OUTER_BLEND_WIDTH_M + float(i) * LATERAL_STEP_M
 		var point := center + side * offset
-		var base_height := terrain._base_mesh_height_for_local_position_from_dem(point)
+		var raw_dem_height := terrain._base_mesh_height_for_local_position_from_dem(point)
+		var current_height := terrain.mesh_height_for_local_position(point)
 		var road_plane := center_height + target_slope * offset
 		var distance_from_center := absf(offset)
 		var blend := _smooth5(clampf((distance_from_center - ROAD_HALF_WIDTH_M) / (OUTER_BLEND_WIDTH_M - ROAD_HALF_WIDTH_M), 0.0, 1.0))
-		var proposed := lerpf(road_plane, base_height, blend)
-		var delta := base_height - proposed
+		var proposed := lerpf(road_plane, current_height, blend)
+		var delta := current_height - proposed
 		if offset < 0.0:
 			if delta > max_cut_left:
 				max_cut_left = delta
