@@ -538,15 +538,9 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 			corner_weight = weight
 			selected_corner = corner_index
 	if selected_corner >= 0 and corner_weight > 0.0:
-		nearest_route_distance = lerpf(
-			nearest_route_distance,
-			_factory_cut_fill_corner_stations[selected_corner],
-			corner_weight
-		)
-		nearest_center = nearest_center.lerp(
-			_factory_cut_fill_corner_positions[selected_corner],
-			corner_weight
-		)
+		# Keep the exact nearest station and center point. Only stabilize the
+		# cross-section direction; moving the center would alter longitudinal
+		# elevations and violate the centerline preservation contract.
 		var corner_tangent := _factory_cut_fill_corner_tangents[selected_corner]
 		var corner_side := Vector3(-corner_tangent.z, 0.0, corner_tangent.x)
 		var blended_side := nearest_side.lerp(corner_side, corner_weight)
