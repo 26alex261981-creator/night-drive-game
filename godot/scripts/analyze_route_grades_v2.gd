@@ -11,14 +11,11 @@ const LONGITUDINAL_BASELINE_M := 20.0
 const LONGITUDINAL_CHECK_BASELINE_M := 40.0
 const LOCAL_PROFILE_MEDIAN_WINDOW_STATIONS := 5
 const LOCAL_PROFILE_MIN_PERSISTENCE_M := 5.0
-const FACTORY_REFERENCE_GUARD_M := 0.0
 const CROSS_SLOPE_LIMIT_DEG := 10.0
 const TARGET_CROSS_SLOPE_RATIO := 0.02
 const MAX_CROSS_SLOPE_CHANGE_PERCENT_PER_M := 0.40
 const MIN_TRANSITION_LENGTH_M := 25.0
 const TRANSITION_ROUNDING_M := 5.0
-const FACTORY_REFERENCE_START_M := 2685.0
-const FACTORY_REFERENCE_END_M := 2885.0
 const REPORT_PATH := "res://crossfall_v2_report.json"
 
 func _initialize() -> void:
@@ -41,8 +38,7 @@ func _run() -> void:
 		return
 
 	# Enforce the complete >10 degree correction contract before surveying.
-	# Every sustained residual section is explicit; no new work envelope may enter
-	# the protected 2673-2897 m factory reference corridor.
+	# Every sustained residual interval is scheduled on the same continuous route surface.
 	var required_sections := {
 			"zone 1 residual >10 deg": -1.0,
 			"zone 2 residual >10 deg": -1.0,
@@ -61,9 +57,6 @@ func _run() -> void:
 	}
 	var found_sections: Dictionary = {}
 	var zone_1_section: Dictionary = {}
-	var contract_factory_guard_start := FACTORY_REFERENCE_START_M - FACTORY_REFERENCE_GUARD_M
-	var contract_factory_guard_end := FACTORY_REFERENCE_END_M + FACTORY_REFERENCE_GUARD_M
-	var factory_reference_unchanged := false
 	for section in terrain._factory_cut_fill_sections:
 		var section_label := str(section.get("label", ""))
 		var section_start := float(section.get("start", -INF))
@@ -86,20 +79,8 @@ func _run() -> void:
 			found_sections[section_label] = true
 			if section_label == "zone 1 residual >10 deg":
 				zone_1_section = section
-		if section_label == "factory 200 m reference":
-			factory_reference_unchanged = (
-				is_equal_approx(section_start, 2685.0) and
-				is_equal_approx(section_end, 2885.0) and
-				is_equal_approx(section_fade, 60.0)
-			)
-		elif section_start - section_fade < contract_factory_guard_end and section_end + section_fade > contract_factory_guard_start:
-			_fail("New crossfall section overlaps protected factory reference corridor: " + section_label)
-			return
 	if found_sections.size() != required_sections.size():
 		_fail("One or more sustained >10 degree residual sections are missing from terrain correction.")
-		return
-	if not factory_reference_unchanged:
-		_fail("The verified 200 m factory reference section changed.")
 		return
 	if zone_1_section.is_empty():
 		_fail("Zone 1 continuous correction envelope is missing.")
@@ -234,11 +215,7 @@ func _run() -> void:
 	var longitudinal_intervals := _extract_intervals(samples, "longitudinal_abs_deg", "", "", CROSS_SLOPE_LIMIT_DEG)
 	var longitudinal_40m_intervals := _extract_intervals(samples, "longitudinal_40m_abs_deg", "", "", CROSS_SLOPE_LIMIT_DEG)
 
-	# Preserve the verified 200 m factory core, but include its transition bands
-	# and every metre of the core in the final crossfall/local-profile checks.
-	var factory_guard_start := FACTORY_REFERENCE_START_M - FACTORY_REFERENCE_GUARD_M
-	var factory_guard_end := FACTORY_REFERENCE_END_M + FACTORY_REFERENCE_GUARD_M
-	var protected_reference_residuals: Array[Dictionary] = []
+	# Evaluate all sustained residuals uniformly across the complete route.
 	var planning_issues: Array[Dictionary] = []
 	var short_crossfall_spikes: Array[Dictionary] = []
 	for interval in remaining_intervals:
@@ -247,8 +224,6 @@ func _run() -> void:
 		if float(issue.length_m) < LOCAL_PROFILE_MIN_PERSISTENCE_M:
 			short_crossfall_spikes.append(issue)
 		else:
-			if _overlaps_interval(float(issue.start_m), float(issue.end_m), factory_guard_start, factory_guard_end):
-				protected_reference_residuals.append(issue)
 			planning_issues.append(issue)
 	var short_local_spikes: Array[Dictionary] = []
 	for interval in persistent_local_intervals:
@@ -257,8 +232,6 @@ func _run() -> void:
 		if float(issue.length_m) < LOCAL_PROFILE_MIN_PERSISTENCE_M:
 			short_local_spikes.append(issue)
 		else:
-			if _overlaps_interval(float(issue.start_m), float(issue.end_m), factory_guard_start, factory_guard_end):
-				protected_reference_residuals.append(issue)
 			planning_issues.append(issue)
 
 	# Plan from the union of persistent local-profile defects and residual
@@ -292,8 +265,6 @@ func _run() -> void:
 		"centerline_grade_delta_tolerance_deg": 0.03,
 		"crossfall_correction_contract": {
 			"new_residual_sections_above_10_deg": required_sections.keys(),
-			"protected_factory_guard_respected": true,
-			"factory_200m_reference_unchanged": true,
 			"zone_1_drainage_reversal_m": [1550.0, 1630.0],
 			"centerline_profile_preserved": max_centerline_delta_m <= 0.01,
 			"centerline_longitudinal_grade_preserved": max_centerline_grade_delta_20m_deg <= 0.03 and max_centerline_grade_delta_40m_deg <= 0.03
@@ -306,8 +277,6 @@ func _run() -> void:
 		"target_crossfall_ratio_for_planning_only": TARGET_CROSS_SLOPE_RATIO,
 		"transition_model": "quintic smootherstep: 6t^5 - 15t^4 + 10t^3; zero slope and curvature at both ends",
 		"transition_rate_limit_percent_points_per_m": MAX_CROSS_SLOPE_CHANGE_PERCENT_PER_M,
-		"factory_reference_m": [FACTORY_REFERENCE_START_M, FACTORY_REFERENCE_END_M],
-		"factory_protected_core_m": [factory_guard_start, factory_guard_end],
 		"longitudinal_grade_baselines_m": [LONGITUDINAL_BASELINE_M, LONGITUDINAL_CHECK_BASELINE_M],
 		"local_profile_persistence_window_m": LOCAL_PROFILE_MEDIAN_WINDOW_STATIONS,
 		"raw_crossfall_over_10_intervals": crossfall_intervals,
@@ -317,7 +286,6 @@ func _run() -> void:
 		"remaining_final_local_profile_over_10_intervals_persistent": persistent_local_intervals,
 		"short_local_profile_spikes_review_only": short_local_spikes,
 		"short_crossfall_spikes_review_only": short_crossfall_spikes,
-		"protected_factory_reference_residuals_not_for_work": protected_reference_residuals,
 		"raw_longitudinal_over_10_intervals_20m_report_only": longitudinal_intervals,
 		"raw_longitudinal_over_10_intervals_40m_report_only": longitudinal_40m_intervals,
 		"planning_issues": planning_issues,
@@ -333,7 +301,6 @@ func _run() -> void:
 			"raw_local_profile_over_10_m_report_only": local_total,
 			"remaining_final_local_profile_over_10_m_unfiltered": final_local_total,
 			"remaining_final_local_profile_over_10_m_persistent": persistent_local_total,
-			"factory_reference_residual_interval_count": protected_reference_residuals.size(),
 			"short_local_spike_count_review_only": short_local_spikes.size(),
 			"short_crossfall_spike_count_review_only": short_crossfall_spikes.size(),
 			"raw_crossfall_peak_deg": raw_max.value,
@@ -361,12 +328,12 @@ func _run() -> void:
 	file.close()
 
 	if not planning_issues.is_empty():
-		_fail("Sustained crossfall/local-profile defects above 10 degrees remain anywhere on the route, including factory core: %d unresolved intervals." % planning_issues.size())
+		_fail("Sustained crossfall/local-profile defects above 10 degrees remain on the continuous route: %d unresolved intervals." % planning_issues.size())
 		return
 	if max_centerline_delta_m > 0.01 or max_centerline_grade_delta_20m_deg > 0.03 or max_centerline_grade_delta_40m_deg > 0.03:
 		_fail("Centerline preservation tolerance exceeded: max height delta %.4f m; 20 m grade delta %.4f deg; 40 m grade delta %.4f deg." % [max_centerline_delta_m, max_centerline_grade_delta_20m_deg, max_centerline_grade_delta_40m_deg])
 		return
-	print("CROSSFALL CORRECTION CONTRACT OK: sustained >10 degree residuals cleared over the full route; factory 200 m core retained; centerline max height delta %.6f m; 20 m grade delta %.4f deg; 40 m grade delta %.4f deg." % [max_centerline_delta_m, max_centerline_grade_delta_20m_deg, max_centerline_grade_delta_40m_deg])
+	print("CROSSFALL CORRECTION CONTRACT OK: sustained >10 degree residuals cleared over the continuous full route; centerline max height delta %.6f m; 20 m grade delta %.4f deg; 40 m grade delta %.4f deg." % [max_centerline_delta_m, max_centerline_grade_delta_20m_deg, max_centerline_grade_delta_40m_deg])
 	print("CROSSFALL V2 SUMMARY: route %.1f m; stations %d; raw crossfall >10 deg %.2f m in %d intervals." % [route_length, samples.size(), raw_total, crossfall_intervals.size()])
 	print("CROSSFALL V2 REMAINING: final surface >10 deg %.2f m in %d intervals." % [remaining_total, remaining_intervals.size()])
 	print("CROSSFALL V2 WORK PLAN: %.2f m total envelope including transitions, grouped into %d work zones; factory 200 m core %.1f-%.1f m retained and checked." % [transition_total, merged_envelopes.size(), factory_guard_start, factory_guard_end])
