@@ -27,7 +27,6 @@ func _run() -> void:
 		return
 
 	var total := _route_length(route)
-	var route_corner_frames := RoadBuilder._build_route_corner_frames(route)
 	var target_sections: Array[Dictionary] = [
 		{"start": 1320.0, "end": 1422.5, "label": "north approach"},
 		{"start": 1452.5, "end": 1452.5, "label": "isolated DEM peak"},
@@ -50,7 +49,6 @@ func _run() -> void:
 		while sample_station <= float(section.end) + 0.001:
 			var center := _sample_route_at_distance(route, sample_station)
 			var tangent := _route_tangent(route, sample_station)
-			tangent = RoadBuilder._apply_corner_frame(tangent, sample_station, route_corner_frames)
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
 			var left := center - side * CROSS_SECTION_HALF_WIDTH_M
 			var right := center + side * CROSS_SECTION_HALF_WIDTH_M
@@ -87,7 +85,6 @@ func _run() -> void:
 	while station <= total:
 		var center := _sample_route_at_distance(route, station)
 		var tangent := _route_tangent(route, station)
-		tangent = RoadBuilder._apply_corner_frame(tangent, station, route_corner_frames)
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
 		var left := center - side * CROSS_SECTION_HALF_WIDTH_M
 		var right := center + side * CROSS_SECTION_HALF_WIDTH_M
