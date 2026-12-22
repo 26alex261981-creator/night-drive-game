@@ -15,23 +15,23 @@ const ROCK_CANDIDATE_SLOPE_DEG := 32.0
 const MIN_CUT_FOR_FACE_M := 0.75
 const REPORT_PATH := "res://crossfall_earthwork_report.json"
 const ZONES := [
-	{"id": 1, "start": 1320.0, "end": 1422.5, "transition_in": 12.0, "transition_out": 12.0, "direction_sign": 1},
-	{"id": 2, "start": 1442.68, "end": 1482.12, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
+	{"id": 1, "start": 1320.0, "end": 1422.5, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": 1, "direction_transition": {"start": 1422.5, "end": 1442.68, "from_sign": 1, "to_sign": -1}},
+	{"id": 2, "start": 1442.68, "end": 1482.12, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
 	{"id": 3, "start": 1503.46, "end": 1680.0, "transition_in": 50.0, "transition_out": 50.0, "direction_sign": -1, "direction_transition": {"start": 1590.0, "end": 1620.0, "from_sign": -1, "to_sign": 1}},
 	{"id": 4, "start": 1835.38, "end": 1850.28, "transition_in": 45.0, "transition_out": 45.0, "direction_sign": -1},
-	{"id": 5, "start": 1857.5, "end": 1960.0, "transition_in": 12.0, "transition_out": 12.0, "direction_sign": -1},
+	{"id": 5, "start": 1857.5, "end": 1960.0, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
 	{"id": 6, "start": 1967.38, "end": 2348.89, "transition_in": 60.0, "transition_out": 60.0, "direction_sign": -1},
-	{"id": 7, "start": 2355.12, "end": 2403.93, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
-	{"id": 8, "start": 2405.0, "end": 2412.5, "transition_in": 5.0, "transition_out": 5.0, "direction_sign": -1},
-	{"id": 9, "start": 2413.60, "end": 2447.57, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
-	{"id": 10, "start": 2452.5, "end": 2487.5, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
-	{"id": 11, "start": 2492.67, "end": 2541.19, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
+	{"id": 7, "start": 2355.12, "end": 2403.93, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
+	{"id": 8, "start": 2405.0, "end": 2412.5, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
+	{"id": 9, "start": 2413.60, "end": 2447.57, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
+	{"id": 10, "start": 2452.5, "end": 2487.5, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
+	{"id": 11, "start": 2492.67, "end": 2541.19, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
 	{"id": 12, "start": 2542.5, "end": 2668.0, "transition_in": 5.0, "transition_out": 5.0, "direction_sign": -1},
-	{"id": 13, "start": 2685.0, "end": 2885.0, "transition_in": 12.0, "transition_out": 12.0, "direction_sign": -1},
+	{"id": 13, "start": 2685.0, "end": 2885.0, "transition_in": 60.0, "transition_out": 60.0, "direction_sign": -1},
 	{"id": 14, "start": 2902.0, "end": 3377.5, "transition_in": 5.0, "transition_out": 5.0, "direction_sign": -1},
 	{"id": 15, "start": 3380.36, "end": 3429.28, "transition_in": 65.0, "transition_out": 65.0, "direction_sign": -1},
 	{"id": 16, "start": 4071.59, "end": 4089.30, "transition_in": 45.0, "transition_out": 45.0, "direction_sign": 1},
-	{"id": 17, "start": 4097.01, "end": 4129.46, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": 1},
+	{"id": 17, "start": 4097.01, "end": 4129.46, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": 1},
 	{"id": 18, "start": 4255.34, "end": 4330.61, "transition_in": 65.0, "transition_out": 65.0, "direction_sign": 1},
 	{"id": 19, "start": 4551.40, "end": 4592.5, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": 1},
 	{"id": 21, "start": 5418.0, "end": 5438.0, "transition_in": 15.0, "transition_out": 15.0, "direction_sign": 1}
@@ -124,12 +124,12 @@ func _run() -> void:
 		"face_candidate_slope_threshold_deg": ROCK_CANDIDATE_SLOPE_DEG,
 		"minimum_cut_depth_for_face_candidate_m": MIN_CUT_FOR_FACE_M,
 		"method": "Preserve current terrain-mesh centerline elevation; use explicit survey-derived drainage directions per zone; ease reversals continuously; apply a signed 2% screening plane over the 6m road width; quintic blend back to current terrain mesh between 3m and 18m lateral distance.",
-		"drainage_direction_policy": "Explicit schedule independent of local terrain sign. Zone 3 transitions from right-draining to left-draining across 1590-1620m; other zones use their surveyed dominant direction. The production zone 1-to-zone 2 tie-in also reverses across 1422.5-1442.68m.",
+		"drainage_direction_policy": "Explicit station-based schedule independent of local terrain sign and active overlapping zone. Zone 1-to-zone 2 reverses from left-draining to right-draining across 1422.5-1442.68m; the serpentine reverses from right-draining to left-draining across 1590-1620m. Survey transition widths match production fades.",
 		"limitations": [
 			"2% is only a screening reference; final curve crossfall and drainage direction require engineering review.",
 			"Steep-cut candidates identify geometry only; DEM cannot prove exposed bedrock or soil type.",
 			"Volume values are cross-section area proxies integrated at 5m station spacing, not surveyed earthwork quantities.",
-			"Zone 1 drainage sign changes require a separate crown/transition decision; a single continuous plane is not acceptable."
+			"The zone 1-to-zone 2 drainage reversal is a continuous station-based transition shared by production and this survey."
 		],
 		"zone_summaries": zone_summaries,
 		"total_cut_volume_proxy_m3": total_cut_volume_proxy,
@@ -244,14 +244,14 @@ func _zone_weight(station: float, zone: Dictionary) -> float:
 	return minf(start_weight, end_weight)
 
 func _scheduled_direction_sign(station: float, zone: Dictionary) -> float:
-	# +1 drains left; -1 drains right. Never infer design direction from local terrain.
-	if zone.has("direction_transition"):
-		var transition: Dictionary = zone.direction_transition
-		var transition_start := float(transition.start)
-		var transition_end := float(transition.end)
-		if station >= transition_start and station <= transition_end:
-			var t := clampf((station - transition_start) / maxf(transition_end - transition_start, 0.001), 0.0, 1.0)
-			return lerpf(float(transition.from_sign), float(transition.to_sign), _smooth5(t))
+	# +1 drains left; -1 drains right. These reversals are global route-station
+	# rules and must remain identical even when overlapping zone weights change.
+	if station >= 1422.5 and station <= 1442.68:
+		var north_t := clampf((station - 1422.5) / (1442.68 - 1422.5), 0.0, 1.0)
+		return lerpf(1.0, -1.0, _smooth5(north_t))
+	if station >= 1590.0 and station <= 1620.0:
+		var serpentine_t := clampf((station - 1590.0) / 30.0, 0.0, 1.0)
+		return lerpf(-1.0, 1.0, _smooth5(serpentine_t))
 	if zone.has("direction_segments"):
 		for segment in zone.direction_segments:
 			if station >= float(segment.start) and station < float(segment.end):
