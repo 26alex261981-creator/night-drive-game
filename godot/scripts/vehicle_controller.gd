@@ -499,15 +499,15 @@ func _setup_engine_audio() -> void:
 	# Use a steady idle recording as the continuous loop. The previous full-length
 	# recordings contained several throttle blips, so looping them made a parked
 	# vehicle periodically sound as if it was hitting the rev limiter.
-	var engine_path := "res://audio/engines/honda_crz_idle_loop.wav" if vehicle_profile == VehicleProfile.HONDA_CRZ else "res://audio/engines/subaru_levorg_idle_loop.wav"
+	var engine_path := "res://audio/engines/honda_crz_engine_loop.ogg" if vehicle_profile == VehicleProfile.HONDA_CRZ else "res://audio/engines/subaru_levorg_engine_loop.ogg"
 	if not ResourceLoader.exists(engine_path):
-		push_warning("Vehicle-specific idle engine loop is missing: " + engine_path)
+		push_error("Vehicle-specific engine recording is missing: " + engine_path)
 		return
-	var engine_stream := load(engine_path) as AudioStreamWAV
+	var engine_stream := load(engine_path) as AudioStreamOggVorbis
 	if engine_stream == null:
-		push_warning("Vehicle-specific idle engine loop could not be loaded: " + engine_path)
+		push_error("Vehicle-specific OGG engine recording could not be decoded: " + engine_path)
 		return
-	engine_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	engine_stream.loop = true
 
 	# Explicitly unmute the master output on mobile. Android devices may restore
 	# an app audio session with its master bus muted after background/resume.
