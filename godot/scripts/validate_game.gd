@@ -497,7 +497,7 @@ func _run_checks() -> void:
 		_fail("Main Nakhodka race scene failed to load.")
 		return
 	var race := race_scene.instantiate() as Node3D
-	root.add_child(race)
+	test_root.add_child(race)
 	# The real race scene now builds its world asynchronously so mobile devices
 	# can render the startup screen between terrain and environment batches.
 	var startup_wait_started_msec := Time.get_ticks_msec()
