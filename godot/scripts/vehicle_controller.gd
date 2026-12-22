@@ -518,7 +518,8 @@ func _setup_engine_audio() -> void:
 
 	# The generated recordings are normalized to -19.6 dBFS. Give both cars
 	# enough headroom on phone speakers; the rival remains quieter but audible.
-	_engine_audio_base_volume_db = -1.0 if not ai_controlled else -5.0
+	# Generated idle loops are normalized conservatively; add phone-speaker headroom.
+	_engine_audio_base_volume_db = 5.0 if not ai_controlled else 0.0
 	if ai_controlled:
 		# Rivals retain positional audio so their engines can be located on track.
 		_engine_audio_player = AudioStreamPlayer3D.new()
@@ -573,9 +574,13 @@ func _process(delta: float) -> void:
 		_redline_pulse_phase = 0.0
 	var engine_volume := _engine_audio_base_volume_db + load_gain_db
 	if is_instance_valid(_engine_audio_player):
+		if not _engine_audio_player.is_playing():
+			_engine_audio_player.play()
 		_engine_audio_player.pitch_scale = engine_pitch
 		_engine_audio_player.volume_db = engine_volume
 	if is_instance_valid(_engine_audio_global_player):
+		if not _engine_audio_global_player.is_playing():
+			_engine_audio_global_player.play()
 		_engine_audio_global_player.pitch_scale = engine_pitch
 		_engine_audio_global_player.volume_db = engine_volume
 
