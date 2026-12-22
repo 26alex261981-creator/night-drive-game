@@ -106,6 +106,19 @@ func _run() -> void:
 			return
 	var zone_1_probe := {"zone_id": 1, "drainage_sign": 1.0}
 	var zone_2_probe := {"zone_id": 2, "drainage_sign": -1.0}
+	for north_relief_sample in [
+		{"station": 1425.0, "expected": 1.0},
+		{"station": 1430.0, "expected": 0.0},
+		{"station": 1435.0, "expected": 0.0},
+		{"station": 1442.0, "expected": 0.0},
+		{"station": 1446.0, "expected": 1.0}
+	]:
+		var north_relief_station := float(north_relief_sample.station)
+		var north_relief_a := terrain._crossfall_corner_relief_weight(north_relief_station, zone_1_probe)
+		var north_relief_b := terrain._crossfall_corner_relief_weight(north_relief_station, zone_2_probe)
+		if absf(north_relief_a - north_relief_b) > 0.001 or absf(north_relief_a - float(north_relief_sample.expected)) > 0.001:
+			_fail("North tie-in relief is not consistent across overlapping zone 1 and zone 2.")
+			return
 	for north_sample in [{"station": 1422.5, "expected": 1.0}, {"station": 1432.59, "expected": 0.0}, {"station": 1442.68, "expected": -1.0}]:
 		var north_station := float(north_sample.station)
 		var north_a := terrain._scheduled_cut_fill_direction(north_station, zone_1_probe)
@@ -210,13 +223,22 @@ func _run() -> void:
 
 	# The zero-correction corner window is permitted only where the unmodified
 	# DEM cross-section itself remains below the 10 degree design threshold.
+	var north_relief_raw_crossfall_peak := 0.0
+	var north_relief_raw_local_peak := 0.0
 	var corner_relief_raw_crossfall_peak := 0.0
 	var corner_relief_raw_local_peak := 0.0
 	for sample in samples:
 		var sample_station := float(sample.station_m)
+		if sample_station >= 1430.0 and sample_station <= 1442.0:
+			north_relief_raw_crossfall_peak = maxf(north_relief_raw_crossfall_peak, float(sample.raw_crossfall_abs_deg))
+			north_relief_raw_local_peak = maxf(north_relief_raw_local_peak, float(sample.raw_local_max_deg))
+		var sample_station := float(sample.station_m)
 		if sample_station >= 1595.0 and sample_station <= 1624.0:
 			corner_relief_raw_crossfall_peak = maxf(corner_relief_raw_crossfall_peak, float(sample.raw_crossfall_abs_deg))
 			corner_relief_raw_local_peak = maxf(corner_relief_raw_local_peak, float(sample.raw_local_max_deg))
+	if north_relief_raw_crossfall_peak > CROSS_SLOPE_LIMIT_DEG or north_relief_raw_local_peak > CROSS_SLOPE_LIMIT_DEG:
+		_fail("North tie-in relief would leave a raw cross-section above 10 degrees (edge %.2f, local %.2f)." % [north_relief_raw_crossfall_peak, north_relief_raw_local_peak])
+		return
 	if corner_relief_raw_crossfall_peak > CROSS_SLOPE_LIMIT_DEG or corner_relief_raw_local_peak > CROSS_SLOPE_LIMIT_DEG:
 		_fail("Serpentine corner relief would leave a raw cross-section above 10 degrees (edge %.2f, local %.2f)." % [corner_relief_raw_crossfall_peak, corner_relief_raw_local_peak])
 		return
@@ -242,6 +264,12 @@ func _run() -> void:
 	var remaining_intervals := _extract_intervals(samples, "final_crossfall_abs_deg", "final_crossfall_signed_deg", "", CROSS_SLOPE_LIMIT_DEG)
 	var local_profile_intervals := _extract_intervals(samples, "raw_local_max_deg", "raw_crossfall_signed_deg", "final_local_max_deg", CROSS_SLOPE_LIMIT_DEG)
 	var final_local_profile_intervals := _extract_intervals(samples, "final_local_max_deg", "final_crossfall_signed_deg", "", CROSS_SLOPE_LIMIT_DEG)
+	var max_unfiltered_local_spike_peak_deg := 0.0
+	for interval in final_local_profile_intervals:
+		max_unfiltered_local_spike_peak_deg = maxf(max_unfiltered_local_spike_peak_deg, float(interval.get("peak_deg", 0.0)))
+		if float(interval.get("peak_deg", 0.0)) > 12.0:
+			_fail("Severe isolated final local-profile spike exceeds 12 degrees at %.1f m (%.2f degrees)." % [float(interval.get("peak_station_m", 0.0)), float(interval.get("peak_deg", 0.0))])
+			return
 	var filtered_samples := _median_filter_samples(samples, "final_local_max_deg", LOCAL_PROFILE_MEDIAN_WINDOW_STATIONS, "final_local_max_median_deg")
 	var persistent_local_intervals := _extract_intervals(filtered_samples, "final_local_max_median_deg", "final_crossfall_signed_deg", "", CROSS_SLOPE_LIMIT_DEG)
 	var longitudinal_intervals := _extract_intervals(samples, "longitudinal_abs_deg", "", "", CROSS_SLOPE_LIMIT_DEG)
@@ -290,8 +318,11 @@ func _run() -> void:
 		"schema": "nakhodka-crossfall-survey-v2",
 		"geometry_modified": false,
 		"runtime_crossfall_correction_enabled": true,
+		"north_tie_in_relief_raw_crossfall_peak_deg": north_relief_raw_crossfall_peak,
+		"north_tie_in_relief_raw_local_peak_deg": north_relief_raw_local_peak,
 		"serpentine_corner_relief_raw_crossfall_peak_deg": corner_relief_raw_crossfall_peak,
 		"serpentine_corner_relief_raw_local_peak_deg": corner_relief_raw_local_peak,
+		"max_unfiltered_local_profile_spike_peak_deg": max_unfiltered_local_spike_peak_deg,
 		"centerline_profile_delta_max_m": max_centerline_delta_m,
 		"centerline_longitudinal_grade_delta_max_deg_20m": max_centerline_grade_delta_20m_deg,
 		"centerline_longitudinal_grade_delta_max_deg_40m": max_centerline_grade_delta_40m_deg,
@@ -299,6 +330,9 @@ func _run() -> void:
 		"centerline_grade_delta_tolerance_deg": 0.03,
 		"crossfall_correction_contract": {
 			"new_residual_sections_above_10_deg": required_sections.keys(),
+			"north_tie_in_relief_m": [1425.0, 1446.0],
+			"north_tie_in_relief_safe_window_m": [1430.0, 1442.0],
+			"north_tie_in_relief_window_safe": north_relief_raw_crossfall_peak <= CROSS_SLOPE_LIMIT_DEG and north_relief_raw_local_peak <= CROSS_SLOPE_LIMIT_DEG,
 			"zone_3_drainage_reversal_m": [1590.0, 1620.0],
 			"zone_3_corner_relief_m": [1585.0, 1632.0],
 			"zone_3_corner_relief_safe_window_m": [1595.0, 1624.0],
