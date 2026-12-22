@@ -1066,6 +1066,37 @@ func _sample_horizontal_route(points: PackedVector3Array, target_distance: float
 func _grade_correction_for_local_position(_local_position: Vector3) -> float:
 	return 0.0
 
+func _refined_grid_neighbor_height(
+	column: int, row: int, sub_column: int, sub_row: int, fallback_position: Vector3
+) -> float:
+	var target_column := column
+	var target_row := row
+	var local_column := sub_column
+	var local_row := sub_row
+	var subdivisions := CROSSFALL_CELL_SUBDIVISIONS
+	if local_column < 0:
+		target_column -= 1
+		local_column += subdivisions
+	elif local_column > subdivisions:
+		target_column += 1
+		local_column -= subdivisions
+	if local_row < 0:
+		target_row -= 1
+		local_row += subdivisions
+	elif local_row > subdivisions:
+		target_row += 1
+		local_row -= subdivisions
+	var neighbor_key := Vector2i(target_column, target_row)
+	var neighbor_heights: PackedFloat32Array = _factory_cut_fill_refined_heights.get(neighbor_key, PackedFloat32Array())
+	if not neighbor_heights.is_empty():
+		var row_width := subdivisions + 1
+		return neighbor_heights[local_row * row_width + local_column]
+	# Refinement selection includes a halo wider than the active crossfall
+	# blend. Outside that halo the correction is exactly zero, so coarse DEM
+	# sampling is the matching boundary condition for the normal stencil.
+	return _base_mesh_height_for_local_position(fallback_position)
+
+
 func _create_mesh(parent: Node) -> MeshInstance3D:
 	var start_x := TILE_X_MIN * TILE_SIZE
 	var end_x := (TILE_X_MAX + 1) * TILE_SIZE - 1
@@ -1121,6 +1152,8 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 	mesh_stage_started_msec = Time.get_ticks_msec()
 	var refined_cut_fill_cells := 0
 	var maximum_cut_fill_adjustment := 0.0
+	var refined_base_heights: Dictionary = {}
+	var refined_base_indices: Dictionary = {}
 	for row in range(rows - 1):
 		var row_indices := PackedInt32Array()
 		for column in range(columns - 1):
@@ -1137,7 +1170,12 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 				var subdivisions := CROSSFALL_CELL_SUBDIVISIONS
 				var refined_base := vertices.size()
 				var refined_heights := PackedFloat32Array()
-				refined_heights.resize((subdivisions + 1) * (subdivisions + 1))
+				var base_heights := PackedFloat32Array()
+				var refined_vertex_count := (subdivisions + 1) * (subdivisions + 1)
+				refined_heights.resize(refined_vertex_count)
+				base_heights.resize(refined_vertex_count)
+				var cell_key := Vector2i(column, row)
+				refined_base_indices[cell_key] = refined_base
 				for sub_row in range(subdivisions + 1):
 					var fz := float(sub_row) / float(subdivisions)
 					for sub_column in range(subdivisions + 1):
@@ -1145,28 +1183,20 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 						var local_x := lerpf(vertices[a].x, vertices[b].x, fx)
 						var local_z := lerpf(vertices[a].z, vertices[c].z, fz)
 						var local_position := Vector3(local_x, 0.0, local_z)
+						var sample_index := sub_row * (subdivisions + 1) + sub_column
 						var base_height := _base_mesh_height_for_local_position(local_position)
 						var elevation := _factory_cut_fill_height(local_position, base_height)
 						maximum_cut_fill_adjustment = maxf(maximum_cut_fill_adjustment, absf(elevation - base_height))
-						var normal_sample_m := 1.0
-						var west_position := local_position + Vector3.LEFT * normal_sample_m
-						var east_position := local_position + Vector3.RIGHT * normal_sample_m
-						var north_position := local_position + Vector3.FORWARD * normal_sample_m
-						var south_position := local_position + Vector3.BACK * normal_sample_m
-						var west := _factory_cut_fill_height(west_position, _base_mesh_height_for_local_position(west_position))
-						var east := _factory_cut_fill_height(east_position, _base_mesh_height_for_local_position(east_position))
-						var north := _factory_cut_fill_height(north_position, _base_mesh_height_for_local_position(north_position))
-						var south := _factory_cut_fill_height(south_position, _base_mesh_height_for_local_position(south_position))
-						var dx := (east - west) / (2.0 * normal_sample_m)
-						var dz := (south - north) / (2.0 * normal_sample_m)
-						var slope := Vector2(dx, dz).length()
-						refined_heights[sub_row * (subdivisions + 1) + sub_column] = elevation
+						base_heights[sample_index] = base_height
+						refined_heights[sample_index] = elevation
 						vertices.append(Vector3(local_x, elevation, local_z))
-						normals.append(Vector3(-dx, 1.0, -dz).normalized())
-						var vertex_color := _terrain_color(elevation + _base_height, slope, local_x, local_z)
-						vertex_color.a = _cut_face_stone_mask(base_height, elevation, slope)
-						colors.append(vertex_color)
-				_factory_cut_fill_refined_heights[Vector2i(column, row)] = refined_heights
+						# Normals and color masks are filled in a second pass from
+						# neighboring refined vertices. This avoids four additional
+						# route/crossfall searches per vertex without changing heights.
+						normals.append(Vector3.UP)
+						colors.append(Color.WHITE)
+				_factory_cut_fill_refined_heights[cell_key] = refined_heights
+				refined_base_heights[cell_key] = base_heights
 				for sub_row in range(subdivisions):
 					for sub_column in range(subdivisions):
 						var p00 := refined_base + sub_row * (subdivisions + 1) + sub_column
@@ -1189,6 +1219,42 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 		indices.append_array(row_indices)
 		if row % 32 == 0:
 			await parent.get_tree().process_frame
+	var refined_normal_started_msec := Time.get_ticks_msec()
+	for cell_key_value in _factory_cut_fill_refined_heights.keys():
+		var cell_key: Vector2i = cell_key_value
+		var column := cell_key.x
+		var row := cell_key.y
+		var a := row * columns + column
+		var b := a + 1
+		var c := a + columns
+		var refined_base: int = refined_base_indices[cell_key]
+		var refined_heights: PackedFloat32Array = _factory_cut_fill_refined_heights[cell_key]
+		var base_heights: PackedFloat32Array = refined_base_heights[cell_key]
+		var cell_step_x := (vertices[b].x - vertices[a].x) / float(CROSSFALL_CELL_SUBDIVISIONS)
+		var cell_step_z := (vertices[c].z - vertices[a].z) / float(CROSSFALL_CELL_SUBDIVISIONS)
+		var row_width := CROSSFALL_CELL_SUBDIVISIONS + 1
+		for sub_row in range(row_width):
+			for sub_column in range(row_width):
+				var sample_index := sub_row * row_width + sub_column
+				var local_position := vertices[refined_base + sample_index]
+				var west := _refined_grid_neighbor_height(column, row, sub_column - 1, sub_row, local_position + Vector3.LEFT * cell_step_x)
+				var east := _refined_grid_neighbor_height(column, row, sub_column + 1, sub_row, local_position + Vector3.RIGHT * cell_step_x)
+				var north := _refined_grid_neighbor_height(column, row, sub_column, sub_row - 1, local_position + Vector3.FORWARD * cell_step_z)
+				var south := _refined_grid_neighbor_height(column, row, sub_column, sub_row + 1, local_position + Vector3.BACK * cell_step_z)
+				var dx := (east - west) / maxf(2.0 * cell_step_x, 0.001)
+				var dz := (south - north) / maxf(2.0 * cell_step_z, 0.001)
+				var slope := Vector2(dx, dz).length()
+				var elevation := refined_heights[sample_index]
+				var base_height := base_heights[sample_index]
+				var vertex_index := refined_base + sample_index
+				normals[vertex_index] = Vector3(-dx, 1.0, -dz).normalized()
+				var vertex_color := _terrain_color(elevation + _base_height, slope, local_position.x, local_position.z)
+				vertex_color.a = _cut_face_stone_mask(base_height, elevation, slope)
+				colors[vertex_index] = vertex_color
+	print("STARTUP: DEM REFINED NORMAL/COLOR PASS: %.2f s (%d cells)." % [
+		float(Time.get_ticks_msec() - refined_normal_started_msec) / 1000.0,
+		_factory_cut_fill_refined_heights.size()
+	])
 	print("CROSSFALL TERRAIN REFINEMENT: refined_cells=%d, subdivisions=%dx%d, maximum terrain adjustment=%.2fm." % [
 		refined_cut_fill_cells, CROSSFALL_CELL_SUBDIVISIONS,
 		CROSSFALL_CELL_SUBDIVISIONS, maximum_cut_fill_adjustment
