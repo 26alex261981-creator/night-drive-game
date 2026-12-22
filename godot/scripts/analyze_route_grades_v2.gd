@@ -40,10 +40,62 @@ func _run() -> void:
 		_fail("DEM build failed: " + str(build_result.get("error", "unknown")))
 		return
 
+	# Enforce the correction contract before surveying: only the six persistent
+	# >15 degree residuals are added, and no new work envelope may enter the
+	# protected 2673-2897 m factory reference corridor.
+	var required_sections := {
+		"zone 1 residual >15 deg": -1.0,
+		"zone 3 residual south 1": -1.0,
+		"zone 3 residual south 2": -1.0,
+		"zone 3 residual south 3": -1.0,
+		"zone 5 residual >15 deg": 1.0,
+		"zone 6 residual >15 deg": 1.0
+	}
+	var found_sections: Dictionary = {}
+	var factory_guard_start := FACTORY_REFERENCE_START_M - FACTORY_REFERENCE_GUARD_M
+	var factory_guard_end := FACTORY_REFERENCE_END_M + FACTORY_REFERENCE_GUARD_M
+	var factory_reference_unchanged := false
+	for section in terrain._factory_cut_fill_sections:
+		var section_label := str(section.get("label", ""))
+		var section_start := float(section.get("start", -INF))
+		var section_end := float(section.get("end", INF))
+		var section_fade := float(section.get("fade", 0.0))
+		if required_sections.has(section_label):
+			if not is_equal_approx(float(section.get("drainage_sign", 0.0)), float(required_sections[section_label])):
+				_fail("Incorrect scheduled drainage direction for " + section_label)
+				return
+			found_sections[section_label] = true
+		if section_label == "factory 200 m reference":
+			factory_reference_unchanged = (
+				is_equal_approx(section_start, 2685.0) and
+				is_equal_approx(section_end, 2885.0) and
+				is_equal_approx(section_fade, 12.0)
+			)
+		elif section_start - section_fade < factory_guard_end and section_end + section_fade > factory_guard_start:
+			_fail("New crossfall section overlaps protected factory reference corridor: " + section_label)
+			return
+	if found_sections.size() != required_sections.size():
+		_fail("One or more surveyed residual >15 degree sections are missing from terrain correction.")
+		return
+	if not factory_reference_unchanged:
+		_fail("The verified 200 m factory reference section changed.")
+		return
+	var dir_start := terrain._scheduled_cut_fill_direction(1590.0, {"zone_id": 1})
+	var dir_mid := terrain._scheduled_cut_fill_direction(1605.0, {"zone_id": 1})
+	var dir_end := terrain._scheduled_cut_fill_direction(1620.0, {"zone_id": 1})
+	if not (is_equal_approx(dir_start, -1.0) and absf(dir_mid) < 0.001 and is_equal_approx(dir_end, 1.0)):
+		_fail("Zone 1 drainage reversal is not a smooth right-to-left transition.")
+		return
+
 	var samples: Array[Dictionary] = []
+	var max_centerline_delta_m := 0.0
 	var station := 0.0
 	while station <= route_length + 0.001:
 		var center := _sample_route_at_distance(route, station)
+		var center_base_height := terrain._base_mesh_height_for_local_position(center)
+		var center_final_height := terrain.mesh_height_for_local_position(center)
+		var centerline_delta := center_final_height - center_base_height
+		max_centerline_delta_m = maxf(max_centerline_delta_m, absf(centerline_delta))
 		var tangent := _route_tangent(route, station)
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
 		var raw_heights := PackedFloat32Array()
@@ -91,7 +143,8 @@ func _run() -> void:
 			"longitudinal_abs_deg": absf(longitudinal_signed),
 			"longitudinal_40m_signed_deg": longitudinal_40m_signed,
 			"longitudinal_40m_abs_deg": absf(longitudinal_40m_signed),
-			"center_raw_height_m": terrain._base_mesh_height_for_local_position(center)
+			"center_raw_height_m": center_base_height,
+			"centerline_height_delta_m": centerline_delta
 		})
 		station += STATION_STEP_M
 		if samples.size() % 500 == 0:
@@ -153,6 +206,15 @@ func _run() -> void:
 	var report := {
 		"schema": "nakhodka-crossfall-survey-v2",
 		"geometry_modified": false,
+		"runtime_crossfall_correction_enabled": true,
+		"centerline_profile_delta_max_m": max_centerline_delta_m,
+		"crossfall_correction_contract": {
+			"new_residual_sections_above_15_deg": required_sections.keys(),
+			"protected_factory_guard_respected": true,
+			"factory_200m_reference_unchanged": true,
+			"zone_1_drainage_reversal_m": [1590.0, 1620.0],
+			"centerline_profile_preserved": max_centerline_delta_m <= 0.005
+		},
 		"route_length_m": route_length,
 		"station_step_m": STATION_STEP_M,
 		"road_width_m": ROAD_HALF_WIDTH_M * 2.0,
@@ -199,7 +261,8 @@ func _run() -> void:
 			"raw_longitudinal_peak_station_m_20m": longitudinal_max.station,
 			"raw_longitudinal_peak_deg_40m": longitudinal_40m_max.value,
 			"raw_longitudinal_peak_station_m_40m": longitudinal_40m_max.station,
-			"crossfall_direction_reversal_count": direction_reversals.size()
+			"crossfall_direction_reversal_count": direction_reversals.size(),
+			"centerline_profile_delta_max_m": max_centerline_delta_m
 		},
 		"samples": filtered_samples
 	}
@@ -210,6 +273,10 @@ func _run() -> void:
 	file.store_string(JSON.stringify(report, "\t"))
 	file.close()
 
+	if max_centerline_delta_m > 0.005:
+		_fail("Crossfall correction changed route centerline elevation by %.4f m (limit 0.005 m)." % max_centerline_delta_m)
+		return
+	print("CROSSFALL CORRECTION CONTRACT OK: six >15 degree residual sections scheduled; factory reference untouched; centerline max delta %.6f m." % max_centerline_delta_m)
 	print("CROSSFALL V2 SUMMARY: route %.1f m; stations %d; raw crossfall >10 deg %.2f m in %d intervals." % [route_length, samples.size(), raw_total, crossfall_intervals.size()])
 	print("CROSSFALL V2 REMAINING: final surface >10 deg %.2f m in %d intervals." % [remaining_total, remaining_intervals.size()])
 	print("CROSSFALL V2 WORK PLAN: %.2f m total envelope including transitions, grouped into %d work zones; factory reference guard %.1f-%.1f m excluded." % [transition_total, merged_envelopes.size(), factory_guard_start, factory_guard_end])
