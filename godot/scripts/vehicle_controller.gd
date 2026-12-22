@@ -24,6 +24,7 @@ var _engine_audio_player: AudioStreamPlayer3D
 var _engine_audio_global_player: AudioStreamPlayer
 var _engine_audio_smoothed_rpm := 0.0
 var _engine_audio_base_volume_db := -7.0
+var _engine_audio_restart_wait := 0.0
 var _redline_pulse_phase := 0.0
 
 var _camera: Camera3D
@@ -508,6 +509,9 @@ func _setup_engine_audio() -> void:
 		push_warning("Vehicle-specific idle engine loop could not be loaded: " + engine_path)
 		return
 	engine_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	engine_stream.loop_begin = 0
+	engine_stream.loop_end = 0
+	_engine_audio_restart_wait = 0.0
 
 	# Explicitly unmute the master output on mobile. Android devices may restore
 	# an app audio session with its master bus muted after background/resume.
@@ -543,7 +547,13 @@ func _setup_engine_audio() -> void:
 		add_child(_engine_audio_global_player)
 		_engine_audio_global_player.play()
 	_engine_audio_smoothed_rpm = idle_rpm
-	print("RECORDED IDLE ENGINE LOOP READY: %s (%s, %s)" % [name, "Honda CR-Z" if vehicle_profile == VehicleProfile.HONDA_CRZ else "Subaru Levorg", "spatial" if ai_controlled else "global player audio"])
+	print("RECORDED IDLE ENGINE LOOP READY: %s (%s, %s, %.2fs, loop=%d)" % [
+		name,
+		"Honda CR-Z" if vehicle_profile == VehicleProfile.HONDA_CRZ else "Subaru Levorg",
+		"spatial" if ai_controlled else "global player audio",
+		engine_stream.get_length(),
+		engine_stream.loop_mode
+	])
 
 func _get_engine_audio_target_rpm() -> float:
 	# A stationary car with no driver input must remain at idle even if small
@@ -573,16 +583,30 @@ func _process(delta: float) -> void:
 	else:
 		_redline_pulse_phase = 0.0
 	var engine_volume := _engine_audio_base_volume_db + load_gain_db
+	var engine_is_playing := false
 	if is_instance_valid(_engine_audio_player):
-		if not _engine_audio_player.is_playing():
-			_engine_audio_player.play()
+		engine_is_playing = _engine_audio_player.is_playing()
 		_engine_audio_player.pitch_scale = engine_pitch
 		_engine_audio_player.volume_db = engine_volume
 	if is_instance_valid(_engine_audio_global_player):
-		if not _engine_audio_global_player.is_playing():
-			_engine_audio_global_player.play()
+		engine_is_playing = _engine_audio_global_player.is_playing()
 		_engine_audio_global_player.pitch_scale = engine_pitch
 		_engine_audio_global_player.volume_db = engine_volume
+
+	# Do not call play() every frame when the mobile audio backend briefly
+	# reports a stopped stream: that can retrigger the first waveform transient
+	# repeatedly and sound like clicks. Recover only after a sustained stop.
+	if engine_is_playing:
+		_engine_audio_restart_wait = 0.0
+	else:
+		_engine_audio_restart_wait += delta
+		if _engine_audio_restart_wait >= 1.0:
+			if is_instance_valid(_engine_audio_player):
+				_engine_audio_player.play()
+			elif is_instance_valid(_engine_audio_global_player):
+				_engine_audio_global_player.play()
+			push_warning("Engine audio playback stopped unexpectedly; restarting once after 1 second.")
+			_engine_audio_restart_wait = 0.0
 
 func _update_lighting_for_drive_state(braking_input: float, throttle: float, _signed_speed_kmh: float) -> void:
 	# Negative drive input remains the playable reverse gear. It must never
