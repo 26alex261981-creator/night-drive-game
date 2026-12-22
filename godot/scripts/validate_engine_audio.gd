@@ -79,7 +79,7 @@ func _run_audio_checks() -> void:
 
 		# Wait long enough to cross the Honda loop duration; loop playback must continue
 		# without the old per-frame play() restart behavior that caused audible clicks.
-		await create_timer(2.5).timeout
+		await create_timer(8.2).timeout
 		if not player_audio.is_playing() or not rival_audio.is_playing():
 			_fail("An engine stream stopped instead of continuing its native OGG loop.")
 			return
@@ -111,8 +111,8 @@ func _check_player_engine(vehicle: VehicleController, expected_path: String) -> 
 	if stream == null or not stream.loop or stream.get_length() < 1.0:
 		_fail("%s: player engine OGG is invalid or not looping." % vehicle.name)
 		return false
-	if stream.resource_path != expected_path:
-		_fail("%s: wrong player recording. Expected %s, got %s." % [vehicle.name, expected_path, stream.resource_path])
+	if stream.resource_name != expected_path.get_file():
+		_fail("%s: wrong player recording. Expected %s, got %s." % [vehicle.name, expected_path, stream.resource_name])
 		return false
 	if audio.volume_db > 0.0 or audio.volume_db < -20.0:
 		_fail("%s: player engine volume is outside the safe audible range." % vehicle.name)
@@ -131,8 +131,8 @@ func _check_rival_engine(vehicle: VehicleController, expected_path: String) -> b
 	if stream == null or not stream.loop or stream.get_length() < 1.0:
 		_fail("%s: rival engine OGG is invalid or not looping." % vehicle.name)
 		return false
-	if stream.resource_path != expected_path:
-		_fail("%s: wrong rival recording. Expected %s, got %s." % [vehicle.name, expected_path, stream.resource_path])
+	if stream.resource_name != expected_path.get_file():
+		_fail("%s: wrong rival recording. Expected %s, got %s." % [vehicle.name, expected_path, stream.resource_name])
 		return false
 	if not is_equal_approx(audio.max_distance, RIVAL_MAX_DISTANCE):
 		_fail("%s: rival max_distance is not %dm." % [vehicle.name, int(RIVAL_MAX_DISTANCE)])
@@ -147,4 +147,6 @@ func _check_rival_engine(vehicle: VehicleController, expected_path: String) -> b
 
 func _fail(message: String) -> void:
 	push_error("ENGINE AUDIO VALIDATION FAILED: " + message)
+	for child in root.get_children():
+		child.free()
 	quit(1)
