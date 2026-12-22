@@ -1499,17 +1499,31 @@ func _run_checks() -> void:
 	# exclude only the asphalt body and verify the shoulder collider itself.
 	var shoulder_probe_route := await RoadBuilder._resample_route(road_route_for_probe, 0.5, test_root)
 	var shoulder_occlusion_probes := 0
+	var shoulder_probe_distances := RoadBuilder._build_distance_lookup(shoulder_probe_route)
+	var shoulder_probe_corner_frames := shoulder_probe_corner_frames
 	for route_probe_index in range(0, shoulder_probe_route.size() - 1, road_probe_stride):
 		var shoulder_route_point: Vector3 = shoulder_probe_route[route_probe_index].lerp(shoulder_probe_route[route_probe_index + 1], 0.5)
-		# Match RoadBuilder._segment_tangent exactly: its shoulder strip for
-		# this segment uses the symmetric two-sample window on either side.
-		var shoulder_tangent_before: Vector3 = shoulder_probe_route[maxi(route_probe_index - 2, 0)]
-		var shoulder_tangent_after: Vector3 = shoulder_probe_route[mini(route_probe_index + 2, shoulder_probe_route.size() - 1)]
+		# Match the exact distance-based, corner-stabilized frame used by
+		# RoadBuilder._build_offset_strip_mesh for this same 0.5 m segment.
+		# An index-window tangent drifts on tight corners and can place the
+		# probe outside the actual shoulder even when its collider is correct.
+		var shoulder_distances := shoulder_probe_distances
+		var shoulder_station := (shoulder_distances[route_probe_index] + shoulder_distances[route_probe_index + 1]) * 0.5
+		var shoulder_tangent_before := RoadBuilder._sample_center_at_distance(
+			shoulder_probe_route, shoulder_distances, maxf(0.0, shoulder_station - 1.0)
+		)
+		var shoulder_tangent_after := RoadBuilder._sample_center_at_distance(
+			shoulder_probe_route, shoulder_distances,
+			minf(shoulder_distances[shoulder_distances.size() - 1], shoulder_station + 1.0)
+		)
 		var shoulder_tangent := shoulder_tangent_after - shoulder_tangent_before
 		shoulder_tangent.y = 0.0
 		if shoulder_tangent.length_squared() < 0.0001:
 			continue
-		var shoulder_side := Vector3(-shoulder_tangent.z, 0.0, shoulder_tangent.x).normalized()
+		shoulder_tangent = shoulder_tangent.normalized()
+		var shoulder_corner_frames := RoadBuilder._build_route_corner_frames(shoulder_probe_route)
+		shoulder_tangent = RoadBuilder._apply_corner_frame(shoulder_tangent, shoulder_station, shoulder_corner_frames)
+		var shoulder_side := Vector3(-shoulder_tangent.z, 0.0, shoulder_tangent.x)
 		for shoulder_spec in shoulder_specs:
 			var shoulder_probe: Vector3 = shoulder_route_point + shoulder_side * float(shoulder_spec.offset)
 			shoulder_probe.y = terrain_sampler.mesh_height_for_local_position(shoulder_probe) + 2.0
