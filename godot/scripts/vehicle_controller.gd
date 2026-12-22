@@ -24,7 +24,6 @@ var _engine_audio_player: AudioStreamPlayer3D
 var _engine_audio_global_player: AudioStreamPlayer
 var _engine_audio_smoothed_rpm := 0.0
 var _engine_audio_base_volume_db := -7.0
-var _redline_pulse_phase := 0.0
 
 var _camera: Camera3D
 var _model_root: Node3D
@@ -496,59 +495,68 @@ func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 
 func _setup_engine_audio() -> void:
-	# Use a steady idle recording as the continuous loop. The previous full-length
-	# recordings contained several throttle blips, so looping them made a parked
-	# vehicle periodically sound as if it was hitting the rev limiter.
-	var engine_path := "res://audio/engines/honda_crz_idle_loop.wav" if vehicle_profile == VehicleProfile.HONDA_CRZ else "res://audio/engines/subaru_levorg_idle_loop.wav"
+	# These are the actual OGG recordings committed with the game.
+	# The previous WAV filenames did not exist, so no audio player was created.
+	var engine_path := "res://audio/engines/honda_crz_engine_loop.ogg" if vehicle_profile == VehicleProfile.HONDA_CRZ else "res://audio/engines/subaru_levorg_engine_loop.ogg"
 	if not ResourceLoader.exists(engine_path):
-		push_warning("Vehicle-specific idle engine loop is missing: " + engine_path)
+		push_error("Required vehicle engine recording is missing: " + engine_path)
 		return
-	var engine_stream := load(engine_path) as AudioStreamWAV
-	if engine_stream == null:
-		push_warning("Vehicle-specific idle engine loop could not be loaded: " + engine_path)
+
+	var loaded_stream := load(engine_path)
+	if not (loaded_stream is AudioStreamOggVorbis):
+		push_error("Vehicle engine recording is not a valid Ogg Vorbis stream: " + engine_path)
 		return
-	engine_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	# Each vehicle gets its own stream resource, so playback settings stay independent.
+	var engine_stream := (loaded_stream as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+	if engine_stream == null or engine_stream.get_length() < 1.0:
+		push_error("Vehicle engine recording is empty or too short: " + engine_path)
+		return
 
-	# Explicitly unmute the master output on mobile. Android devices may restore
-	# an app audio session with its master bus muted after background/resume.
-	var master_bus_index := AudioServer.get_bus_index("Master")
-	if master_bus_index >= 0:
-		AudioServer.set_bus_mute(master_bus_index, false)
-		AudioServer.set_bus_volume_db(master_bus_index, 0.0)
+	# OGG uses AudioStreamOggVorbis.loop (not AudioStreamWAV.loop_mode).
+	engine_stream.loop = true
+	engine_stream.loop_offset = 0.0
 
-	# Generated idle loops target about -14.9 dBFS RMS with peaks capped
-	# below -0.9 dBFS. Give the player enough phone-speaker headroom while
-	# keeping positional AI engines slightly quieter.
-	_engine_audio_base_volume_db = 0.0 if not ai_controlled else -4.0
+	# Respect the user's Master bus volume and mute setting.
+	_engine_audio_base_volume_db = -2.0 if not ai_controlled else -5.0
 	if ai_controlled:
-		# Rivals retain positional audio so their engines can be located on track.
+		# Native Godot 3D audio supplies panning and distance attenuation.
+		# The rival is audible nearby, grows quieter with distance, and is
+		# cut off beyond 80 game metres without custom distance code.
 		_engine_audio_player = AudioStreamPlayer3D.new()
 		_engine_audio_player.name = "RecordedEngineAudio"
+		_engine_audio_player.position = Vector3(0.0, 0.45, -0.65)
 		_engine_audio_player.stream = engine_stream
 		_engine_audio_player.bus = "Master"
 		_engine_audio_player.volume_db = _engine_audio_base_volume_db
 		_engine_audio_player.unit_size = 12.0
-		_engine_audio_player.max_distance = 180.0
+		_engine_audio_player.max_distance = 80.0
 		_engine_audio_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		_engine_audio_player.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+		_engine_audio_player.max_polyphony = 1
 		add_child(_engine_audio_player)
 		_engine_audio_player.play()
 	else:
-		# The player's own engine must never disappear because of spatial
-		# attenuation or camera/listener placement on mobile devices.
+		# Keep the player's own engine audible independently of camera/listener position.
 		_engine_audio_global_player = AudioStreamPlayer.new()
 		_engine_audio_global_player.name = "RecordedEngineAudio"
 		_engine_audio_global_player.stream = engine_stream
 		_engine_audio_global_player.bus = "Master"
 		_engine_audio_global_player.volume_db = _engine_audio_base_volume_db
+		_engine_audio_global_player.max_polyphony = 1
 		add_child(_engine_audio_global_player)
 		_engine_audio_global_player.play()
+
 	_engine_audio_smoothed_rpm = idle_rpm
-	print("RECORDED IDLE ENGINE LOOP READY: %s (%s, %s)" % [name, "Honda CR-Z" if vehicle_profile == VehicleProfile.HONDA_CRZ else "Subaru Levorg", "spatial" if ai_controlled else "global player audio"])
+	print("RECORDED ENGINE AUDIO READY: %s (%s, %s, %.2fs, OGG loop=%s)" % [
+		name,
+		"Honda CR-Z" if vehicle_profile == VehicleProfile.HONDA_CRZ else "Subaru Levorg",
+		"3D distance-attenuated" if ai_controlled else "player non-positional",
+		engine_stream.get_length(),
+		str(engine_stream.loop)
+	])
 
 func _get_engine_audio_target_rpm() -> float:
-	# A stationary car with no driver input must remain at idle even if small
-	# drivetrain/physics oscillations push the simulated motor RPM upward.
-	# Preserve wheel-coupled RPM while rolling and allow deliberate stationary revs.
+	# A stationary car with no driver input must remain at idle.
 	if linear_velocity.length() * 3.6 < 1.0 and throttle_input <= 0.03:
 		return idle_rpm
 	return maxf(motor_rpm, idle_rpm)
@@ -556,31 +564,27 @@ func _get_engine_audio_target_rpm() -> float:
 func _process(delta: float) -> void:
 	if not is_instance_valid(_engine_audio_player) and not is_instance_valid(_engine_audio_global_player):
 		return
-	# Smooth the physical motor RPM so pitch follows acceleration without jitter.
-	_engine_audio_smoothed_rpm = lerpf(_engine_audio_smoothed_rpm, _get_engine_audio_target_rpm(), 1.0 - exp(-delta * 8.0))
-	var rpm_factor := clampf((_engine_audio_smoothed_rpm - idle_rpm) / maxf(max_rpm - idle_rpm, 1.0), 0.0, 1.0)
-	var engine_pitch := lerpf(0.95, 1.55, rpm_factor)
 
-	# Engine load adds a modest volume rise; it does not alter the loop position.
-	var load_gain_db := 2.5 * clampf(throttle_amount, 0.0, 1.0)
-	var redline_active := motor_is_redline and throttle_input > 0.15
-	if redline_active:
-		# The limiter pulse is deliberately gated by the real drivetrain redline
-		# flag. It can never pulse while idling or merely because the sample loops.
-		_redline_pulse_phase = fmod(_redline_pulse_phase + delta * 12.0, 1.0)
-		if _redline_pulse_phase >= 0.55:
-			load_gain_db -= 18.0
-	else:
-		_redline_pulse_phase = 0.0
+	# RPM controls pitch and throttle/load adds a modest, smooth volume lift.
+	# The OGG stream loops natively; do not restart it each frame (that caused clicks).
+	_engine_audio_smoothed_rpm = lerpf(
+		_engine_audio_smoothed_rpm,
+		_get_engine_audio_target_rpm(),
+		1.0 - exp(-delta * 8.0)
+	)
+	var rpm_factor := clampf(
+		(_engine_audio_smoothed_rpm - idle_rpm) / maxf(max_rpm - idle_rpm, 1.0),
+		0.0,
+		1.0
+	)
+	var engine_pitch := lerpf(0.92, 1.48, rpm_factor)
+	var load_gain_db := 2.0 * clampf(throttle_input, 0.0, 1.0)
 	var engine_volume := _engine_audio_base_volume_db + load_gain_db
+
 	if is_instance_valid(_engine_audio_player):
-		if not _engine_audio_player.is_playing():
-			_engine_audio_player.play()
 		_engine_audio_player.pitch_scale = engine_pitch
 		_engine_audio_player.volume_db = engine_volume
 	if is_instance_valid(_engine_audio_global_player):
-		if not _engine_audio_global_player.is_playing():
-			_engine_audio_global_player.play()
 		_engine_audio_global_player.pitch_scale = engine_pitch
 		_engine_audio_global_player.volume_db = engine_volume
 
