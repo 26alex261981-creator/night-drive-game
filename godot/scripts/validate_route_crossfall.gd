@@ -75,6 +75,10 @@ func _run() -> void:
 	var current_run_final_peak_station := 0.0
 	var runs: Array[Dictionary] = []
 	var focus: Array[Dictionary] = []
+	var sampled_stations := PackedFloat32Array()
+	var sampled_raw_angles := PackedFloat32Array()
+	var sampled_final_angles := PackedFloat32Array()
+	var sampled_signed_raw := PackedFloat32Array()
 	var station := 0.0
 	while station <= total:
 		var center := _sample_route_at_distance(route, station)
@@ -82,10 +86,16 @@ func _run() -> void:
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
 		var left := center - side * CROSS_SECTION_HALF_WIDTH_M
 		var right := center + side * CROSS_SECTION_HALF_WIDTH_M
-		var raw_delta := absf(terrain._base_mesh_height_for_local_position(right) - terrain._base_mesh_height_for_local_position(left))
-		var final_delta := absf(terrain.mesh_height_for_local_position(right) - terrain.mesh_height_for_local_position(left))
+		var raw_signed_delta := terrain._base_mesh_height_for_local_position(right) - terrain._base_mesh_height_for_local_position(left)
+		var final_signed_delta := terrain.mesh_height_for_local_position(right) - terrain.mesh_height_for_local_position(left)
+		var raw_delta := absf(raw_signed_delta)
+		var final_delta := absf(final_signed_delta)
 		var raw_angle := rad_to_deg(atan(raw_delta / ROAD_WIDTH_M))
 		var final_angle := rad_to_deg(atan(final_delta / ROAD_WIDTH_M))
+		sampled_stations.append(station)
+		sampled_raw_angles.append(raw_angle)
+		sampled_final_angles.append(final_angle)
+		sampled_signed_raw.append(raw_signed_delta)
 		var category := 0
 		if raw_angle > 10.0:
 			category = 2
@@ -132,6 +142,82 @@ func _run() -> void:
 	for run in runs:
 		var length := float(run.end) - float(run.start) + SAMPLE_STEP_M
 		print("RAW CROSSFALL OVER-10: %.1f-%.1f m (length %.1f m), raw peak %.2f deg at %.1f m; final peak %.2f deg at %.1f m." % [run.start, run.end, length, run.peak, run.peak_station, run.final_peak, run.final_peak_station])
+
+	# Interpolate the 10-degree crossings between samples. Keep these exact
+	# engineering boundaries separate from the legacy sample-bin classification.
+	var exact_runs: Array[Dictionary] = []
+	var exact_start := -1.0
+	var exact_total := 0.0
+	for i in range(1, sampled_stations.size()):
+		var was_over := sampled_raw_angles[i - 1] > 10.0
+		var is_over := sampled_raw_angles[i] > 10.0
+		if not was_over and is_over:
+			var fraction := (10.0 - sampled_raw_angles[i - 1]) / maxf(sampled_raw_angles[i] - sampled_raw_angles[i - 1], 0.0001)
+			exact_start = lerpf(sampled_stations[i - 1], sampled_stations[i], clampf(fraction, 0.0, 1.0))
+		elif was_over and not is_over:
+			var fraction := (10.0 - sampled_raw_angles[i - 1]) / minf(sampled_raw_angles[i] - sampled_raw_angles[i - 1], -0.0001)
+			var exact_end := lerpf(sampled_stations[i - 1], sampled_stations[i], clampf(fraction, 0.0, 1.0))
+			if exact_start >= 0.0:
+				exact_runs.append({"start": exact_start, "end": exact_end})
+				exact_total += exact_end - exact_start
+				exact_start = -1.0
+	if exact_start >= 0.0:
+		var exact_end := sampled_stations[sampled_stations.size() - 1]
+		exact_runs.append({"start": exact_start, "end": exact_end})
+		exact_total += exact_end - exact_start
+	print("CROSSFALL EXACT OVER-10: %d interpolated intervals; total %.2f m." % [exact_runs.size(), exact_total])
+	for exact_run in exact_runs:
+		print("CROSSFALL EXACT INTERVAL: %.2f-%.2f m (%.2f m)." % [exact_run.start, exact_run.end, exact_run.end - exact_run.start])
+
+	# Inspect the actual cross-section at 1 m lateral spacing. An edge-to-edge
+	# average can hide a crown, hinge or local face steeper than the road average.
+	for run in runs:
+		var local_raw_max := 0.0
+		var local_final_max := 0.0
+		var local_raw_station := float(run.start)
+		var local_final_station := float(run.start)
+		var local_raw_offset := -3.0
+		var local_final_offset := -3.0
+		var previous_direction := 0
+		var direction_reversals := 0
+		var reversal_stations: Array[float] = []
+		var profile_station := float(run.start)
+		while profile_station <= float(run.end) + 0.001:
+			var center := _sample_route_at_distance(route, profile_station)
+			var tangent := _route_tangent(route, profile_station)
+			var side := Vector3(-tangent.z, 0.0, tangent.x)
+			var raw_heights := PackedFloat32Array()
+			var final_heights := PackedFloat32Array()
+			for lateral_step in range(7):
+				var lateral_offset := -3.0 + float(lateral_step)
+				var sample_position := center + side * lateral_offset
+				raw_heights.append(terrain._base_mesh_height_for_local_position(sample_position))
+				final_heights.append(terrain.mesh_height_for_local_position(sample_position))
+			for lateral_step in range(6):
+				var raw_local_angle := rad_to_deg(atan(absf(raw_heights[lateral_step + 1] - raw_heights[lateral_step])))
+				var final_local_angle := rad_to_deg(atan(absf(final_heights[lateral_step + 1] - final_heights[lateral_step])))
+				if raw_local_angle > local_raw_max:
+					local_raw_max = raw_local_angle
+					local_raw_station = profile_station
+					local_raw_offset = -3.0 + float(lateral_step)
+				if final_local_angle > local_final_max:
+					local_final_max = final_local_angle
+					local_final_station = profile_station
+					local_final_offset = -3.0 + float(lateral_step)
+			var signed_delta := raw_heights[6] - raw_heights[0]
+			var direction := 1 if signed_delta > 0.25 else (-1 if signed_delta < -0.25 else 0)
+			if direction != 0:
+				if previous_direction != 0 and direction != previous_direction:
+					direction_reversals += 1
+					reversal_stations.append(profile_station)
+				previous_direction = direction
+			profile_station += SAMPLE_STEP_M
+		print("CROSSFALL PROFILE: %.1f-%.1f m; max adjacent raw %.2f deg at %.1f m offset %.1f m; final %.2f deg at %.1f m offset %.1f m; drainage-direction reversals=%d at %s." % [
+			run.start, run.end, local_raw_max, local_raw_station, local_raw_offset,
+			local_final_max, local_final_station, local_final_offset,
+			direction_reversals, str(reversal_stations)
+		])
+
 	print("CROSSFALL FOCUS 2400-3200 m:")
 	for sample in focus:
 		if int(round((float(sample.station) - REVIEW_START_M) / 10.0)) == (int(round((float(sample.station) - REVIEW_START_M) / SAMPLE_STEP_M)) / 4):
