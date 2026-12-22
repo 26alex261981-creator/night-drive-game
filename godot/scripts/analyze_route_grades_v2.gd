@@ -284,7 +284,7 @@ func _run() -> void:
 		"centerline_grade_delta_tolerance_deg": 0.03,
 		"crossfall_correction_contract": {
 			"new_residual_sections_above_10_deg": required_sections.keys(),
-			 "zone_3_drainage_reversal_m": [1590.0, 1620.0],
+			"zone_3_drainage_reversal_m": [1590.0, 1620.0],
 			"zone_3_corner_relief_m": [1585.0, 1632.0],
 			"centerline_profile_preserved": max_centerline_delta_m <= 0.01,
 			"centerline_longitudinal_grade_preserved": max_centerline_grade_delta_20m_deg <= 0.03 and max_centerline_grade_delta_40m_deg <= 0.03
