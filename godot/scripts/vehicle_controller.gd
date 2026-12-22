@@ -497,20 +497,18 @@ func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 
 func _setup_engine_audio() -> void:
-	# Use a steady idle recording as the continuous loop. The previous full-length
-	# recordings contained several throttle blips, so looping them made a parked
-	# vehicle periodically sound as if it was hitting the rev limiter.
-	var engine_path := "res://audio/engines/honda_crz_idle_loop.wav" if vehicle_profile == VehicleProfile.HONDA_CRZ else "res://audio/engines/subaru_levorg_idle_loop.wav"
+	# Stable temporary engine audio from the pinned Kenney Starter Kit Racing
+	# library. Use the same known-good loop for both cars until vehicle-specific
+	# sound design is revisited near the end of the project.
+	var engine_path := "res://audio/kenney/engine.ogg"
 	if not ResourceLoader.exists(engine_path):
-		push_warning("Vehicle-specific idle engine loop is missing: " + engine_path)
+		push_warning("Kenney library engine loop is missing: " + engine_path)
 		return
-	var engine_stream := load(engine_path) as AudioStreamWAV
+	var engine_stream := load(engine_path) as AudioStreamOggVorbis
 	if engine_stream == null:
-		push_warning("Vehicle-specific idle engine loop could not be loaded: " + engine_path)
+		push_warning("Kenney library engine loop could not be loaded: " + engine_path)
 		return
-	engine_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	engine_stream.loop_begin = 0
-	engine_stream.loop_end = 0
+	engine_stream.loop = true
 	_engine_audio_restart_wait = 0.0
 
 	# Explicitly unmute the master output on mobile. Android devices may restore
