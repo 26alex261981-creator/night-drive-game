@@ -4,6 +4,9 @@ class_name NakhodkaContextBuilder
 const CONTEXT_PATH := "res://data/nakhodka-roads.geojson"
 const BUILDINGS_PATH := "res://data/nakhodka-buildings.geojson"
 const EARTH_RADIUS := 6378137.0
+const ROAD_CONTEXT_CORRIDOR_RADIUS_M := 350.0
+const ROAD_CONTEXT_GRID_CELL_M := 100.0
+const ROAD_CONTEXT_SAMPLE_SPACING_M := 10.0
 const ROAD_BUILDER := preload("res://scripts/road_builder.gd")
 const ROAD_WIDTHS := {
 	"primary": 5.4,
@@ -49,6 +52,8 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 	path_material.roughness = 1.0
 
 	var built := 0
+	var skipped_outside_corridor := 0
+	var route_proximity_grid := _build_route_proximity_grid(route_points)
 	# Cache the origin-side Mercator projection constants once. The old helper
 	# recalculated origin latitude trigonometry/logarithms for every OSM vertex.
 	var road_origin_lat := deg_to_rad(clampf(origin_lat, -85.0, 85.0))
@@ -89,6 +94,11 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 			points.append(local)
 		if points.size() < 2:
 			continue
+		# Keep complete OSM road features that enter the 350 m visibility corridor,
+		# including their real junction geometry, but skip distant city streets.
+		if not _is_near_route_corridor(points, route_proximity_grid):
+			skipped_outside_corridor += 1
+			continue
 
 		var width := float(ROAD_WIDTHS[highway])
 		var material: Material = path_material if highway in ["track", "path", "footway", "steps"] else asphalt
@@ -106,6 +116,7 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 		built += 1
 
 	parent.add_child(root)
+	print("OFFLINE CONTEXT: road corridor filter: kept=%d, skipped=%d, radius=%.0fm." % [built, skipped_outside_corridor, ROAD_CONTEXT_CORRIDOR_RADIUS_M])
 	print("OFFLINE CONTEXT: mapped roads complete: %d segments in %.2fs" % [built, float(Time.get_ticks_msec() - stage_started) / 1000.0])
 	stage_started = Time.get_ticks_msec()
 	var buildings_file := FileAccess.open(BUILDINGS_PATH, FileAccess.READ)
@@ -129,6 +140,55 @@ static func build_context(origin_lon: float, origin_lat: float, terrain: Terrain
 	var ground_cover := await _build_ground_cover(route_points, terrain, parent, building_clearance)
 	print("OFFLINE CONTEXT: ground cover complete in %.2fs; total context %.2fs" % [float(Time.get_ticks_msec() - stage_started) / 1000.0, float(Time.get_ticks_msec() - context_started) / 1000.0])
 	return {"ok": true, "segments": built, "buildings": building_count, "vegetation": vegetation_count, "grass": ground_cover.grass, "shrubs": ground_cover.shrubs, "rocks": ground_cover.rocks, "leaf_litter": ground_cover.leaf_litter, "moss": ground_cover.moss, "ferns": ground_cover.ferns, "deadwood": ground_cover.deadwood, "stumps": ground_cover.stumps, "building_clearance": building_clearance, "root": root}
+
+
+static func _build_route_proximity_grid(route_points: PackedVector3Array) -> Dictionary:
+	var grid: Dictionary = {}
+	for point in route_points:
+		var key := Vector2i(
+			floori(point.x / ROAD_CONTEXT_GRID_CELL_M),
+			floori(point.z / ROAD_CONTEXT_GRID_CELL_M)
+		)
+		var cell_points: PackedVector3Array = grid.get(key, PackedVector3Array())
+		cell_points.append(point)
+		grid[key] = cell_points
+	return grid
+
+
+static func _point_near_route_grid(point: Vector3, grid: Dictionary) -> bool:
+	var cell_x := floori(point.x / ROAD_CONTEXT_GRID_CELL_M)
+	var cell_z := floori(point.z / ROAD_CONTEXT_GRID_CELL_M)
+	var cell_radius := int(ceil(ROAD_CONTEXT_CORRIDOR_RADIUS_M / ROAD_CONTEXT_GRID_CELL_M))
+	var radius_squared := ROAD_CONTEXT_CORRIDOR_RADIUS_M * ROAD_CONTEXT_CORRIDOR_RADIUS_M
+	for offset_x in range(-cell_radius, cell_radius + 1):
+		for offset_z in range(-cell_radius, cell_radius + 1):
+			var route_cell: PackedVector3Array = grid.get(
+				Vector2i(cell_x + offset_x, cell_z + offset_z),
+				PackedVector3Array()
+			)
+			for route_point in route_cell:
+				var dx := point.x - route_point.x
+				var dz := point.z - route_point.z
+				if dx * dx + dz * dz <= radius_squared:
+					return true
+	return false
+
+
+static func _is_near_route_corridor(points: PackedVector3Array, grid: Dictionary) -> bool:
+	if points.is_empty() or grid.is_empty():
+		return false
+	if _point_near_route_grid(points[0], grid):
+		return true
+	for segment_index in range(points.size() - 1):
+		var a := points[segment_index]
+		var b := points[segment_index + 1]
+		var length := Vector2(b.x - a.x, b.z - a.z).length()
+		var samples := maxi(1, int(ceil(length / ROAD_CONTEXT_SAMPLE_SPACING_M)))
+		for sample_index in range(1, samples + 1):
+			var sample := a.lerp(b, float(sample_index) / float(samples))
+			if _point_near_route_grid(sample, grid):
+				return true
+	return false
 
 static func _build_buildings(origin_lon: float, origin_lat: float, terrain: TerrainBuilder, parent: Node, parsed: Variant) -> int:
 	if typeof(parsed) != TYPE_DICTIONARY:
