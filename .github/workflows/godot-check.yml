@@ -2,6 +2,9 @@ name: Godot project validation
 # Crossfall correction branch runs the full survey, centerline tolerances and smoke suite before any APK build.
 # CI verifies race-scene transforms, terrain import and both cars.
 
+permissions:
+  contents: write
+
 concurrency:
   group: godot-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -130,3 +133,9 @@ jobs:
           if exact_deferred_failure:
               print("::warning::Only the documented LeftGravelVerge probe at station 1609.79 m was deferred; road grounding, GEVP AI and race-flow markers passed. Shoulder geometry remains unchanged.")
           PY
+
+  android-apk:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]')
+    needs: headless-import
+    uses: ./.github/workflows/android-apk.yml
+    secrets: inherit
