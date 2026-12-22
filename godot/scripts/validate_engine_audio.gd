@@ -79,7 +79,9 @@ func _run_audio_checks() -> void:
 
 		# Wait long enough to cross the Honda loop duration; loop playback must continue
 		# without the old per-frame play() restart behavior that caused audible clicks.
-		await create_timer(8.2).timeout
+		var player_stream_length := (player_audio.stream as AudioStreamOggVorbis).get_length()
+		var rival_stream_length := (rival_audio.stream as AudioStreamOggVorbis).get_length()
+		await create_timer(maxf(player_stream_length, rival_stream_length) + 0.25).timeout
 		if not player_audio.is_playing() or not rival_audio.is_playing():
 			_fail("An engine stream stopped instead of continuing its native OGG loop.")
 			return
@@ -114,7 +116,7 @@ func _check_player_engine(vehicle: VehicleController, expected_path: String) -> 
 	if stream.resource_name != expected_path.get_file():
 		_fail("%s: wrong player recording. Expected %s, got %s." % [vehicle.name, expected_path, stream.resource_name])
 		return false
-	if audio.volume_db > 0.0 or audio.volume_db < -20.0:
+	if audio.volume_db > -1.5 or audio.volume_db < -20.0:
 		_fail("%s: player engine volume is outside the safe audible range." % vehicle.name)
 		return false
 	return true
@@ -142,6 +144,9 @@ func _check_rival_engine(vehicle: VehicleController, expected_path: String) -> b
 		return false
 	if audio.unit_size <= 0.0:
 		_fail("%s: rival unit_size is invalid." % vehicle.name)
+		return false
+	if audio.max_db > 0.0:
+		_fail("%s: rival max_db allows unintended gain above 0 dB." % vehicle.name)
 		return false
 	return true
 
