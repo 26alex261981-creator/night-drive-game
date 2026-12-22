@@ -1,38 +1,31 @@
-# CURRENT — актуальное состояние проекта
+# CURRENT — единственная актуальная точка входа
 
-**Это единственная стартовая точка для продолжения разработки.** Перед чтением любых исходников сначала прочитать этот файл, затем `CURRENT/WORKFLOW.md` и `CURRENT/manifest.json`.
+**Основная и единственная рабочая ветка: `main`.** Репозиторий: `26alex261981-creator/night-drive-game`.
 
-## Репозиторий и ветки
-- Репозиторий: `26alex261981-creator/night-drive-game`.
-- Проект Godot: `godot/`, Godot 4.8, Mobile renderer.
-- Главная сцена: `godot/scenes/main.tscn`.
-- Последняя установленная пользователем контрольная сборка: Android APK #185, run `50577891010`, commit `643bba64836301681838a39204f46871f515b49e`, ветка `fix/reverse-audio-rideheight-controls`.
-- APK #185: https://github.com/26alex261981-creator/night-drive-game/releases/download/android-latest/NakhodkaRoadRace.apk
-- База для текущей работы: `fix/reverse-audio-rideheight-controls`.
-- Текущая рабочая ветка изменений дороги/окружения: `feature/road-grounding-environment-textures`, PR #15.
-- Текущий HEAD рабочей ветки: `7dbf97ac9d8621e4dfef51a9dcd01c7a6cd88c32` (документация). Android workflow source SHA: `3d860a9d668fd97d34c9caf595b96ca1b111fed3`; игровой исходник: `09fbc414289a94220bd90ff63883f5c7d9f46a28`.
-- В окружении добавлены геометрические детали фасадов и настоящие ветви деревьев, встроенные в общий mesh для сохранения малого числа draw calls.
-- Стартовая линия теперь выполнена шахматной разметкой по DEM с отдельной надписью «СТАРТ» и верхней аркой; финиш сохраняет собственную арку и маркировку.
-- **Пользователь разрешил APK 21.12.2026.** Android workflow #186 запущен/ожидает выполнения на SHA `d9617717d9b687a25d609b2fe140b344bb9717c3`; пока не считать APK собранным, пока артефакт не получен и не проверен.
+- Текущий закреплённый исходный commit: `86d092ba898e649c18eb9cde0ac43f5cc2b71854` (до обновления этих манифестов).
+- Проект: Godot 4.8, Android, Mobile renderer; корень проекта `godot/`.
+- Сохранённый APK для отката: build #902, run `51010665755`, commit `888e44a92a84aa8463da4343c55852ab7a8f75f7`, artifact `17526279410`. Это резервная сборка, не финальный релиз: v2/v3 подписи подтверждены, v1 — нет.
+- Предыдущий HEAD `main` сохранён в `archive/pre-consolidation-main-2026-12-22`.
+- Аудио-работа продолжается только в звуковых файлах, аудио-скриптах и необходимых шагах CI. **Не менять трассу, DEM, дорожную геометрию, машины, GLB, сцены машин и их визуальные параметры без отдельного нового согласования.**
 
-## Активные игровые ресурсы
-- Машины: `godot/assets/vehicles/subaru_levorg_vm4_2014_E8H.glb`, `godot/assets/vehicles/honda_crz_zf2_2013_B584P.glb`.
-- Сцены-обёртки: `godot/scenes/vehicles/levorg_vm4_glb.tscn`, `godot/scenes/vehicles/honda_crz_zf2_glb.tscn`.
-- Двигатели в игре: `godot/audio/engines/subaru_levorg_engine_loop.ogg`, `godot/audio/engines/honda_crz_engine_loop.ogg`.
-- Стартовый арт: `godot/assets/ui/main_menu_background.png`; загрузочная заставка: `godot/assets/ui/nakhodka_loading_splash.jpg.b64`.
-- Маршрут: `godot/tracks/nakhodka/route.geojson`; DEM, дороги и здания: `godot/data/`; исходная центральная линия также хранится в `data/route-centerline.geojson`.
-- Скрипты игры: `godot/scripts/`; аддон физики: `godot/addons/gevp/`.
+## Обязательное чтение в начале каждой сессии
+1. `CURRENT/README.md`
+2. `CURRENT/WORKFLOW.md`
+3. `CURRENT/manifest.json`
+4. `PROJECT_STATUS.md`
 
-## Что не подключать как игровые ресурсы
-- `archive/legacy-procedural/` — старые процедурные прототипы машин, только архив.
-- Корневые `honda sound.wav` и `Subaru sound.wav` — исходные записи, не runtime-аудиофайлы; игра использует OGG в `godot/audio/engines/`.
-- `tools/` — инструменты генерации/проверки, не runtime-контент.
-- `CURRENT/` и `PROJECT_STATUS.md` — документация, не игровые ресурсы.
-- Любые другие ветки, кроме явно названных выше, не использовать как основу без отдельного сравнения истории и файлов.
+Всегда получать фактический HEAD `main` с GitHub и указывать точный ref при чтении файлов. Не продолжать работу с исторических веток.
 
-## Важные правила
-- Не менять `main` без отдельного прямого согласования.
-- Не подменять утверждённые GLB процедурными моделями.
-- Не удалять DEM, route GeoJSON, локальные здания/дороги, аудио, модели, сцены или проверочные инструменты как «мусор».
-- Состояние «проверено» ставить только после успешного CI на точном HEAD; физическую проверку телефона отмечать отдельно.
-- Старые ветки не удалены: сначала безопасно сверять и архивировать/удалять только при наличии соответствующего инструмента. Не переписывать их ради косметики.
+## Не удалять — основные данные и исходники
+- Трасса: `godot/tracks/nakhodka/` (route, 41 anchors, forks, projection, source report, validation).
+- Геоданные: `godot/data/` (DEM и manifest, roads/buildings GeoJSON), исходная линия `data/route-centerline.geojson`.
+- Генераторы и проверки трассы: `tools/`, включая build, DEM crosscheck, route validation.
+- Игра: `godot/project.godot`, `godot/scenes/`, `godot/scripts/`, `godot/addons/gevp/`, `godot/export_presets.cfg`.
+- Утверждённые машины и сцены: `godot/assets/vehicles/`, `godot/scenes/vehicles/`.
+- Оригинальные WAV-записи в корне и аудиоресурсы `godot/audio/`.
+- UI, материалы, лицензии и манифесты.
+
+Эти материалы не являются мусором и не подлежат чистке при архивировании веток.
+
+## Ветки
+Все ветки, кроме `main`, считать историческими/архивными и не использовать для новых изменений. Индекс исходных refs и SHA находится в `archive/BRANCH_ARCHIVE_INDEX.md`. Удаление старых refs не выполнено: используемый GitHub-интерфейс не предоставляет безопасной операции удаления веток. Не утверждать, что они физически удалены.
