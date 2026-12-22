@@ -512,7 +512,7 @@ func _factory_cut_fill_cell_needs_refinement(min_x: float, max_x: float, min_z: 
 					expanded_max_z < min_z or expanded_min_z > max_z
 				):
 					continue
-			var distance_squared := _factory_cut_fill_segment_rect_distance_squared(
+				var distance_squared := _factory_cut_fill_segment_rect_distance_squared(
 					segment_a, segment_b, min_x, max_x, min_z, max_z
 				)
 				if distance_squared <= refine_radius_squared:
