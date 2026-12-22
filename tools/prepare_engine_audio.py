@@ -23,9 +23,9 @@ SPECS = (
     # the next rise around 2.9 s; the shorter crossfade preserves a 0.7 s loop.
     ("honda sound.wav", "honda_crz_idle_loop.wav", 2.0, 2.8),
 )
-TARGET_RMS = 0.105
+TARGET_RMS = 0.18
 CROSSFADE_SECONDS = 0.10
-PEAK_LIMIT = 0.88
+PEAK_LIMIT = 0.90
 
 
 def read_pcm(path: Path):
