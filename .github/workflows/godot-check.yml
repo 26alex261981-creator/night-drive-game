@@ -51,6 +51,16 @@ jobs:
           path: godot/crossfall_v2_report.json
           if-no-files-found: warn
           retention-days: 14
+      - name: Read-only cut-fill and exposed-face screening for crossfall work zones
+        run: timeout 900s godot --verbose --headless --path godot --script res://scripts/analyze_crossfall_earthwork_v1.gd
+      - name: Upload read-only crossfall earthwork survey
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nakhodka-crossfall-earthwork-survey
+          path: godot/crossfall_earthwork_report.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Validate bundled offline terrain, roads and buildings
         run: timeout 600s godot --verbose --headless --path godot --script res://scripts/validate_offline_environment.gd
       - name: Validate canonical route data
