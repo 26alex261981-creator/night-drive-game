@@ -361,7 +361,7 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 	var sections: Array[Dictionary] = [
 		{"start": 1320.0, "end": 1422.5, "fade": 12.0, "label": "north approach", "drainage_sign": 1.0},
 		{"start": 1442.68, "end": 1482.12, "fade": 8.0, "label": "zone 1 legacy residual >15 deg", "drainage_sign": -1.0, "zone_id": 1},
-		{"start": 1503.46, "end": 1664.39, "fade": 50.0, "label": "zone 1 residual >10 deg", "drainage_sign": -1.0, "zone_id": 1},
+		{"start": 1503.46, "end": 1680.0, "fade": 50.0, "label": "zone 1 residual >10 deg", "drainage_sign": -1.0, "zone_id": 1},
 		{"start": 1835.38, "end": 1850.28, "fade": 45.0, "label": "zone 2 residual >10 deg", "drainage_sign": -1.0, "zone_id": 2},
 		{"start": 1857.5, "end": 1960.0, "fade": 12.0, "label": "upper descent", "drainage_sign": -1.0, "zone_id": 2},
 		{"start": 1967.38, "end": 2348.89, "fade": 60.0, "label": "zone 3 residual >10 deg", "drainage_sign": -1.0, "zone_id": 3},
@@ -523,14 +523,15 @@ func _quintic_smootherstep(value: float) -> float:
 
 
 func _scheduled_cut_fill_direction(station_m: float, section: Dictionary) -> float:
-	# Zone 1 reverses drainage smoothly from right to left over the surveyed
-	# 1590-1620 m interval; the quintic curve has zero slope at both ends.
+	# Zone 1 reverses drainage across the full surveyed gap between the right- and
+	# left-draining raw sections. The 80 m quintic transition limits longitudinal
+	# twist at the road edges; the correction core extends beyond it to stay full.
 	if int(section.get("zone_id", 0)) == 1:
-		if station_m <= 1590.0:
+		if station_m <= 1550.0:
 			return -1.0
-		if station_m >= 1620.0:
+		if station_m >= 1630.0:
 			return 1.0
-		var t := clampf((station_m - 1590.0) / 30.0, 0.0, 1.0)
+		var t := clampf((station_m - 1550.0) / 80.0, 0.0, 1.0)
 		var eased := t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 		return lerpf(-1.0, 1.0, eased)
 	return float(section.get("drainage_sign", -1.0))
