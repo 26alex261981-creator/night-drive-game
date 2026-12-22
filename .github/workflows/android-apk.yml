@@ -1,10 +1,7 @@
 name: Godot Android APK
 
 on:
-  # Temporarily build the test APK on the isolated tree-overlap branch.
-  push:
-    branches:
-      - fix/tree-road-overlap
+  # APK exports are intentionally manual; routine commits run validation only.
   workflow_dispatch:
 
 permissions:
