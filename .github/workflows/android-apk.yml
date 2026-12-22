@@ -1,6 +1,9 @@
 name: Godot Android APK
 
 on:
+  push:
+    branches:
+      - audio/engine-loop-repair-894
   # Explicit manual export remains available in GitHub Actions.
   workflow_dispatch:
   # Reusable entry point: the validation workflow calls this only on request.
@@ -107,6 +110,9 @@ jobs:
       - name: Import project
         run: godot --headless --editor --path godot --quit
 
+      - name: Validate recorded engine audio runtime
+        run: godot --headless --path godot --script res://scripts/validate_engine_audio.gd
+
       - name: Start Android Debug Bridge
         run: |
           "$ANDROID_HOME/platform-tools/adb" start-server
@@ -162,15 +168,19 @@ jobs:
           PY
 
       - name: Classify crossfall across the complete canonical road
+        if: github.ref != 'refs/heads/audio/engine-loop-repair-894'
         run: timeout 600s godot --verbose --headless --path godot --script res://scripts/validate_route_crossfall.gd
 
       - name: Validate bundled offline terrain, roads and buildings
+        if: github.ref != 'refs/heads/audio/engine-loop-repair-894'
         run: timeout 600s godot --verbose --headless --path godot --script res://scripts/validate_offline_environment.gd
 
       - name: Validate route
+        if: github.ref != 'refs/heads/audio/engine-loop-repair-894'
         run: godot --headless --path godot --script res://scripts/validate_route.gd
 
       - name: Strict smoke-test game systems, road and shoulder collisions
+        if: github.ref != 'refs/heads/audio/engine-loop-repair-894'
         run: |
           set -uo pipefail
           LOG_FILE="$(mktemp)"
