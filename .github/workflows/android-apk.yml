@@ -3,7 +3,19 @@ name: Godot Android APK
 on:
   # Explicit manual export remains available in GitHub Actions.
   workflow_dispatch:
-  # Reusable entry point: the validation workflow calls this only on request.
+  # Audio-only branch APK build, after its validation workflow has passed.
+  push:
+    branches:
+      - audio/fix-ogg-engine-runtime-2026-12-22
+    paths:
+      - "godot/audio/engines/*.ogg"
+      - "godot/scripts/vehicle_controller.gd"
+      - "godot/scripts/validate_engine_audio.gd"
+      - "godot/scripts/validate_game.gd"
+      - "godot/scripts/ENGINE_AUDIO_BUILD_TRIGGER.txt"
+      - "tools/verify_android_package.py"
+      - ".github/workflows/android-apk.yml"
+  # Reusable entry point remains available for other approved workflows.
   workflow_call:
 
 permissions:
