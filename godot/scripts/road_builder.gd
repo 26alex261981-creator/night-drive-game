@@ -557,16 +557,23 @@ static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: f
 			if cross_index == cross_count - 1:
 				offsets.append(offset_outer)
 		var subdivisions := maxi(1, int(ceil(segment_length / maxf(segment_step, 0.025))))
+		# Adjacent subsegments share their boundary cross-section. Build each
+		# longitudinal sample once, then reuse it as the previous end and next
+		# start. This preserves every original vertex position while avoiding
+		# duplicate DEM height queries and temporary arrays.
+		var section_samples: Array[PackedVector3Array] = []
+		section_samples.resize(subdivisions * 2 + 1)
+		for section_index in range(section_samples.size()):
+			var section_t := float(section_index) / float(subdivisions * 2)
+			var section_center := segment_start.lerp(segment_end, section_t)
+			section_samples[section_index] = _sample_offset_strip_section(
+				section_center, side, offsets, y_offset, terrain, road_edge_offset,
+				road_clearance, follow_road_surface
+			)
 		for subdivision in range(subdivisions):
-			var t0 := float(subdivision) / float(subdivisions)
-			var t1 := float(subdivision + 1) / float(subdivisions)
-			var t_mid := (t0 + t1) * 0.5
-			var longitudinal_mid := segment_start.lerp(segment_end, t_mid)
-			var start_point := segment_start.lerp(segment_end, t0)
-			var end_point := segment_start.lerp(segment_end, t1)
-			var start_samples := _sample_offset_strip_section(start_point, side, offsets, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
-			var end_samples := _sample_offset_strip_section(end_point, side, offsets, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
-			var mid_samples := _sample_offset_strip_section(longitudinal_mid, side, offsets, y_offset, terrain, road_edge_offset, road_clearance, follow_road_surface)
+			var start_samples: PackedVector3Array = section_samples[subdivision * 2]
+			var mid_samples: PackedVector3Array = section_samples[subdivision * 2 + 1]
+			var end_samples: PackedVector3Array = section_samples[subdivision * 2 + 2]
 			for cross_index in range(cross_count):
 				var sample_base := cross_index * 2
 				var inner_start := start_samples[sample_base]
