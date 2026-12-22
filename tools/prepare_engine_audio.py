@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Prepare clean, seamless idle loops from the original vehicle recordings.
 
+# Audio repair package validated on 2026-12-22; see CI audio asset checks.
+
 The source WAVs in the repository root are never modified. Only steady idle
 sections are used for continuous playback; throttle sweeps and limiter events
 are deliberately excluded so they cannot recur while the car is parked.
@@ -19,9 +21,10 @@ SPECS = (
     # Subaru's 2.0-5.5 s section is a falling/running transition; 11.5 s onward
     # contains throttle blips. This stable section excludes both.
     ("Subaru sound.wav", "subaru_levorg_idle_loop.wav", 6.0, 11.0),
-    # The usable Honda idle settles after the first throttle blip. Stop before
-    # the next rise around 2.9 s; the shorter crossfade preserves a 0.7 s loop.
-    ("honda sound.wav", "honda_crz_idle_loop.wav", 2.0, 2.8),
+    # The 2.0-2.8 s region is near-silent room noise (about -39 dBFS RMS),
+    # not engine idle. The stable recorded idle is 5.5-7.3 s; it avoids the
+    # strong throttle transient around 4.0-5.0 s and the fade after 7.4 s.
+    ("honda sound.wav", "honda_crz_idle_loop.wav", 5.5, 7.3),
 )
 TARGET_RMS = 0.18
 CROSSFADE_SECONDS = 0.10
@@ -113,13 +116,43 @@ def prepare(source: str, target: str, start: float, end: float):
     duration = len(output) / channels / rate
     final_rms = math.sqrt(sum(v * v for v in output) / len(output)) / 32768.0
     final_peak = max(abs(v) for v in output) / 32768.0
-    if duration < 0.7 or final_peak > PEAK_LIMIT + 0.002:
+    final_rms_db = 20.0 * math.log10(max(final_rms, 1e-12))
+    final_peak_db = 20.0 * math.log10(max(final_peak, 1e-12))
+
+    # Read the written file back, rather than trusting only the in-memory
+    # buffer. This catches malformed WAV headers and incomplete writes.
+    check_channels, check_rate, check_samples = read_pcm(destination)
+    if check_channels != channels or check_rate != rate or len(check_samples) != len(output):
+        raise RuntimeError(f"{target}: written WAV metadata/sample count changed on readback")
+    if duration < 1.2 or final_peak > PEAK_LIMIT + 0.002:
         raise RuntimeError(f"{target}: generated loop failed duration/peak validation")
+    if not (-18.0 <= final_rms_db <= -11.0):
+        raise RuntimeError(f"{target}: generated loop loudness is outside the safe target range ({final_rms_db:.1f} dBFS)")
+
+    # A loop that contains silent gaps can pass a whole-file RMS check but
+    # still sound like isolated clicks. Check every 100 ms window after gain.
+    window_frames = max(1, int(rate * 0.10))
+    window_rms_db = []
+    for first_frame in range(0, len(output) // channels, window_frames):
+        last_frame = min(len(output) // channels, first_frame + window_frames)
+        window = output[first_frame * channels:last_frame * channels]
+        if not window:
+            continue
+        window_rms = math.sqrt(sum(v * v for v in window) / len(window)) / 32768.0
+        window_rms_db.append(20.0 * math.log10(max(window_rms, 1e-12)))
+    if not window_rms_db or min(window_rms_db) < -28.0:
+        raise RuntimeError(
+            f"{target}: near-silent 100 ms section detected "
+            f"(minimum {min(window_rms_db) if window_rms_db else float('-inf'):.1f} dBFS)"
+        )
+    if not (-8.0 <= final_peak_db <= -1.0):
+        raise RuntimeError(f"{target}: peak/headroom is outside the expected range ({final_peak_db:.1f} dBFS)")
+
     print(
         f"{target}: {duration:.2f}s idle loop, {channels}ch/{rate}Hz, "
         f"source {start:.2f}-{end:.2f}s, gain {gain:.2f}x, "
-        f"RMS {20 * math.log10(final_rms):.1f} dBFS, "
-        f"peak {20 * math.log10(final_peak):.1f} dBFS, "
+        f"RMS {final_rms_db:.1f} dBFS, peak {final_peak_db:.1f} dBFS, "
+        f"minimum 100 ms RMS {min(window_rms_db):.1f} dBFS, "
         f"seam jump {max(seam_jumps)}"
     )
 
