@@ -23,9 +23,6 @@ const GRADE_SMOOTHING_LATERAL_FULL_M := 6.0
 const GRADE_SMOOTHING_LATERAL_FADE_M := 20.0
 
 # Unified route-wide crossfall correction parameters. Station intervals below schedule where surveyed crossfall needs correction; they are not separate road segments.
-const CROSSFALL_CONTINUITY_START_M := 2685.0
-const CROSSFALL_CONTINUITY_END_M := 2885.0
-const CROSSFALL_CONTINUITY_FADE_M := 60.0
 const CROSSFALL_ROAD_HALF_WIDTH_M := 4.25
 const CROSSFALL_OUTER_BLEND_WIDTH_M := 18.0
 const CROSSFALL_TARGET_RATIO := 0.02
@@ -381,7 +378,7 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		{"start": 2452.5, "end": 2487.5, "fade": 35.0, "label": "ridge approach", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2492.67, "end": 2541.19, "fade": 35.0, "label": "zone 3 residual south 3", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2542.5, "end": 2668.0, "fade": 5.0, "label": "factory approach", "drainage_sign": -1.0, "zone_id": 3},
-		{"start": CROSSFALL_CONTINUITY_START_M, "end": CROSSFALL_CONTINUITY_END_M, "fade": CROSSFALL_CONTINUITY_FADE_M, "label": "factory 200 m reference", "drainage_sign": -1.0},
+		{"start": 2685.0, "end": 2885.0, "fade": 60.0, "label": "continuous route crossfall", "drainage_sign": -1.0},
 		{"start": 2902.0, "end": 3377.5, "fade": 5.0, "label": "factory exit and long descent", "drainage_sign": -1.0, "zone_id": 4},
 		{"start": 3380.36, "end": 3429.28, "fade": 65.0, "label": "zone 4 residual >10 deg", "drainage_sign": -1.0, "zone_id": 4},
 		{"start": 4071.59, "end": 4089.30, "fade": 45.0, "label": "zone 5 residual >10 deg", "drainage_sign": 1.0, "zone_id": 5},
