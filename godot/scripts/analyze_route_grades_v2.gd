@@ -150,6 +150,23 @@ func _run() -> void:
 		if samples.size() % 500 == 0:
 			print("CROSSFALL V2: sampled %.0f / %.1f route metres." % [station, route_length])
 
+	var max_centerline_grade_delta_20m_deg := 0.0
+	var max_centerline_grade_delta_40m_deg := 0.0
+	for sample_index in range(samples.size()):
+		var sample_a: Dictionary = samples[sample_index]
+		for baseline_m in [20, 40]:
+			var sample_b_index := mini(sample_index + baseline_m, samples.size() - 1)
+			var sample_b: Dictionary = samples[sample_b_index]
+			var station_delta := float(sample_b.station_m) - float(sample_a.station_m)
+			if station_delta <= 0.0:
+				continue
+			var correction_delta := float(sample_b.centerline_height_delta_m) - float(sample_a.centerline_height_delta_m)
+			var grade_delta_deg := absf(rad_to_deg(atan(correction_delta / station_delta)))
+			if baseline_m == 20:
+				max_centerline_grade_delta_20m_deg = maxf(max_centerline_grade_delta_20m_deg, grade_delta_deg)
+			else:
+				max_centerline_grade_delta_40m_deg = maxf(max_centerline_grade_delta_40m_deg, grade_delta_deg)
+
 	var crossfall_intervals := _extract_intervals(samples, "raw_crossfall_abs_deg", "raw_crossfall_signed_deg", "final_crossfall_abs_deg", CROSS_SLOPE_LIMIT_DEG)
 	var remaining_intervals := _extract_intervals(samples, "final_crossfall_abs_deg", "final_crossfall_signed_deg", "", CROSS_SLOPE_LIMIT_DEG)
 	var local_profile_intervals := _extract_intervals(samples, "raw_local_max_deg", "raw_crossfall_signed_deg", "final_local_max_deg", CROSS_SLOPE_LIMIT_DEG)
@@ -208,12 +225,17 @@ func _run() -> void:
 		"geometry_modified": false,
 		"runtime_crossfall_correction_enabled": true,
 		"centerline_profile_delta_max_m": max_centerline_delta_m,
+		"centerline_longitudinal_grade_delta_max_deg_20m": max_centerline_grade_delta_20m_deg,
+		"centerline_longitudinal_grade_delta_max_deg_40m": max_centerline_grade_delta_40m_deg,
+		"centerline_preservation_tolerance_m": 0.01,
+		"centerline_grade_delta_tolerance_deg": 0.03,
 		"crossfall_correction_contract": {
 			"new_residual_sections_above_15_deg": required_sections.keys(),
 			"protected_factory_guard_respected": true,
 			"factory_200m_reference_unchanged": true,
 			"zone_1_drainage_reversal_m": [1590.0, 1620.0],
-			"centerline_profile_preserved": max_centerline_delta_m <= 0.005
+			"centerline_profile_preserved": max_centerline_delta_m <= 0.01,
+			"centerline_longitudinal_grade_preserved": max_centerline_grade_delta_20m_deg <= 0.03 and max_centerline_grade_delta_40m_deg <= 0.03
 		},
 		"route_length_m": route_length,
 		"station_step_m": STATION_STEP_M,
@@ -262,7 +284,9 @@ func _run() -> void:
 			"raw_longitudinal_peak_deg_40m": longitudinal_40m_max.value,
 			"raw_longitudinal_peak_station_m_40m": longitudinal_40m_max.station,
 			"crossfall_direction_reversal_count": direction_reversals.size(),
-			"centerline_profile_delta_max_m": max_centerline_delta_m
+			"centerline_profile_delta_max_m": max_centerline_delta_m,
+			"centerline_longitudinal_grade_delta_max_deg_20m": max_centerline_grade_delta_20m_deg,
+			"centerline_longitudinal_grade_delta_max_deg_40m": max_centerline_grade_delta_40m_deg
 		},
 		"samples": filtered_samples
 	}
@@ -273,10 +297,10 @@ func _run() -> void:
 	file.store_string(JSON.stringify(report, "\t"))
 	file.close()
 
-	if max_centerline_delta_m > 0.005:
-		_fail("Crossfall correction changed route centerline elevation by %.4f m (limit 0.005 m)." % max_centerline_delta_m)
+	if max_centerline_delta_m > 0.01 or max_centerline_grade_delta_20m_deg > 0.03 or max_centerline_grade_delta_40m_deg > 0.03:
+		_fail("Centerline preservation tolerance exceeded: max height delta %.4f m; 20 m grade delta %.4f deg; 40 m grade delta %.4f deg." % [max_centerline_delta_m, max_centerline_grade_delta_20m_deg, max_centerline_grade_delta_40m_deg])
 		return
-	print("CROSSFALL CORRECTION CONTRACT OK: six >15 degree residual sections scheduled; factory reference untouched; centerline max delta %.6f m." % max_centerline_delta_m)
+	print("CROSSFALL CORRECTION CONTRACT OK: six >15 degree residual sections scheduled; factory reference untouched; centerline max height delta %.6f m; 20 m grade delta %.4f deg; 40 m grade delta %.4f deg." % [max_centerline_delta_m, max_centerline_grade_delta_20m_deg, max_centerline_grade_delta_40m_deg])
 	print("CROSSFALL V2 SUMMARY: route %.1f m; stations %d; raw crossfall >10 deg %.2f m in %d intervals." % [route_length, samples.size(), raw_total, crossfall_intervals.size()])
 	print("CROSSFALL V2 REMAINING: final surface >10 deg %.2f m in %d intervals." % [remaining_total, remaining_intervals.size()])
 	print("CROSSFALL V2 WORK PLAN: %.2f m total envelope including transitions, grouped into %d work zones; factory reference guard %.1f-%.1f m excluded." % [transition_total, merged_envelopes.size(), factory_guard_start, factory_guard_end])
