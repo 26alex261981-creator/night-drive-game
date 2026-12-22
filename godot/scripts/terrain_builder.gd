@@ -425,6 +425,7 @@ func _configure_factory_cut_fill_corner_frames(route_points: PackedVector3Array)
 		var previous := route_points[vertex_index - 1]
 		var current := route_points[vertex_index]
 		var following := route_points[vertex_index + 1]
+		station += Vector2(current.x - previous.x, current.z - previous.z).length()
 		var incoming := Vector2(current.x - previous.x, current.z - previous.z)
 		var outgoing := Vector2(following.x - current.x, following.z - current.z)
 		if incoming.length_squared() > 0.0001 and outgoing.length_squared() > 0.0001:
@@ -439,7 +440,6 @@ func _configure_factory_cut_fill_corner_frames(route_points: PackedVector3Array)
 					_factory_cut_fill_corner_positions.append(current)
 					_factory_cut_fill_corner_tangents.append(Vector3(bisector.x, 0.0, bisector.y))
 					_factory_cut_fill_corner_vertex_indices.append(vertex_index)
-		station += Vector2(following.x - current.x, following.z - current.z).length()
 
 
 func _route_bounds_for_interval(route_points: PackedVector3Array, start_m: float, end_m: float) -> Rect2:
