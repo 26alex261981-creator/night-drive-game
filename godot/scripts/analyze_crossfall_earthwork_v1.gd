@@ -15,7 +15,7 @@ const ROCK_CANDIDATE_SLOPE_DEG := 32.0
 const MIN_CUT_FOR_FACE_M := 0.75
 const REPORT_PATH := "res://crossfall_earthwork_report.json"
 const ZONES := [
-	{"id": 1, "start": 1372.68, "end": 1714.39, "in": 70.0, "out": 50.0},
+	{"id": 1, "start": 1372.68, "end": 1714.39, "transition_in": 70.0, "transition_out": 50.0},
 	{"id": 2, "start": 1790.38, "end": 1894.73, "in": 45.0, "out": 45.0},
 	{"id": 3, "start": 1907.70, "end": 2631.19, "in": 60.0, "out": 90.0},
 	{"id": 4, "start": 3314.13, "end": 3494.28, "in": 65.0, "out": 65.0},
@@ -211,8 +211,8 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 	}
 
 func _zone_weight(station: float, zone: Dictionary) -> float:
-	var start_weight := _smooth5(clampf((station - float(zone.start)) / maxf(float(zone.in), 0.001), 0.0, 1.0))
-	var end_weight := _smooth5(clampf((float(zone.end) - station) / maxf(float(zone.out), 0.001), 0.0, 1.0))
+	var start_weight := _smooth5(clampf((station - float(zone.start)) / maxf(float(zone.transition_in), 0.001), 0.0, 1.0))
+	var end_weight := _smooth5(clampf((float(zone.end) - station) / maxf(float(zone.transition_out), 0.001), 0.0, 1.0))
 	return minf(start_weight, end_weight)
 
 func _smooth5(t: float) -> float:
