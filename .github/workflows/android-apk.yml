@@ -228,7 +228,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p godot/build
-          sed -i "s/^version\/code=.*/version\/code=${GITHUB_RUN_NUMBER}/" godot/export_presets.cfg
+          # Keep the app version sequence independent from this workflow's own run counter.
+          # Previous canonical APK was 902; this workflow's run #286 must export as 903.
+          APP_VERSION_CODE=$((GITHUB_RUN_NUMBER + 617))
+          if [ "$APP_VERSION_CODE" -lt 903 ]; then APP_VERSION_CODE=903; fi
+          echo "Exporting app versionCode=$APP_VERSION_CODE (workflow run #$GITHUB_RUN_NUMBER)"
+          sed -i "s/^version\/code=.*/version\/code=$APP_VERSION_CODE/" godot/export_presets.cfg
           success=0
           for attempt in 1 2 3 4; do
             echo "Android export attempt $attempt/4"
@@ -285,7 +290,10 @@ jobs:
           test "$MIN_SDK" = "24"
           test "$TARGET_SDK" -ge 35
           test "$TARGET_SDK" -le 36
-          test "$VERSION_CODE" = "$GITHUB_RUN_NUMBER"
+          EXPECTED_VERSION_CODE=$((GITHUB_RUN_NUMBER + 617))
+          if [ "$EXPECTED_VERSION_CODE" -lt 903 ]; then EXPECTED_VERSION_CODE=903; fi
+          test "$VERSION_CODE" = "$EXPECTED_VERSION_CODE"
+          test "$VERSION_CODE" -ge 903
           grep -q "native-code:.*arm64-v8a" godot/build/apk-badging.txt
           grep -q "native-code:.*armeabi-v7a" godot/build/apk-badging.txt
           "$BUILD_TOOLS/aapt" dump permissions "$APK" | tee godot/build/apk-permissions.txt
