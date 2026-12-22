@@ -154,7 +154,6 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 	for i in range(int(round((OUTER_BLEND_WIDTH_M * 2.0) / LATERAL_STEP_M)) + 1):
 		var offset := -OUTER_BLEND_WIDTH_M + float(i) * LATERAL_STEP_M
 		var point := center + side * offset
-		var raw_dem_height := terrain._base_mesh_height_for_local_position_from_dem(point)
 		var current_height := terrain.mesh_height_for_local_position(point)
 		var road_plane := center_height + target_slope * offset
 		var distance_from_center := absf(offset)
