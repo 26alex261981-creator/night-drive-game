@@ -88,7 +88,6 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 	var cross_sections: Array[PackedVector3Array] = []
 	cross_sections.resize(sample_count + 1)
 	var half_width := road_width * 0.5
-	var route_corner_frames := _build_route_corner_frames(points)
 	for i in range(sample_count + 1):
 		# Use a symmetric 1 m tangent window instead of the immediately
 		# adjacent 0.1 m samples. This prevents cross-sections from snapping
@@ -104,7 +103,6 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		if tangent.length_squared() < 0.0001:
 			tangent = Vector3.FORWARD
 		tangent = tangent.normalized()
-		tangent = _apply_corner_frame(tangent, sample_distances[i], route_corner_frames)
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
 		var section := PackedVector3Array()
 		section.resize(lateral_segments + 1)
@@ -514,7 +512,6 @@ static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: f
 	# frame as the asphalt. An index-window tangent can rotate at unevenly sampled
 	# bends and push the inner shoulder collider over the outer 0.3 m of asphalt.
 	var cumulative_distances := _build_distance_lookup(points)
-	var route_corner_frames := _build_route_corner_frames(points)
 	var accumulated_distance := 0.0
 	for i in range(points.size() - 1):
 		var segment_start := points[i]
@@ -541,7 +538,6 @@ static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: f
 			tangent = _segment_tangent(points, i)
 		else:
 			tangent = tangent.normalized()
-		tangent = _apply_corner_frame(tangent, segment_mid_distance, route_corner_frames)
 		if tangent.length_squared() < 0.0001:
 			accumulated_distance += segment_length
 			continue

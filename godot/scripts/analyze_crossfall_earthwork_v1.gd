@@ -15,26 +15,26 @@ const ROCK_CANDIDATE_SLOPE_DEG := 32.0
 const MIN_CUT_FOR_FACE_M := 0.75
 const REPORT_PATH := "res://crossfall_earthwork_report.json"
 const ZONES := [
-	{"id": 1, "start": 1320.0, "end": 1422.5, "transition_in": 12.0, "transition_out": 12.0, "direction_sign": 1},
-	{"id": 2, "start": 1442.68, "end": 1482.12, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
-	{"id": 3, "start": 1503.46, "end": 1664.39, "transition_in": 50.0, "transition_out": 50.0, "direction_sign": -1, "direction_transition": {"start": 1590.0, "end": 1620.0, "from_sign": -1, "to_sign": 1}},
+	{"id": 1, "start": 1320.0, "end": 1422.5, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": 1, "direction_transition": {"start": 1422.5, "end": 1442.68, "from_sign": 1, "to_sign": -1}},
+	{"id": 2, "start": 1442.68, "end": 1482.12, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
+	{"id": 3, "start": 1503.46, "end": 1680.0, "transition_in": 50.0, "transition_out": 50.0, "direction_sign": -1, "direction_transition": {"start": 1590.0, "end": 1620.0, "from_sign": -1, "to_sign": 1}},
 	{"id": 4, "start": 1835.38, "end": 1850.28, "transition_in": 45.0, "transition_out": 45.0, "direction_sign": -1},
-	{"id": 5, "start": 1857.5, "end": 1960.0, "transition_in": 12.0, "transition_out": 12.0, "direction_sign": -1},
+	{"id": 5, "start": 1857.5, "end": 1960.0, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
 	{"id": 6, "start": 1967.38, "end": 2348.89, "transition_in": 60.0, "transition_out": 60.0, "direction_sign": -1},
-	{"id": 7, "start": 2355.12, "end": 2403.93, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
-	{"id": 8, "start": 2405.0, "end": 2412.5, "transition_in": 5.0, "transition_out": 5.0, "direction_sign": -1},
-	{"id": 9, "start": 2413.60, "end": 2447.57, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
-	{"id": 10, "start": 2452.5, "end": 2487.5, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
-	{"id": 11, "start": 2492.67, "end": 2541.19, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": -1},
+	{"id": 7, "start": 2355.12, "end": 2403.93, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
+	{"id": 8, "start": 2405.0, "end": 2412.5, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
+	{"id": 9, "start": 2413.60, "end": 2447.57, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
+	{"id": 10, "start": 2452.5, "end": 2487.5, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
+	{"id": 11, "start": 2492.67, "end": 2541.19, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": -1},
 	{"id": 12, "start": 2542.5, "end": 2668.0, "transition_in": 5.0, "transition_out": 5.0, "direction_sign": -1},
-	{"id": 13, "start": 2685.0, "end": 2885.0, "transition_in": 12.0, "transition_out": 12.0, "direction_sign": -1},
+	{"id": 13, "start": 2685.0, "end": 2885.0, "transition_in": 60.0, "transition_out": 60.0, "direction_sign": -1},
 	{"id": 14, "start": 2902.0, "end": 3377.5, "transition_in": 5.0, "transition_out": 5.0, "direction_sign": -1},
 	{"id": 15, "start": 3380.36, "end": 3429.28, "transition_in": 65.0, "transition_out": 65.0, "direction_sign": -1},
 	{"id": 16, "start": 4071.59, "end": 4089.30, "transition_in": 45.0, "transition_out": 45.0, "direction_sign": 1},
-	{"id": 17, "start": 4097.01, "end": 4129.46, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": 1},
+	{"id": 17, "start": 4097.01, "end": 4129.46, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": 1},
 	{"id": 18, "start": 4255.34, "end": 4330.61, "transition_in": 65.0, "transition_out": 65.0, "direction_sign": 1},
-	{"id": 19, "start": 4551.40, "end": 4565.67, "transition_in": 8.0, "transition_out": 8.0, "direction_sign": 1},
-	{"id": 20, "start": 4567.5, "end": 4582.5, "transition_in": 5.0, "transition_out": 5.0, "direction_sign": 1}
+	{"id": 19, "start": 4551.40, "end": 4592.5, "transition_in": 35.0, "transition_out": 35.0, "direction_sign": 1},
+	{"id": 21, "start": 5418.0, "end": 5438.0, "transition_in": 15.0, "transition_out": 15.0, "direction_sign": 1}
 ]
 
 func _initialize() -> void:
@@ -54,6 +54,9 @@ func _run() -> void:
 		_fail("Offline DEM build failed: " + str(build_result.get("error", "unknown")))
 		return
 
+	if not _validate_schedule_against_production(terrain, _route_length(route)):
+		return
+
 	var station_rows: Array[Dictionary] = []
 	var zone_summaries: Array[Dictionary] = []
 	var total_cut_volume_proxy := 0.0
@@ -61,14 +64,15 @@ func _run() -> void:
 	var counted_volume_stations: Dictionary = {}
 	for zone in ZONES:
 		var zone_rows: Array[Dictionary] = []
-		var station := float(zone.start)
+		var station := float(zone.start) - float(zone.transition_in)
+		var zone_envelope_end := float(zone.end) + float(zone.transition_out)
 		var previous_sign := 0
 		var sign_changes := 0
 		var max_cut := 0.0
 		var max_fill := 0.0
 		var max_face := 0.0
 		var rock_candidate_stations: Array[float] = []
-		while station <= float(zone.end) + 0.001:
+		while station <= zone_envelope_end + 0.001:
 			var row := _sample_station(route, terrain, station, zone)
 			zone_rows.append(row)
 			station_rows.append(row)
@@ -97,6 +101,8 @@ func _run() -> void:
 			"zone_id": int(zone.id),
 			"start_m": float(zone.start),
 			"end_m": float(zone.end),
+			"transition_start_m": float(zone.start) - float(zone.transition_in),
+			"transition_end_m": float(zone.end) + float(zone.transition_out),
 			"sample_count": zone_rows.size(),
 			"max_cut_depth_m": max_cut,
 			"max_fill_depth_m": max_fill,
@@ -124,12 +130,12 @@ func _run() -> void:
 		"face_candidate_slope_threshold_deg": ROCK_CANDIDATE_SLOPE_DEG,
 		"minimum_cut_depth_for_face_candidate_m": MIN_CUT_FOR_FACE_M,
 		"method": "Preserve current terrain-mesh centerline elevation; use explicit survey-derived drainage directions per zone; ease reversals continuously; apply a signed 2% screening plane over the 6m road width; quintic blend back to current terrain mesh between 3m and 18m lateral distance.",
-		"drainage_direction_policy": "Explicit schedule independent of local terrain sign. Zone 1 transitions from right-draining to left-draining across 1590-1620m; other zones use their surveyed dominant direction.",
+		"drainage_direction_policy": "Explicit station-based schedule independent of local terrain sign and active overlapping zone. Zone 1-to-zone 2 reverses from left-draining to right-draining across 1422.5-1442.68m; the serpentine reverses from right-draining to left-draining across 1590-1620m. Survey transition widths match production fades.",
 		"limitations": [
 			"2% is only a screening reference; final curve crossfall and drainage direction require engineering review.",
 			"Steep-cut candidates identify geometry only; DEM cannot prove exposed bedrock or soil type.",
 			"Volume values are cross-section area proxies integrated at 5m station spacing, not surveyed earthwork quantities.",
-			"Zone 1 drainage sign changes require a separate crown/transition decision; a single continuous plane is not acceptable."
+			"The zone 1-to-zone 2 drainage reversal is a continuous station-based transition shared by production and this survey."
 		],
 		"zone_summaries": zone_summaries,
 		"total_cut_volume_proxy_m3": total_cut_volume_proxy,
@@ -145,6 +151,70 @@ func _run() -> void:
 	print("EARTHWORK SURVEY PASS: %d station cross-sections; read-only; report %s." % [station_rows.size(), REPORT_PATH])
 	quit(0)
 
+func _validate_schedule_against_production(terrain: TerrainBuilder, route_length: float) -> bool:
+	if ZONES.size() != terrain._factory_cut_fill_sections.size():
+		_fail("Earthwork survey zone count does not match the production correction schedule.")
+		return false
+	for zone in ZONES:
+		var matching_section: Dictionary = {}
+		for section in terrain._factory_cut_fill_sections:
+			if int(section.get("zone_id", 0)) == int(zone.id):
+				matching_section = section
+				break
+		if matching_section.is_empty():
+			_fail("Production correction zone %d is missing from the earthwork survey." % int(zone.id))
+			return false
+		if (
+			absf(float(matching_section.start) - float(zone.start)) > 0.02 or
+			absf(float(matching_section.end) - float(zone.end)) > 0.02 or
+			absf(float(matching_section.fade) - float(zone.transition_in)) > 0.02 or
+			absf(float(matching_section.fade) - float(zone.transition_out)) > 0.02 or
+			absf(float(matching_section.drainage_sign) - float(zone.direction_sign)) > 0.001
+		):
+			_fail("Survey bounds, fade or drainage sign differ from production for zone %d." % int(zone.id))
+			return false
+
+	# Compare active-zone choice and fade strength at 5 m intervals along the
+	# entire route, including every overlap and both drainage-reversal tie-ins.
+	var sample_count := int(floor(route_length / STATION_STEP_M))
+	for sample_index in range(sample_count + 1):
+		var station := float(sample_index) * STATION_STEP_M
+		var survey_selection := _active_zone_schedule(station)
+		var production_section: Dictionary = {}
+		var production_weight := 0.0
+		for section in terrain._factory_cut_fill_sections:
+			var section_start := float(section.start)
+			var section_end := float(section.end)
+			var section_fade := float(section.fade)
+			if station < section_start - section_fade or station > section_end + section_fade:
+				continue
+			var start_weight := _smooth5(clampf(
+				(station - (section_start - section_fade)) / maxf(section_fade, 0.001), 0.0, 1.0
+			))
+			var end_weight := _smooth5(clampf(
+				((section_end + section_fade) - station) / maxf(section_fade, 0.001), 0.0, 1.0
+			))
+			var weight := minf(start_weight, end_weight)
+			if weight > production_weight:
+				production_weight = weight
+				production_section = section
+		var survey_section: Dictionary = survey_selection.section
+		if (
+			absf(float(survey_selection.weight) - production_weight) > 0.0001 or
+			int(survey_section.get("id", 0)) != int(production_section.get("zone_id", 0))
+		):
+			_fail("Earthwork survey active-zone selection differs from production at %.1f m." % station)
+			return false
+		if not production_section.is_empty():
+			var survey_direction := _scheduled_direction_sign(station, survey_section)
+			var production_direction := terrain._scheduled_cut_fill_direction(station, production_section)
+			if absf(survey_direction - production_direction) > 0.0001:
+				_fail("Earthwork survey drainage direction differs from production at %.1f m." % station)
+				return false
+	print("EARTHWORK SCHEDULE MATCH: %d zones and %d full-route station checks match production bounds, fades, overlap selection and drainage signs." % [ZONES.size(), sample_count + 1])
+	return true
+
+
 func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station: float, zone: Dictionary) -> Dictionary:
 	var center := _sample_route_at_distance(route, station)
 	var tangent := _route_tangent(route, station)
@@ -159,8 +229,12 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 			left_right_delta += h
 	var raw_signed_slope := left_right_delta / 6.0
 	var sign := 1 if raw_signed_slope > 0.0005 else (-1 if raw_signed_slope < -0.0005 else 0)
-	var transition_weight := _zone_weight(station, zone)
-	var scheduled_direction := _scheduled_direction_sign(station, zone)
+	var active_schedule := _active_zone_schedule(station)
+	var transition_weight := float(active_schedule.weight)
+	var active_zone: Dictionary = active_schedule.section
+	var corner_relief_weight := terrain._crossfall_corner_relief_weight(station, active_zone)
+	transition_weight *= corner_relief_weight
+	var scheduled_direction := _scheduled_direction_sign(station, active_zone)
 	var target_slope := scheduled_direction * TARGET_CROSS_SLOPE * transition_weight
 	var max_cut_left := 0.0
 	var max_cut_right := 0.0
@@ -213,6 +287,8 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 	var right_rock := max_cut_right >= MIN_CUT_FOR_FACE_M and max_face_right >= ROCK_CANDIDATE_SLOPE_DEG
 	return {
 		"zone_id": int(zone.id),
+		"active_zone_id": int(active_zone.get("id", 0)),
+		"corner_relief_weight": corner_relief_weight,
 		"station_m": station,
 		"centerline_height_m": center_height,
 		"raw_signed_crossfall_ratio": raw_signed_slope,
@@ -236,22 +312,39 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 		"fill_area_m2": fill_area
 	}
 
-func _zone_weight(station: float, zone: Dictionary) -> float:
-	var transition_in := float(zone.get("transition_in", zone.get("in", 0.0)))
-	var transition_out := float(zone.get("transition_out", zone.get("out", 0.0)))
-	var start_weight := _smooth5(clampf((station - float(zone.start)) / maxf(transition_in, 0.001), 0.0, 1.0))
-	var end_weight := _smooth5(clampf((float(zone.end) - station) / maxf(transition_out, 0.001), 0.0, 1.0))
-	return minf(start_weight, end_weight)
+func _active_zone_schedule(station: float) -> Dictionary:
+	# Mirror production selection exactly: correction fades outside each core,
+	# and overlapping envelopes resolve to the section with the strongest weight.
+	var selected_section: Dictionary = {}
+	var selected_weight := 0.0
+	for candidate in ZONES:
+		var transition_in := float(candidate.get("transition_in", 0.0))
+		var transition_out := float(candidate.get("transition_out", 0.0))
+		var section_start := float(candidate.start)
+		var section_end := float(candidate.end)
+		if station < section_start - transition_in or station > section_end + transition_out:
+			continue
+		var start_weight := _smooth5(clampf(
+			(station - (section_start - transition_in)) / maxf(transition_in, 0.001), 0.0, 1.0
+		))
+		var end_weight := _smooth5(clampf(
+			((section_end + transition_out) - station) / maxf(transition_out, 0.001), 0.0, 1.0
+		))
+		var weight := minf(start_weight, end_weight)
+		if weight > selected_weight:
+			selected_weight = weight
+			selected_section = candidate
+	return {"section": selected_section, "weight": selected_weight}
 
 func _scheduled_direction_sign(station: float, zone: Dictionary) -> float:
-	# +1 drains left; -1 drains right. Never infer design direction from local terrain.
-	if zone.has("direction_transition"):
-		var transition: Dictionary = zone.direction_transition
-		var transition_start := float(transition.start)
-		var transition_end := float(transition.end)
-		if station >= transition_start and station <= transition_end:
-			var t := clampf((station - transition_start) / maxf(transition_end - transition_start, 0.001), 0.0, 1.0)
-			return lerpf(float(transition.from_sign), float(transition.to_sign), _smooth5(t))
+	# +1 drains left; -1 drains right. These reversals are global route-station
+	# rules and must remain identical even when overlapping zone weights change.
+	if station >= 1422.5 and station <= 1442.68:
+		var north_t := clampf((station - 1422.5) / (1442.68 - 1422.5), 0.0, 1.0)
+		return lerpf(1.0, -1.0, _smooth5(north_t))
+	if station >= 1590.0 and station <= 1620.0:
+		var serpentine_t := clampf((station - 1590.0) / 30.0, 0.0, 1.0)
+		return lerpf(-1.0, 1.0, _smooth5(serpentine_t))
 	if zone.has("direction_segments"):
 		for segment in zone.direction_segments:
 			if station >= float(segment.start) and station < float(segment.end):

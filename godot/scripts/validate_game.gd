@@ -35,7 +35,34 @@ func _run_checks() -> void:
 		_fail("Rolling engine audio must retain wheel-coupled motor RPM when coasting.")
 		return
 	audio_probe.free()
-	print("ENGINE AUDIO RPM: stationary idle lock, stationary rev response and rolling RPM coupling verified.")
+
+	# Validate the actual WAV resources used by the two production vehicles.
+	# The source-preparation step runs before Godot import in both CI paths.
+	for audio_path in [
+		"res://audio/engines/subaru_levorg_idle_loop.wav",
+		"res://audio/engines/honda_crz_idle_loop.wav"
+	]:
+		if not ResourceLoader.exists(audio_path):
+			_fail("Required recorded engine loop is missing: " + audio_path)
+			return
+		var audio_stream := load(audio_path) as AudioStreamWAV
+		if audio_stream == null or audio_stream.get_length() < 1.2:
+			_fail("Recorded engine loop could not load or is too short: " + audio_path)
+			return
+		if audio_stream.data.is_empty() or audio_stream.mix_rate < 22050:
+			_fail("Recorded engine loop has empty/invalid PCM data: " + audio_path)
+			return
+		audio_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		if audio_stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
+			_fail("Recorded engine loop did not accept forward-loop mode: " + audio_path)
+			return
+		print("ENGINE AUDIO ASSET: %s duration=%.2fs rate=%dHz bytes=%d loop=forward" % [
+			audio_path,
+			audio_stream.get_length(),
+			audio_stream.mix_rate,
+			audio_stream.data.size()
+		])
+	print("ENGINE AUDIO RPM/ASSETS: stationary idle lock, rev response, rolling RPM and both WAV loops verified.")
 
 	print("SMOKE 2: building isolated road-builder fixture (not a game track)")
 	var smoke_road_points := PackedVector3Array([
@@ -719,9 +746,7 @@ func _run_checks() -> void:
 	var expected_road_collider := race.get_node_or_null("CanonicalRoadCenterline_Collision")
 	var road_probe_count := 0
 	var road_probe_stride := maxi(1, int(road_route_for_probe.size() / 40))
-	# Match RoadBuilder's stabilized corner frame; a raw route tangent can point
-	# across the inside/outside of a tight bend and falsely report terrain coverage.
-	var road_probe_corner_frames := RoadBuilder._build_route_corner_frames(road_route_for_probe)
+	# Match RoadBuilder's production symmetric 1 m tangent window exactly.
 	var road_probe_stations := PackedFloat32Array()
 	road_probe_stations.resize(road_route_for_probe.size())
 	for station_index in range(1, road_route_for_probe.size()):
@@ -744,11 +769,12 @@ func _run_checks() -> void:
 		route_tangent.y = 0.0
 		if route_tangent.length_squared() < 0.0001:
 			continue
-		route_tangent = RoadBuilder._apply_corner_frame(route_tangent.normalized(), probe_station, road_probe_corner_frames)
+		route_tangent = route_tangent.normalized()
 		var road_side := Vector3(-route_tangent.z, 0.0, route_tangent.x).normalized()
-		# Probe both wheel tracks as well as the centre: the widened collision
-		# surface must cover the complete 6 m carriageway, not just its centre.
-		for lateral_probe in [-2.7, 0.0, 2.7]:
+		# Probe both wheel tracks inside the asphalt core. Shoulder collision
+		# intentionally overlaps the outer 0.3 m of asphalt to prevent physics
+		# gaps; the exact 6 m edge-to-edge mesh width is checked separately below.
+		for lateral_probe in [-2.4, 0.0, 2.4]:
 			var probe_position: Vector3 = road_probe + road_side * lateral_probe
 			probe_position.y = terrain_sampler.mesh_height_for_local_position(probe_position) + 2.0
 			var road_ray := PhysicsRayQueryParameters3D.create(probe_position, probe_position - Vector3.UP * 3.0)
@@ -1500,10 +1526,9 @@ func _run_checks() -> void:
 	var shoulder_probe_route := await RoadBuilder._resample_route(road_route_for_probe, 0.5, test_root)
 	var shoulder_occlusion_probes := 0
 	var shoulder_probe_distances := RoadBuilder._build_distance_lookup(shoulder_probe_route)
-	var shoulder_probe_corner_frames := RoadBuilder._build_route_corner_frames(shoulder_probe_route)
 	for route_probe_index in range(0, shoulder_probe_route.size() - 1, road_probe_stride):
 		var shoulder_route_point: Vector3 = shoulder_probe_route[route_probe_index].lerp(shoulder_probe_route[route_probe_index + 1], 0.5)
-		# Match the exact distance-based, corner-stabilized frame used by
+		# Match the exact distance-based 1 m tangent frame used by
 		# RoadBuilder._build_offset_strip_mesh for this same 0.5 m segment.
 		# An index-window tangent drifts on tight corners and can place the
 		# probe outside the actual shoulder even when its collider is correct.
@@ -1521,7 +1546,6 @@ func _run_checks() -> void:
 		if shoulder_tangent.length_squared() < 0.0001:
 			continue
 		shoulder_tangent = shoulder_tangent.normalized()
-		shoulder_tangent = RoadBuilder._apply_corner_frame(shoulder_tangent, shoulder_station, shoulder_probe_corner_frames)
 		var shoulder_side := Vector3(-shoulder_tangent.z, 0.0, shoulder_tangent.x)
 		for shoulder_spec in shoulder_specs:
 			var shoulder_probe: Vector3 = shoulder_route_point + shoulder_side * float(shoulder_spec.offset)

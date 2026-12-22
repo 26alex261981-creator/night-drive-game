@@ -21,13 +21,31 @@ func _run() -> void:
 		_fail("Canonical route is unavailable.")
 		return
 	var terrain := TerrainBuilder.new()
+	# Verify that a drainage reversal remains continuous when the strongest
+	# overlapping correction envelope changes from zone 1 to zone 2.
+	var zone_1 := {"zone_id": 1, "drainage_sign": 1.0}
+	var zone_2 := {"zone_id": 2, "drainage_sign": -1.0}
+	for transition_sample in [
+		{"station": 1422.5, "expected": 1.0},
+		{"station": 1432.59, "expected": 0.0},
+		{"station": 1442.68, "expected": -1.0}
+	]:
+		var station_value := float(transition_sample.station)
+		var from_zone_1 := terrain._scheduled_cut_fill_direction(station_value, zone_1)
+		var from_zone_2 := terrain._scheduled_cut_fill_direction(station_value, zone_2)
+		if absf(from_zone_1 - from_zone_2) > 0.0001 or absf(from_zone_1 - float(transition_sample.expected)) > 0.001:
+			_fail("North drainage reversal is not station-continuous at %.2f m (zone1 %.3f, zone2 %.3f)." % [station_value, from_zone_1, from_zone_2])
+			return
+	var zone_3 := {"zone_id": 3, "drainage_sign": -1.0}
+	if absf(terrain._scheduled_cut_fill_direction(1590.0, zone_3) + 1.0) > 0.001 or absf(terrain._scheduled_cut_fill_direction(1620.0, zone_3) - 1.0) > 0.001:
+		_fail("Serpentine drainage reversal endpoints do not match the surveyed schedule.")
+		return
 	var terrain_result: Dictionary = await terrain.build(ROUTE_ORIGIN_LON, ROUTE_ORIGIN_LAT, parent, route)
 	if not terrain_result.get("ok", false):
 		_fail("DEM build failed: " + str(terrain_result.get("error", "unknown")))
 		return
 
 	var total := _route_length(route)
-	var route_corner_frames := RoadBuilder._build_route_corner_frames(route)
 	var target_sections: Array[Dictionary] = [
 		{"start": 1320.0, "end": 1422.5, "label": "north approach"},
 		{"start": 1452.5, "end": 1452.5, "label": "isolated DEM peak"},
@@ -50,7 +68,6 @@ func _run() -> void:
 		while sample_station <= float(section.end) + 0.001:
 			var center := _sample_route_at_distance(route, sample_station)
 			var tangent := _route_tangent(route, sample_station)
-			tangent = RoadBuilder._apply_corner_frame(tangent, sample_station, route_corner_frames)
 			var side := Vector3(-tangent.z, 0.0, tangent.x)
 			var left := center - side * CROSS_SECTION_HALF_WIDTH_M
 			var right := center + side * CROSS_SECTION_HALF_WIDTH_M
@@ -87,7 +104,6 @@ func _run() -> void:
 	while station <= total:
 		var center := _sample_route_at_distance(route, station)
 		var tangent := _route_tangent(route, station)
-		tangent = RoadBuilder._apply_corner_frame(tangent, station, route_corner_frames)
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
 		var left := center - side * CROSS_SECTION_HALF_WIDTH_M
 		var right := center + side * CROSS_SECTION_HALF_WIDTH_M

@@ -1,5 +1,6 @@
 name: Godot project validation
 # Crossfall correction branch runs the full survey, centerline tolerances and smoke suite before any APK build.
+# Requested release build: produce and verify the signed Android APK after all gates pass.
 # CI verifies race-scene transforms, terrain import and both cars.
 
 permissions:
@@ -11,7 +12,7 @@ concurrency:
 
 on:
   push:
-    branches: [work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, feature/road-grounding-environment-textures, experiment/cut-fill-factory-200m, analysis/crossfall-v2, work/crossfall-road-correction, perf/startup-dem-acceleration, release/clean-start-screen-and-gameplay, fix/tree-road-overlap]
+    branches: [work/dec18-baseline, godot-dev, upgrade/godot-4.8-mobile-renderer, feature/road-surface-pass, feature/road-grounding-environment-textures, experiment/cut-fill-factory-200m, analysis/crossfall-v2, work/crossfall-road-correction, perf/startup-dem-acceleration, release/clean-start-screen-and-gameplay, fix/tree-road-overlap, fix/road-geometry-terrain-audio-bundle]
     paths:
       - "godot/**"
       - ".github/workflows/godot-check.yml"
@@ -99,16 +100,6 @@ jobs:
               "RACE FLOW: 27 ordered checkpoints",
           )
           missing = [marker for marker in required if marker not in log]
-          deferred_probe = (
-              "ROAD SHOULDER PROBE MISS: strip=LeftGravelVerge index=3219 station=1609.79 offset=-4.05"
-          )
-          deferred_error = (
-              "ERROR: GAME SMOKE TEST FAILED: Road shoulder collision probe missed "
-              "LeftGravelVerge at route index 3219 (offset -4.05 m)"
-          )
-          exact_deferred_failure = deferred_probe in log and any(
-              deferred_error in line for line in lines
-          )
           allowed_teardown = (
               "ERROR: Cannot get path of node as it is not in a scene tree.",
               "ERROR: 1 RID allocations of type 'P11GodotBody3D' were leaked at exit.",
@@ -116,7 +107,6 @@ jobs:
           unexpected = [
               line for line in lines
               if re.search(r"(^| )ERROR:|SCRIPT ERROR:", line)
-              and deferred_error not in line
               and not any(message in line for message in allowed_teardown)
           ]
           if unexpected:
@@ -127,15 +117,108 @@ jobs:
               print("::error::Required road, AI or race-flow validation markers are missing.")
               print("\\n".join(missing))
               sys.exit(1)
-          if godot_status != 0 and not exact_deferred_failure:
-              print(f"::error::Godot smoke test exited {godot_status} for a reason other than the exact deferred shoulder probe.")
+          if godot_status != 0:
+              print(f"::error::Godot smoke test exited with status {godot_status}.")
               sys.exit(1)
-          if exact_deferred_failure:
-              print("::warning::Only the documented LeftGravelVerge probe at station 1609.79 m was deferred; road grounding, GEVP AI and race-flow markers passed. Shoulder geometry remains unchanged.")
           PY
+
+  android-export-preflight:
+    name: Android export and signing preflight (no APK)
+    needs: headless-import
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - name: Install Android platform packages
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "build-tools;35.0.1" "cmdline-tools;latest" "cmake;3.10.2.4988404" "ndk;28.1.13356709"
+          yes | sdkmanager --licenses
+      - name: Install Godot 4.8 Android export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          use-dotnet: false
+          include-templates: true
+      - name: Verify release signing secrets and keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Android release signing secrets are missing."
+            exit 1
+          fi
+          KEYSTORE="$RUNNER_TEMP/roadrace-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          test -s "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS"
+          # Import into a temporary PKCS12 copy to verify the private-key password
+          # without changing the persistent release keystore.
+          keytool -importkeystore -noprompt \
+            -srckeystore "$KEYSTORE" \
+            -srcstorepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -srcalias "$ANDROID_KEY_ALIAS" \
+            -srckeypass "$ANDROID_KEY_PASSWORD" \
+            -destkeystore "$RUNNER_TEMP/roadrace-preflight.p12" \
+            -deststoretype PKCS12 \
+            -deststorepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -destkeypass "$ANDROID_KEYSTORE_PASSWORD"
+      - name: Verify Android SDK, export templates and preset (no export)
+        run: |
+          set -euo pipefail
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -d "$ANDROID_HOME/platforms/android-35"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/apksigner"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/zipalign"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/aapt"
+          test -x "$JAVA_HOME/bin/java"
+          TEMPLATE="$HOME/.local/share/godot/export_templates/4.8.stable"
+          test -s "$TEMPLATE/android_debug.apk"
+          test -s "$TEMPLATE/android_release.apk"
+          test -s "$TEMPLATE/android_source.zip"
+          python3 - <<'PY'
+          import configparser
+          from pathlib import Path
+
+          config = configparser.ConfigParser(interpolation=None)
+          config.optionxform = str
+          config.read("godot/export_presets.cfg")
+          preset = config["preset.0"]
+          options = config["preset.0.options"]
+          def value(section, key):
+              return section[key].strip().strip('"')
+          checks = {
+              "Android platform": value(preset, "platform") == "Android",
+              "package id": value(options, "package/unique_name") == "com.nakhodka.roadrace",
+              "signed release": value(options, "package/signed").lower() == "true",
+              "minimum SDK": value(options, "gradle_build/min_sdk") == "24",
+              "ARMv7 export": value(options, "architectures/armeabi-v7a").lower() == "true",
+              "ARM64 export": value(options, "architectures/arm64-v8a").lower() == "true",
+              "offline runtime": value(options, "permissions/internet").lower() == "false",
+          }
+          failed = [name for name, passed in checks.items() if not passed]
+          for name, passed in checks.items():
+              print(f"ANDROID PREFLIGHT {'PASS' if passed else 'FAIL'}: {name}")
+          if failed:
+              raise SystemExit("Android export preset failed: " + ", ".join(failed))
+          PY
+          echo "Android SDK, signing key, Godot 4.8 templates and offline export preset are ready. No APK was exported."
 
   android-apk:
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]')
-    needs: headless-import
+    needs: [headless-import, android-export-preflight]
     uses: ./.github/workflows/android-apk.yml
     secrets: inherit
