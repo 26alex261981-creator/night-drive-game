@@ -512,6 +512,8 @@ func _setup_engine_audio() -> void:
 		push_error("Vehicle engine recording is empty or too short: " + engine_path)
 		return
 
+	# Preserve a readable source identity on the per-vehicle duplicate for diagnostics.
+	engine_stream.resource_name = engine_path.get_file()
 	# OGG uses AudioStreamOggVorbis.loop (not AudioStreamWAV.loop_mode).
 	engine_stream.loop = true
 	engine_stream.loop_offset = 0.0
