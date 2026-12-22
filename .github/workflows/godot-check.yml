@@ -99,16 +99,6 @@ jobs:
               "RACE FLOW: 27 ordered checkpoints",
           )
           missing = [marker for marker in required if marker not in log]
-          deferred_probe = (
-              "ROAD SHOULDER PROBE MISS: strip=LeftGravelVerge index=3219 station=1609.79 offset=-4.05"
-          )
-          deferred_error = (
-              "ERROR: GAME SMOKE TEST FAILED: Road shoulder collision probe missed "
-              "LeftGravelVerge at route index 3219 (offset -4.05 m)"
-          )
-          exact_deferred_failure = deferred_probe in log and any(
-              deferred_error in line for line in lines
-          )
           allowed_teardown = (
               "ERROR: Cannot get path of node as it is not in a scene tree.",
               "ERROR: 1 RID allocations of type 'P11GodotBody3D' were leaked at exit.",
@@ -116,7 +106,6 @@ jobs:
           unexpected = [
               line for line in lines
               if re.search(r"(^| )ERROR:|SCRIPT ERROR:", line)
-              and deferred_error not in line
               and not any(message in line for message in allowed_teardown)
           ]
           if unexpected:
@@ -127,11 +116,9 @@ jobs:
               print("::error::Required road, AI or race-flow validation markers are missing.")
               print("\\n".join(missing))
               sys.exit(1)
-          if godot_status != 0 and not exact_deferred_failure:
-              print(f"::error::Godot smoke test exited {godot_status} for a reason other than the exact deferred shoulder probe.")
+          if godot_status != 0:
+              print(f"::error::Godot smoke test exited with status {godot_status}.")
               sys.exit(1)
-          if exact_deferred_failure:
-              print("::warning::Only the documented LeftGravelVerge probe at station 1609.79 m was deferred; road grounding, GEVP AI and race-flow markers passed. Shoulder geometry remains unchanged.")
           PY
 
   android-apk:
