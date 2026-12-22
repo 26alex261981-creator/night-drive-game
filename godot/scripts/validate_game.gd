@@ -1500,10 +1500,9 @@ func _run_checks() -> void:
 	var shoulder_probe_route := await RoadBuilder._resample_route(road_route_for_probe, 0.5, test_root)
 	var shoulder_occlusion_probes := 0
 	var shoulder_probe_distances := RoadBuilder._build_distance_lookup(shoulder_probe_route)
-	var shoulder_probe_corner_frames := RoadBuilder._build_route_corner_frames(shoulder_probe_route)
 	for route_probe_index in range(0, shoulder_probe_route.size() - 1, road_probe_stride):
 		var shoulder_route_point: Vector3 = shoulder_probe_route[route_probe_index].lerp(shoulder_probe_route[route_probe_index + 1], 0.5)
-		# Match the exact distance-based, corner-stabilized frame used by
+		# Match the exact distance-based 1 m tangent frame used by
 		# RoadBuilder._build_offset_strip_mesh for this same 0.5 m segment.
 		# An index-window tangent drifts on tight corners and can place the
 		# probe outside the actual shoulder even when its collider is correct.
@@ -1521,7 +1520,6 @@ func _run_checks() -> void:
 		if shoulder_tangent.length_squared() < 0.0001:
 			continue
 		shoulder_tangent = shoulder_tangent.normalized()
-		shoulder_tangent = RoadBuilder._apply_corner_frame(shoulder_tangent, shoulder_station, shoulder_probe_corner_frames)
 		var shoulder_side := Vector3(-shoulder_tangent.z, 0.0, shoulder_tangent.x)
 		for shoulder_spec in shoulder_specs:
 			var shoulder_probe: Vector3 = shoulder_route_point + shoulder_side * float(shoulder_spec.offset)
