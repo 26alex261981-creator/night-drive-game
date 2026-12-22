@@ -17,8 +17,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Prepare seamless vehicle idle loops from original WAV recordings
-        run: python3 tools/prepare_engine_audio.py
+      - name: Verify committed vehicle engine OGG recordings
+        run: |
+          set -euo pipefail
+          test -s godot/audio/engines/subaru_levorg_engine_loop.ogg
+          test -s godot/audio/engines/honda_crz_engine_loop.ogg
+          file godot/audio/engines/subaru_levorg_engine_loop.ogg
+          file godot/audio/engines/honda_crz_engine_loop.ogg
 
       - name: Stage pinned Kenney audio assets for offline APK
         run: |
@@ -106,6 +111,9 @@ jobs:
 
       - name: Import project
         run: godot --headless --editor --path godot --quit
+
+      - name: Validate both recorded engine loops at runtime
+        run: godot --headless --path godot --script res://scripts/validate_engine_audio.gd
 
       - name: Start Android Debug Bridge
         run: |
