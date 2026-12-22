@@ -377,9 +377,9 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		{"start": 2413.60, "end": 2447.57, "fade": 35.0, "label": "zone 3 residual south 2", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2452.5, "end": 2487.5, "fade": 35.0, "label": "ridge approach", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2492.67, "end": 2541.19, "fade": 35.0, "label": "zone 3 residual south 3", "drainage_sign": -1.0, "zone_id": 3},
-		{"start": 2542.5, "end": 2668.0, "fade": 5.0, "label": "factory approach", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2542.5, "end": 2668.0, "fade": 5.0, "label": "continuous approach tie-in", "drainage_sign": -1.0, "zone_id": 3},
 		{"start": 2685.0, "end": 2885.0, "fade": 60.0, "label": "continuous route crossfall", "drainage_sign": -1.0},
-		{"start": 2902.0, "end": 3377.5, "fade": 5.0, "label": "factory exit and long descent", "drainage_sign": -1.0, "zone_id": 4},
+		{"start": 2902.0, "end": 3377.5, "fade": 5.0, "label": "continuous descent tie-in", "drainage_sign": -1.0, "zone_id": 4},
 		{"start": 3380.36, "end": 3429.28, "fade": 65.0, "label": "zone 4 residual >10 deg", "drainage_sign": -1.0, "zone_id": 4},
 		{"start": 4071.59, "end": 4089.30, "fade": 45.0, "label": "zone 5 residual >10 deg", "drainage_sign": 1.0, "zone_id": 5},
 		{"start": 4097.01, "end": 4129.46, "fade": 35.0, "label": "zone 5 legacy residual >15 deg", "drainage_sign": 1.0, "zone_id": 5},
@@ -405,7 +405,7 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		_factory_cut_fill_max_x = maxf(_factory_cut_fill_max_x, float(section.max_x))
 		_factory_cut_fill_min_z = minf(_factory_cut_fill_min_z, float(section.min_z))
 		_factory_cut_fill_max_z = maxf(_factory_cut_fill_max_z, float(section.max_z))
-		print("CUT-FILL SECTION: %s %.1f-%.1f m, fade %.1f m, target crossfall 2.0%%, scheduled downhill side=%s." % [
+		print("CROSSFALL SCHEDULE: %s %.1f-%.1f m, fade %.1f m, target crossfall 2.0%%, scheduled downhill side=%s." % [
 			section.label, section_start, section_end, section_fade,
 			"left" if drainage_sign > 0.0 else "right"
 		])
@@ -1189,7 +1189,7 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 		indices.append_array(row_indices)
 		if row % 32 == 0:
 			await parent.get_tree().process_frame
-	print("FACTORY CUT-FILL MESH: refined_cells=%d, subdivisions=%dx%d, maximum terrain adjustment=%.2fm." % [
+	print("CROSSFALL TERRAIN REFINEMENT: refined_cells=%d, subdivisions=%dx%d, maximum terrain adjustment=%.2fm." % [
 		refined_cut_fill_cells, CROSSFALL_CELL_SUBDIVISIONS,
 		CROSSFALL_CELL_SUBDIVISIONS, maximum_cut_fill_adjustment
 	])
