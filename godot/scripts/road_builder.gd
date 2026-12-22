@@ -103,7 +103,7 @@ static func build_road(points: PackedVector3Array, road_width: float, surface_y:
 		if tangent.length_squared() < 0.0001:
 			tangent = Vector3.FORWARD
 		tangent = tangent.normalized()
-			var side := Vector3(-tangent.z, 0.0, tangent.x)
+		var side := Vector3(-tangent.z, 0.0, tangent.x)
 		var section := PackedVector3Array()
 		section.resize(lateral_segments + 1)
 		for lateral_index in range(lateral_segments + 1):
