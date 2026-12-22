@@ -997,6 +997,7 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 	var refined_cut_fill_cells := 0
 	var maximum_cut_fill_adjustment := 0.0
 	for row in range(rows - 1):
+		var row_indices := PackedInt32Array()
 		for column in range(columns - 1):
 			var a := row * columns + column
 			var b := a + 1
@@ -1047,9 +1048,20 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 						var p10 := p00 + 1
 						var p01 := p00 + subdivisions + 1
 						var p11 := p01 + 1
-						indices.append_array(PackedInt32Array([p00, p01, p10, p10, p01, p11]))
+						row_indices.append(p00)
+						row_indices.append(p01)
+						row_indices.append(p10)
+						row_indices.append(p10)
+						row_indices.append(p01)
+						row_indices.append(p11)
 			else:
-				indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
+				row_indices.append(a)
+				row_indices.append(c)
+				row_indices.append(b)
+				row_indices.append(b)
+				row_indices.append(c)
+				row_indices.append(d)
+		indices.append_array(row_indices)
 		if row % 32 == 0:
 			await parent.get_tree().process_frame
 	print("FACTORY CUT-FILL MESH: refined_cells=%d, subdivisions=%dx%d, maximum terrain adjustment=%.2fm." % [
