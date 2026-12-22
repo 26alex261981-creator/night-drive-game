@@ -366,28 +366,27 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 	# No interval is a protected/test-only segment; the cement-plant stretch is
 	# simply part of the same route-wide surface. Sign: +1 drains left, -1 right.
 	var sections: Array[Dictionary] = [
-		{"start": 1320.0, "end": 1422.5, "fade": 35.0, "label": "north approach", "drainage_sign": 1.0, "zone_id": 1},
+		{"start": 1320.0, "end": 1422.5, "fade": 35.0, "label": "zone 1 north approach", "drainage_sign": 1.0, "zone_id": 1},
 		{"start": 1442.68, "end": 1482.12, "fade": 35.0, "label": "zone 2 legacy residual >15 deg", "drainage_sign": -1.0, "zone_id": 2},
-		{"start": 1503.46, "end": 1680.0, "fade": 50.0, "label": "zone 6 residual >10 deg", "drainage_sign": -1.0, "zone_id": 6},
-		{"start": 1835.38, "end": 1850.28, "fade": 45.0, "label": "zone 15 residual >10 deg", "drainage_sign": -1.0, "zone_id": 15},
-		{"start": 1857.5, "end": 1960.0, "fade": 35.0, "label": "upper descent", "drainage_sign": -1.0, "zone_id": 5},
-		{"start": 1967.38, "end": 2348.89, "fade": 60.0, "label": "zone 3 residual >10 deg", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 1503.46, "end": 1680.0, "fade": 50.0, "label": "zone 3 serpentine residual >10 deg", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 1835.38, "end": 1850.28, "fade": 45.0, "label": "zone 4 residual >10 deg", "drainage_sign": -1.0, "zone_id": 4},
+		{"start": 1857.5, "end": 1960.0, "fade": 35.0, "label": "zone 5 upper descent", "drainage_sign": -1.0, "zone_id": 5},
+		{"start": 1967.38, "end": 2348.89, "fade": 60.0, "label": "zone 6 residual >10 deg", "drainage_sign": -1.0, "zone_id": 6},
 		{"start": 2355.12, "end": 2403.93, "fade": 35.0, "label": "zone 7 residual south 1", "drainage_sign": -1.0, "zone_id": 7},
-		{"start": 2405.0, "end": 2412.5, "fade": 35.0, "label": "short ridge", "drainage_sign": -1.0, "zone_id": 8},
+		{"start": 2405.0, "end": 2412.5, "fade": 35.0, "label": "zone 8 short ridge", "drainage_sign": -1.0, "zone_id": 8},
 		{"start": 2413.60, "end": 2447.57, "fade": 35.0, "label": "zone 9 residual south 2", "drainage_sign": -1.0, "zone_id": 9},
-		{"start": 2452.5, "end": 2487.5, "fade": 35.0, "label": "ridge approach", "drainage_sign": -1.0, "zone_id": 10},
+		{"start": 2452.5, "end": 2487.5, "fade": 35.0, "label": "zone 10 ridge approach", "drainage_sign": -1.0, "zone_id": 10},
 		{"start": 2492.67, "end": 2541.19, "fade": 35.0, "label": "zone 11 residual south 3", "drainage_sign": -1.0, "zone_id": 11},
-		{"start": 2542.5, "end": 2668.0, "fade": 5.0, "label": "continuous approach tie-in", "drainage_sign": -1.0, "zone_id": 12},
-		{"start": 2685.0, "end": 2885.0, "fade": 60.0, "label": "continuous route crossfall", "drainage_sign": -1.0},
-		{"start": 2902.0, "end": 3377.5, "fade": 5.0, "label": "continuous descent tie-in", "drainage_sign": -1.0, "zone_id": 14},
-		{"start": 3380.36, "end": 3429.28, "fade": 65.0, "label": "zone 4 residual >10 deg", "drainage_sign": -1.0, "zone_id": 4},
+		{"start": 2542.5, "end": 2668.0, "fade": 5.0, "label": "zone 12 continuous approach tie-in", "drainage_sign": -1.0, "zone_id": 12},
+		{"start": 2685.0, "end": 2885.0, "fade": 60.0, "label": "zone 13 factory 200 m reference", "drainage_sign": -1.0, "zone_id": 13},
+		{"start": 2902.0, "end": 3377.5, "fade": 5.0, "label": "zone 14 continuous descent tie-in", "drainage_sign": -1.0, "zone_id": 14},
+		{"start": 3380.36, "end": 3429.28, "fade": 65.0, "label": "zone 15 residual >10 deg", "drainage_sign": -1.0, "zone_id": 15},
 		{"start": 4071.59, "end": 4089.30, "fade": 45.0, "label": "zone 16 residual >10 deg", "drainage_sign": 1.0, "zone_id": 16},
 		{"start": 4097.01, "end": 4129.46, "fade": 35.0, "label": "zone 17 legacy residual >15 deg", "drainage_sign": 1.0, "zone_id": 17},
 		{"start": 4255.34, "end": 4330.61, "fade": 65.0, "label": "zone 18 residual >10 deg", "drainage_sign": 1.0, "zone_id": 18},
-		{"start": 4551.40, "end": 4592.5, "fade": 35.0, "label": "southern descent and residual crossfall tie-in", "drainage_sign": 1.0, "zone_id": 19},
+		{"start": 4551.40, "end": 4592.5, "fade": 35.0, "label": "zone 19 southern descent tie-in", "drainage_sign": 1.0, "zone_id": 19},
 		{"start": 5418.0, "end": 5438.0, "fade": 15.0, "label": "finish approach local cross-section smoothing", "drainage_sign": 1.0, "zone_id": 21}
 	]
-
 	for section in sections:
 		var section_start := float(section.start)
 		var section_end := float(section.end)
