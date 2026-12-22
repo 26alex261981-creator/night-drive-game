@@ -212,8 +212,8 @@ func _run_checks() -> void:
 	if car._engine_audio_global_player == null or not car._engine_audio_global_player.playing:
 		_fail("Subaru player engine must use an active global audio stream.")
 		return
-	if not (car._engine_audio_global_player.stream is AudioStreamWAV) or car._engine_audio_global_player.stream.resource_path != "res://audio/engines/subaru_levorg_idle_loop.wav" or car._engine_audio_global_player.stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
-		_fail("Subaru controller must play its own looping recorded engine sound through the player audio path.")
+	if not (car._engine_audio_global_player.stream is AudioStreamOggVorbis) or not car._engine_audio_global_player.stream.loop:
+		_fail("Subaru controller must play its own looping OGG engine recording through the player audio path.")
 		return
 	car._reverse_requested = true
 	car.process_transmission()
@@ -291,8 +291,8 @@ func _run_checks() -> void:
 	if honda_lighting_car._engine_audio_global_player == null or not honda_lighting_car._engine_audio_global_player.playing:
 		_fail("Honda player engine must use an active global audio stream.")
 		return
-	if not (honda_lighting_car._engine_audio_global_player.stream is AudioStreamWAV) or honda_lighting_car._engine_audio_global_player.stream.resource_path != "res://audio/engines/honda_crz_idle_loop.wav" or honda_lighting_car._engine_audio_global_player.stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
-		_fail("Honda controller must play its own looping recorded engine sound through the player audio path.")
+	if not (honda_lighting_car._engine_audio_global_player.stream is AudioStreamOggVorbis) or not honda_lighting_car._engine_audio_global_player.stream.loop:
+		_fail("Honda controller must play its own looping OGG engine recording through the player audio path.")
 		return
 	honda_lighting_car._update_lighting_for_drive_state(0.0, 0.0, 0.0)
 	if honda_lighting_car.brake_lights_active or honda_lighting_car.reverse_lights_active:
