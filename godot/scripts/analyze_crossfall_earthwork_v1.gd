@@ -232,6 +232,8 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 	var active_schedule := _active_zone_schedule(station)
 	var transition_weight := float(active_schedule.weight)
 	var active_zone: Dictionary = active_schedule.section
+	var corner_relief_weight := terrain._crossfall_corner_relief_weight(station, active_zone)
+	transition_weight *= corner_relief_weight
 	var scheduled_direction := _scheduled_direction_sign(station, active_zone)
 	var target_slope := scheduled_direction * TARGET_CROSS_SLOPE * transition_weight
 	var max_cut_left := 0.0
@@ -286,6 +288,7 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 	return {
 		"zone_id": int(zone.id),
 		"active_zone_id": int(active_zone.get("id", 0)),
+		"corner_relief_weight": corner_relief_weight,
 		"station_m": station,
 		"centerline_height_m": center_height,
 		"raw_signed_crossfall_ratio": raw_signed_slope,
