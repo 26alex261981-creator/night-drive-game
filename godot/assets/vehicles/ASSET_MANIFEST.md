@@ -1,4 +1,10 @@
-# Vehicle asset manifest — 20 December 2026
+# Vehicle asset manifest — 22 December 2026
+
+## Project branch policy
+- Canonical project branch: `main`.
+- This manifest records the approved vehicle assets at consolidation and is informational only.
+- Current work phase is audio-only. Do not alter these GLB assets, wrapper scenes, materials, plates, lighting or vehicle visuals without a new explicit request.
+- Route and project-wide source-of-truth pointers: `CURRENT/README.md`, `CURRENT/WORKFLOW.md`, `CURRENT/manifest.json`.
 
 ## Active approved production assets
 These are the only vehicle visuals used by the current race and showroom scenes.
