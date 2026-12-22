@@ -92,12 +92,15 @@ func _run_audio_checks() -> void:
 			int(RIVAL_MAX_DISTANCE)
 		])
 
-		player_vehicle.queue_free()
-		rival_vehicle.queue_free()
+		# Stop the AudioServer playbacks before releasing the physics fixtures.
+		player_vehicle.call("_release_engine_audio")
+		rival_vehicle.call("_release_engine_audio")
+		player_vehicle.free()
+		rival_vehicle.free()
 		await process_frame
 
-	listener_root.queue_free()
-	await process_frame
+	listener_root.free()
+	await create_timer(0.5).timeout
 	print("ENGINE AUDIO VALIDATION OK: both cars work in both player/rival roles; native distance attenuation verified.")
 	quit(0)
 
