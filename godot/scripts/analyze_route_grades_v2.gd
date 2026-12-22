@@ -246,14 +246,14 @@ func _extract_intervals(samples: Array[Dictionary], metric_key: String, signed_k
 			current.end_m = end_m
 			current.length_m = maxf(end_m - float(current.start_m), 0.0)
 			var sign_value := float(current.get("last_direction", 0))
-			current.drainage_side = "right" if sign_value > 0.0 else ("left" if sign_value < 0.0 else "undetermined")
+			current.drainage_side = "left" if sign_value > 0.0 else ("right" if sign_value < 0.0 else "undetermined")
 			result.append(current)
 			active = false
 	if active:
 		current.end_m = float(samples[samples.size() - 1].station_m)
 		current.length_m = maxf(float(current.end_m) - float(current.start_m), 0.0)
 		var sign_value := float(current.get("last_direction", 0))
-		current.drainage_side = "right" if sign_value > 0.0 else ("left" if sign_value < 0.0 else "undetermined")
+		current.drainage_side = "left" if sign_value > 0.0 else ("right" if sign_value < 0.0 else "undetermined")
 		result.append(current)
 	return result
 
@@ -277,6 +277,8 @@ func _build_transition_envelopes(intervals: Array[Dictionary], route_length: flo
 			"transition_function": "6t^5 - 15t^4 + 10t^3",
 			"transition_length_each_end_m": transition_length,
 			"drainage_side": interval.drainage_side,
+			"drainage_sides": [interval.drainage_side],
+			"drainage_direction_conflict": false,
 			"drainage_review_required": int(interval.direction_reversals) > 0
 		})
 	return result
@@ -290,13 +292,22 @@ func _merge_envelopes(envelopes: Array[Dictionary]) -> Array[Dictionary]:
 			merged.append(zone.duplicate(true))
 			continue
 		var last: Dictionary = merged[merged.size() - 1]
-		if float(zone.start_m) <= float(last.end_m) and str(zone.drainage_side) == str(last.drainage_side):
+		if float(zone.start_m) <= float(last.end_m):
 			last.end_m = maxf(float(last.end_m), float(zone.end_m))
 			last.length_m = float(last.end_m) - float(last.start_m)
-			last.drainage_review_required = bool(last.drainage_review_required) or bool(zone.drainage_review_required)
+			var side_conflict := str(zone.drainage_side) != str(last.drainage_side)
+			last.drainage_direction_conflict = bool(last.get("drainage_direction_conflict", false)) or side_conflict
+			last.drainage_review_required = bool(last.drainage_review_required) or bool(zone.drainage_review_required) or side_conflict
+			var sides: Array = last.get("drainage_sides", [last.drainage_side])
+			if not sides.has(zone.drainage_side):
+				sides.append(zone.drainage_side)
+			last.drainage_sides = sides
 			merged[merged.size() - 1] = last
 		else:
-			merged.append(zone.duplicate(true))
+			var fresh := zone.duplicate(true)
+			fresh.drainage_direction_conflict = false
+			fresh.drainage_sides = [fresh.drainage_side]
+			merged.append(fresh)
 	return merged
 
 func _count_direction_reversals(samples: Array[Dictionary], intervals: Array[Dictionary]) -> Array[float]:
