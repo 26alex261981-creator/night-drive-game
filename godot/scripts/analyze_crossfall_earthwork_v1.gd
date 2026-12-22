@@ -57,7 +57,10 @@ func _run() -> void:
 			var row := _sample_station(route, terrain, station, zone)
 			zone_rows.append(row)
 			station_rows.append(row)
-			var sign := int(row.drainage_sign)
+			# Count the scheduled design direction, not the terrain's raw downhill sign.
+			# Ignore the near-zero midpoint of a smooth reversal so one transition counts once.
+			var scheduled_sign_value := float(row.scheduled_drainage_sign)
+			var sign := 1 if scheduled_sign_value > 0.05 else (-1 if scheduled_sign_value < -0.05 else 0)
 			if sign != 0:
 				if previous_sign != 0 and sign != previous_sign:
 					sign_changes += 1
@@ -194,6 +197,7 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 		"centerline_height_m": center_height,
 		"raw_signed_crossfall_ratio": raw_signed_slope,
 		"drainage_sign": sign,
+		"scheduled_drainage_sign": scheduled_direction,
 		"target_crossfall_ratio_at_station": target_slope,
 		"left_max_cut_m": max_cut_left,
 		"right_max_cut_m": max_cut_right,
