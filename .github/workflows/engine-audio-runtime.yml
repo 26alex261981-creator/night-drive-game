@@ -9,6 +9,9 @@ on:
       - "godot/audio/engines/ENGINE_AUDIO_INTEGRATION.md"
       - "godot/scripts/vehicle_controller.gd"
       - "godot/scripts/validate_engine_audio.gd"
+      - "godot/scripts/validate_game.gd"
+      - "tools/verify_android_package.py"
+      - ".github/workflows/android-apk.yml"
       - ".github/workflows/engine-audio-runtime.yml"
 
 permissions:
@@ -45,6 +48,9 @@ jobs:
 
       - name: Test actual VehicleController audio setup for both cars and both roles
         run: godot --headless --path godot --script res://scripts/validate_engine_audio.gd
+
+      - name: Run full game smoke test against the OGG audio controller
+        run: godot --headless --path godot --script res://scripts/validate_game.gd
 
       - name: Assemble audio integration package
         run: |
