@@ -196,6 +196,7 @@ static func _build_route_corner_frames(points: PackedVector3Array) -> Array[Dict
 		var previous := points[vertex_index - 1]
 		var current := points[vertex_index]
 		var following := points[vertex_index + 1]
+		station += Vector2(current.x - previous.x, current.z - previous.z).length()
 		var incoming := Vector2(current.x - previous.x, current.z - previous.z)
 		var outgoing := Vector2(following.x - current.x, following.z - current.z)
 		if incoming.length_squared() > 0.0001 and outgoing.length_squared() > 0.0001:
@@ -210,7 +211,6 @@ static func _build_route_corner_frames(points: PackedVector3Array) -> Array[Dict
 						"station": station,
 						"tangent": Vector3(bisector.x, 0.0, bisector.y)
 					})
-		station += Vector2(following.x - current.x, following.z - current.z).length()
 	return frames
 
 
