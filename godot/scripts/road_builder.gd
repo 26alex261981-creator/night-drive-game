@@ -906,6 +906,10 @@ static func _add_curve_guardrails(points: PackedVector3Array, lateral_offset: fl
 		if i > 0 and i % 128 == 0:
 			await parent.get_tree().process_frame
 	if rail_count == 0:
+		# The collision body is allocated before segment generation because its
+		# shapes are populated in the loop. A straight/gentle section has no
+		# guardrail, so release that unused physics object instead of leaking its RID.
+		guardrail_body.free()
 		return
 	var rail_mesh := MeshInstance3D.new()
 	rail_mesh.name = "CurveGuardrailBeams"
