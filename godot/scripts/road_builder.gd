@@ -506,10 +506,9 @@ static func _sample_offset_strip_section(center: Vector3, side: Vector3, offsets
 static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: float, outer_offset: float, y_offset: float, reverse: bool, terrain: TerrainBuilder, road_edge_offset: float, road_clearance: float, follow_road_surface: bool, longitudinal_step: float, cross_section_subdivisions: int, parent: Node) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# The DEM's refined facets are especially tight around the northern ridge.
-	# Increase shoulder tessellation only across the diagnosed 1380-1470 m
-	# corridor; this avoids changing the rest of the road or multiplying the
-	# full-route shoulder mesh size.
+	# Increase shoulder tessellation only in the two DEM-sensitive corridors
+	# identified by the collision/clearance survey (1380-1470 m and 1550-1630 m).
+	# This keeps the rest of the full-route shoulder mesh at its normal density.
 	var base_cross_count := maxi(cross_section_subdivisions, 1)
 	# Shoulder collision must use the exact same distance-based, corner-stabilized
 	# frame as the asphalt. An index-window tangent can rotate at unevenly sampled
@@ -522,7 +521,10 @@ static func _build_offset_strip_mesh(points: PackedVector3Array, inner_offset: f
 		var segment_end := points[i + 1]
 		var segment_length := Vector2(segment_end.x - segment_start.x, segment_end.z - segment_start.z).length()
 		var segment_mid_distance := accumulated_distance + segment_length * 0.5
-		var refine_dem_facets := terrain != null and segment_mid_distance >= 1380.0 and segment_mid_distance <= 1470.0
+		var refine_dem_facets := terrain != null and (
+			(segment_mid_distance >= 1380.0 and segment_mid_distance <= 1470.0)
+			or (segment_mid_distance >= 1550.0 and segment_mid_distance <= 1630.0)
+		)
 		var refinement_factor := 4 if refine_dem_facets else 1
 		var cross_count := base_cross_count * refinement_factor
 		var segment_step := longitudinal_step / float(refinement_factor)
