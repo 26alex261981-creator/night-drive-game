@@ -717,6 +717,13 @@ func _crossfall_corner_relief_weight(station_m: float, section: Dictionary) -> f
 	# before the turn and fade back in on the straight approach where the raw
 	# crossfall again exceeds 10 degrees. The centerline height is untouched.
 	var section_zone_id := int(section.get("zone_id", section.get("id", 0)))
+	if section_zone_id == 1 or section_zone_id == 2:
+		# The north tie-in's raw crossfall falls below 10 degrees after 1430 m
+		# and rises above it again after 1442 m. Do not force a changing plane
+		# through that naturally safe section of the drainage reversal.
+		var north_fade_out := _quintic_smootherstep((station_m - 1425.0) / 5.0)
+		var north_fade_in := _quintic_smootherstep((station_m - 1442.0) / 4.0)
+		return clampf(maxf(1.0 - north_fade_out, north_fade_in), 0.0, 1.0)
 	if section_zone_id != 3:
 		return 1.0
 	var fade_out := _quintic_smootherstep((station_m - 1585.0) / 10.0)
