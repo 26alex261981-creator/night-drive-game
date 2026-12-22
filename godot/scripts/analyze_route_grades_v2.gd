@@ -208,6 +208,19 @@ func _run() -> void:
 		if samples.size() % 500 == 0:
 			print("CROSSFALL V2: sampled %.0f / %.1f route metres." % [station, route_length])
 
+	# The zero-correction corner window is permitted only where the unmodified
+	# DEM cross-section itself remains below the 10 degree design threshold.
+	var corner_relief_raw_crossfall_peak := 0.0
+	var corner_relief_raw_local_peak := 0.0
+	for sample in samples:
+		var sample_station := float(sample.station_m)
+		if sample_station >= 1595.0 and sample_station <= 1624.0:
+			corner_relief_raw_crossfall_peak = maxf(corner_relief_raw_crossfall_peak, float(sample.raw_crossfall_abs_deg))
+			corner_relief_raw_local_peak = maxf(corner_relief_raw_local_peak, float(sample.raw_local_max_deg))
+	if corner_relief_raw_crossfall_peak > CROSS_SLOPE_LIMIT_DEG or corner_relief_raw_local_peak > CROSS_SLOPE_LIMIT_DEG:
+		_fail("Serpentine corner relief would leave a raw cross-section above 10 degrees (edge %.2f, local %.2f)." % [corner_relief_raw_crossfall_peak, corner_relief_raw_local_peak])
+		return
+
 	var max_centerline_grade_delta_20m_deg := 0.0
 	var max_centerline_grade_delta_40m_deg := 0.0
 	for sample_index in range(samples.size()):
@@ -277,6 +290,8 @@ func _run() -> void:
 		"schema": "nakhodka-crossfall-survey-v2",
 		"geometry_modified": false,
 		"runtime_crossfall_correction_enabled": true,
+		"serpentine_corner_relief_raw_crossfall_peak_deg": corner_relief_raw_crossfall_peak,
+		"serpentine_corner_relief_raw_local_peak_deg": corner_relief_raw_local_peak,
 		"centerline_profile_delta_max_m": max_centerline_delta_m,
 		"centerline_longitudinal_grade_delta_max_deg_20m": max_centerline_grade_delta_20m_deg,
 		"centerline_longitudinal_grade_delta_max_deg_40m": max_centerline_grade_delta_40m_deg,
@@ -286,6 +301,8 @@ func _run() -> void:
 			"new_residual_sections_above_10_deg": required_sections.keys(),
 			"zone_3_drainage_reversal_m": [1590.0, 1620.0],
 			"zone_3_corner_relief_m": [1585.0, 1632.0],
+			"zone_3_corner_relief_safe_window_m": [1595.0, 1624.0],
+			"zone_3_corner_relief_window_safe": corner_relief_raw_crossfall_peak <= CROSS_SLOPE_LIMIT_DEG and corner_relief_raw_local_peak <= CROSS_SLOPE_LIMIT_DEG,
 			"centerline_profile_preserved": max_centerline_delta_m <= 0.01,
 			"centerline_longitudinal_grade_preserved": max_centerline_grade_delta_20m_deg <= 0.03 and max_centerline_grade_delta_40m_deg <= 0.03
 		},
