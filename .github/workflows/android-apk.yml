@@ -20,7 +20,7 @@ jobs:
       - name: Prepare seamless vehicle idle loops from original WAV recordings
         run: python3 tools/prepare_engine_audio.py
 
-      - name: Stage pinned Kenney audio assets for offline APK
+      - name: Stage pinned Kenney tire-skid effect for offline APK
         run: |
           set -euo pipefail
           KENNEY_REV="2f2e5f2646dda89cb21d4e8539bab60c6e955dc8"
@@ -29,11 +29,11 @@ jobs:
             --output /tmp/kenney-racing-audio.tar.gz
           mkdir -p /tmp/kenney-audio godot/audio/kenney
           tar -xzf /tmp/kenney-racing-audio.tar.gz --strip-components=1 -C /tmp/kenney-audio
-          install -m 0644 /tmp/kenney-audio/audio/engine.ogg godot/audio/kenney/engine.ogg
           install -m 0644 /tmp/kenney-audio/audio/skid.ogg godot/audio/kenney/skid.ogg
-          test -s godot/audio/kenney/engine.ogg
           test -s godot/audio/kenney/skid.ogg
-          sha256sum godot/audio/kenney/*.ogg
+          test -s godot/audio/engines/honda_crz_idle_loop.wav
+          test -s godot/audio/engines/subaru_levorg_idle_loop.wav
+          sha256sum godot/audio/engines/*_idle_loop.wav godot/audio/kenney/skid.ogg
 
       - name: Install Java 17
         uses: actions/setup-java@v4
