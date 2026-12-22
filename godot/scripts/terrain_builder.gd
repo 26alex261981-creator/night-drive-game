@@ -354,22 +354,29 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 				_factory_cut_fill_segment_spatial_index[cell] = bucket
 		indexed_route_distance += route_segment_length
 
-	# Keep the proven 200 m factory trial unchanged. Extend the same cut/fill
-	# method to every other sustained >15 degree crossfall found by the full
-	# route survey. Short isolated DEM spikes are included but use a shorter
-	# tie-in so they do not create a broad terrain scar.
+	# Existing verified sections are retained. The six additions below target
+	# only persistent residual cross-sections above 15 degrees from survey #796.
+	# The factory 200 m reference remains byte-for-byte identical in its limits
+	# and fade; adjacent sections stop exactly at its 2673-2897 m guard envelope.
+	# Sign convention: +1 drains left, -1 drains right.
 	var sections: Array[Dictionary] = [
-		{"start": 1320.0, "end": 1422.5, "fade": 12.0, "label": "north approach"},
-		{"start": 1452.5, "end": 1452.5, "fade": 2.0, "label": "isolated DEM peak"},
-		{"start": 1857.5, "end": 1960.0, "fade": 12.0, "label": "upper descent"},
-		{"start": 1995.0, "end": 2065.0, "fade": 12.0, "label": "middle descent"},
-		{"start": 2165.0, "end": 2257.5, "fade": 12.0, "label": "lower descent"},
-		{"start": 2405.0, "end": 2412.5, "fade": 2.0, "label": "short ridge"},
-		{"start": 2452.5, "end": 2487.5, "fade": 8.0, "label": "ridge approach"},
-		{"start": 2542.5, "end": 2677.5, "fade": 3.0, "label": "factory approach"},
-		{"start": FACTORY_CUT_FILL_START_M, "end": FACTORY_CUT_FILL_END_M, "fade": FACTORY_CUT_FILL_FADE_M, "label": "factory 200 m reference"},
-		{"start": 2895.0, "end": 3377.5, "fade": 3.0, "label": "factory exit and long descent"},
-		{"start": 4567.5, "end": 4582.5, "fade": 4.0, "label": "southern descent"}
+		{"start": 1320.0, "end": 1422.5, "fade": 12.0, "label": "north approach", "drainage_sign": 1.0},
+		{"start": 1442.68, "end": 1482.12, "fade": 8.0, "label": "zone 1 residual >15 deg", "drainage_sign": -1.0, "zone_id": 1},
+		{"start": 1857.5, "end": 1960.0, "fade": 12.0, "label": "upper descent", "drainage_sign": -1.0, "zone_id": 2},
+		{"start": 1995.0, "end": 2065.0, "fade": 12.0, "label": "middle descent", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2165.0, "end": 2257.5, "fade": 12.0, "label": "lower descent", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2355.12, "end": 2403.93, "fade": 8.0, "label": "zone 3 residual south 1", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2405.0, "end": 2412.5, "fade": 2.0, "label": "short ridge", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2413.60, "end": 2447.57, "fade": 8.0, "label": "zone 3 residual south 2", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2452.5, "end": 2487.5, "fade": 8.0, "label": "ridge approach", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2492.67, "end": 2541.19, "fade": 8.0, "label": "zone 3 residual south 3", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": 2542.5, "end": 2670.0, "fade": 3.0, "label": "factory approach", "drainage_sign": -1.0, "zone_id": 3},
+		{"start": FACTORY_CUT_FILL_START_M, "end": FACTORY_CUT_FILL_END_M, "fade": FACTORY_CUT_FILL_FADE_M, "label": "factory 200 m reference", "drainage_sign": -1.0},
+		{"start": 2900.0, "end": 3377.5, "fade": 3.0, "label": "factory exit and long descent", "drainage_sign": -1.0, "zone_id": 4},
+		{"start": 3379.13, "end": 3429.28, "fade": 8.0, "label": "zone 4 residual >15 deg", "drainage_sign": -1.0, "zone_id": 4},
+		{"start": 4097.01, "end": 4129.46, "fade": 8.0, "label": "zone 5 residual >15 deg", "drainage_sign": 1.0, "zone_id": 5},
+		{"start": 4551.40, "end": 4565.67, "fade": 8.0, "label": "zone 6 residual >15 deg", "drainage_sign": 1.0, "zone_id": 6},
+		{"start": 4567.5, "end": 4582.5, "fade": 4.0, "label": "southern descent", "drainage_sign": 1.0, "zone_id": 6}
 	]
 
 	for section in sections:
@@ -379,24 +386,7 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		var bounds := _route_bounds_for_interval(route_points, section_start - section_fade, section_end + section_fade)
 		if not bounds.has_area():
 			continue
-		var crossfall_direction_sum := 0.0
-		var direction_sample_count := 0
-		var direction_station := section_start + minf(10.0, maxf((section_end - section_start) * 0.25, 0.5))
-		while direction_station <= section_end - minf(10.0, maxf((section_end - section_start) * 0.25, 0.5)):
-			var center := _sample_horizontal_route(route_points, direction_station)
-			var before := _sample_horizontal_route(route_points, maxf(direction_station - 2.0, 0.0))
-			var after := _sample_horizontal_route(route_points, direction_station + 2.0)
-			var tangent := after - before
-			tangent.y = 0.0
-			if tangent.length_squared() > 0.0001:
-				var side := Vector3(-tangent.normalized().z, 0.0, tangent.normalized().x)
-				var left_height := _base_mesh_height_for_local_position_from_dem(center - side * 12.0)
-				var right_height := _base_mesh_height_for_local_position_from_dem(center + side * 12.0)
-				crossfall_direction_sum += right_height - left_height
-				direction_sample_count += 1
-			direction_station += 10.0
-		var drainage_sign := 1.0 if crossfall_direction_sum >= 0.0 else -1.0
-		section["drainage_sign"] = drainage_sign
+		var drainage_sign := float(section.get("drainage_sign", -1.0))
 		section["min_x"] = float(bounds.position.x) - FACTORY_CUT_FILL_OUTER_WIDTH_M - FACTORY_CUT_FILL_REFINE_MARGIN_M
 		section["max_x"] = float(bounds.end.x) + FACTORY_CUT_FILL_OUTER_WIDTH_M + FACTORY_CUT_FILL_REFINE_MARGIN_M
 		section["min_z"] = float(bounds.position.y) - FACTORY_CUT_FILL_OUTER_WIDTH_M - FACTORY_CUT_FILL_REFINE_MARGIN_M
@@ -406,10 +396,9 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		_factory_cut_fill_max_x = maxf(_factory_cut_fill_max_x, float(section.max_x))
 		_factory_cut_fill_min_z = minf(_factory_cut_fill_min_z, float(section.min_z))
 		_factory_cut_fill_max_z = maxf(_factory_cut_fill_max_z, float(section.max_z))
-		print("CUT-FILL SECTION: %s %.1f-%.1f m, fade %.1f m, target crossfall 2.0%%, stable downhill side=%s (mean cross-slope=%+.2f m)." % [
+		print("CUT-FILL SECTION: %s %.1f-%.1f m, fade %.1f m, target crossfall 2.0%%, scheduled downhill side=%s." % [
 			section.label, section_start, section_end, section_fade,
-			"left" if drainage_sign > 0.0 else "right",
-			crossfall_direction_sum / maxf(float(direction_sample_count), 1.0)
+			"left" if drainage_sign > 0.0 else "right"
 		])
 
 	_factory_cut_fill_enabled = not _factory_cut_fill_sections.is_empty()
@@ -518,7 +507,7 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 		local_position.z - nearest_center.z
 	).dot(Vector2(nearest_side.x, nearest_side.z))
 	var center_height := _base_mesh_height_for_local_position(nearest_center)
-	var drainage_sign := float(selected_section.drainage_sign)
+	var drainage_sign := _scheduled_cut_fill_direction(nearest_route_distance, selected_section)
 	var road_plane_height := center_height + drainage_sign * FACTORY_CUT_FILL_CROSS_SLOPE * signed_lateral
 	var transition := smoothstep(
 		FACTORY_CUT_FILL_ROAD_HALF_WIDTH_M,
@@ -528,6 +517,32 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 	var engineered_height := lerpf(road_plane_height, base_height, transition)
 	return lerpf(base_height, engineered_height, selected_section_weight)
 
+
+func _scheduled_cut_fill_direction(station_m: float, section: Dictionary) -> float:
+	# Zone 1 reverses drainage smoothly from right to left over the surveyed
+	# 1590-1620 m interval; the quintic curve has zero slope at both ends.
+	if int(section.get("zone_id", 0)) == 1:
+		if station_m <= 1590.0:
+			return -1.0
+		if station_m >= 1620.0:
+			return 1.0
+		var t := clampf((station_m - 1590.0) / 30.0, 0.0, 1.0)
+		var eased := t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+		return lerpf(-1.0, 1.0, eased)
+	return float(section.get("drainage_sign", -1.0))
+
+
+func _cut_face_stone_mask(base_height: float, engineered_height: float, slope_ratio: float) -> float:
+	# Rock is reserved for newly exposed cut faces. Natural steep slopes and
+	# embankments (fill) stay ground-covered. Cut depth fades the mask smoothly
+	# at each section's longitudinal tie-in and at the outer terrain blend.
+	var cut_depth := base_height - engineered_height
+	if cut_depth <= 0.35:
+		return 0.0
+	var face_slope_deg := rad_to_deg(atan(slope_ratio))
+	var depth_mask := smoothstep(0.35, 0.85, cut_depth)
+	var slope_mask := smoothstep(28.0, 36.0, face_slope_deg)
+	return clampf(depth_mask * slope_mask, 0.0, 1.0)
 
 func _mesh_height_for_local_position_from_dem(local_position: Vector3) -> float:
 	return _factory_cut_fill_height(
@@ -825,9 +840,9 @@ func _terrain_color(height: float, slope: float, local_x: float, local_z: float)
 	color.r *= tint
 	color.g *= tint
 	color.b *= tint
-	# Vertex alpha is a material mask: grass on gentle terrain, exposed stone on steep faces.
-	var stone_mask := smoothstep(0.48, 0.98, slope)
-	return Color(color.r, color.g, color.b, stone_mask)
+	# Natural steep terrain remains ground-covered. Only the separate cut-face
+	# mask written for newly engineered excavation surfaces selects stone.
+	return Color(color.r, color.g, color.b, 0.0)
 
 func _configure_cement_plant_grade_smoothing(_route_points: PackedVector3Array) -> void:
 	# Preserve original route elevations. Only transverse cut/fill is allowed.
@@ -948,7 +963,9 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 						refined_heights[sub_row * (subdivisions + 1) + sub_column] = elevation
 						vertices.append(Vector3(local_x, elevation, local_z))
 						normals.append(Vector3(-dx, 1.0, -dz).normalized())
-						colors.append(_terrain_color(elevation + _base_height, slope, local_x, local_z))
+						var vertex_color := _terrain_color(elevation + _base_height, slope, local_x, local_z)
+						vertex_color.a = _cut_face_stone_mask(base_height, elevation, slope)
+						colors.append(vertex_color)
 				_factory_cut_fill_refined_heights[Vector2i(column, row)] = refined_heights
 				for sub_row in range(subdivisions):
 					for sub_column in range(subdivisions):
