@@ -61,14 +61,15 @@ func _run() -> void:
 	var counted_volume_stations: Dictionary = {}
 	for zone in ZONES:
 		var zone_rows: Array[Dictionary] = []
-		var station := float(zone.start)
+		var station := float(zone.start) - float(zone.transition_in)
+		var zone_envelope_end := float(zone.end) + float(zone.transition_out)
 		var previous_sign := 0
 		var sign_changes := 0
 		var max_cut := 0.0
 		var max_fill := 0.0
 		var max_face := 0.0
 		var rock_candidate_stations: Array[float] = []
-		while station <= float(zone.end) + 0.001:
+		while station <= zone_envelope_end + 0.001:
 			var row := _sample_station(route, terrain, station, zone)
 			zone_rows.append(row)
 			station_rows.append(row)
@@ -97,6 +98,8 @@ func _run() -> void:
 			"zone_id": int(zone.id),
 			"start_m": float(zone.start),
 			"end_m": float(zone.end),
+			"transition_start_m": float(zone.start) - float(zone.transition_in),
+			"transition_end_m": float(zone.end) + float(zone.transition_out),
 			"sample_count": zone_rows.size(),
 			"max_cut_depth_m": max_cut,
 			"max_fill_depth_m": max_fill,
@@ -159,8 +162,10 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 			left_right_delta += h
 	var raw_signed_slope := left_right_delta / 6.0
 	var sign := 1 if raw_signed_slope > 0.0005 else (-1 if raw_signed_slope < -0.0005 else 0)
-	var transition_weight := _zone_weight(station, zone)
-	var scheduled_direction := _scheduled_direction_sign(station, zone)
+	var active_schedule := _active_zone_schedule(station)
+	var transition_weight := float(active_schedule.weight)
+	var active_zone: Dictionary = active_schedule.section
+	var scheduled_direction := _scheduled_direction_sign(station, active_zone)
 	var target_slope := scheduled_direction * TARGET_CROSS_SLOPE * transition_weight
 	var max_cut_left := 0.0
 	var max_cut_right := 0.0
@@ -213,6 +218,7 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 	var right_rock := max_cut_right >= MIN_CUT_FOR_FACE_M and max_face_right >= ROCK_CANDIDATE_SLOPE_DEG
 	return {
 		"zone_id": int(zone.id),
+		"active_zone_id": int(active_zone.get("id", 0)),
 		"station_m": station,
 		"centerline_height_m": center_height,
 		"raw_signed_crossfall_ratio": raw_signed_slope,
@@ -236,12 +242,29 @@ func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station
 		"fill_area_m2": fill_area
 	}
 
-func _zone_weight(station: float, zone: Dictionary) -> float:
-	var transition_in := float(zone.get("transition_in", zone.get("in", 0.0)))
-	var transition_out := float(zone.get("transition_out", zone.get("out", 0.0)))
-	var start_weight := _smooth5(clampf((station - float(zone.start)) / maxf(transition_in, 0.001), 0.0, 1.0))
-	var end_weight := _smooth5(clampf((float(zone.end) - station) / maxf(transition_out, 0.001), 0.0, 1.0))
-	return minf(start_weight, end_weight)
+func _active_zone_schedule(station: float) -> Dictionary:
+	# Mirror production selection exactly: correction fades outside each core,
+	# and overlapping envelopes resolve to the section with the strongest weight.
+	var selected_section: Dictionary = {}
+	var selected_weight := 0.0
+	for candidate in ZONES:
+		var transition_in := float(candidate.get("transition_in", 0.0))
+		var transition_out := float(candidate.get("transition_out", 0.0))
+		var section_start := float(candidate.start)
+		var section_end := float(candidate.end)
+		if station < section_start - transition_in or station > section_end + transition_out:
+			continue
+		var start_weight := _smooth5(clampf(
+			(station - (section_start - transition_in)) / maxf(transition_in, 0.001), 0.0, 1.0
+		))
+		var end_weight := _smooth5(clampf(
+			((section_end + transition_out) - station) / maxf(transition_out, 0.001), 0.0, 1.0
+		))
+		var weight := minf(start_weight, end_weight)
+		if weight > selected_weight:
+			selected_weight = weight
+			selected_section = candidate
+	return {"section": selected_section, "weight": selected_weight}
 
 func _scheduled_direction_sign(station: float, zone: Dictionary) -> float:
 	# +1 drains left; -1 drains right. These reversals are global route-station
