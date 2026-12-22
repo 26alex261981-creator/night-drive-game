@@ -93,6 +93,17 @@ func _run() -> void:
 	if not (is_equal_approx(dir_start, -1.0) and absf(dir_mid) < 0.001 and is_equal_approx(dir_end, 1.0)):
 		_fail("Zone 3 serpentine drainage reversal is not active in the actual scheduled section.")
 		return
+	for relief_sample in [
+		{"station": 1585.0, "expected": 1.0},
+		{"station": 1595.0, "expected": 0.0},
+		{"station": 1608.0, "expected": 0.0},
+		{"station": 1624.0, "expected": 0.0},
+		{"station": 1632.0, "expected": 1.0}
+	]:
+		var relief_value := terrain._crossfall_corner_relief_weight(float(relief_sample.station), zone_3_section)
+		if absf(relief_value - float(relief_sample.expected)) > 0.001:
+			_fail("Serpentine corner relief does not follow the surveyed safe cross-section window.")
+			return
 	var zone_1_probe := {"zone_id": 1, "drainage_sign": 1.0}
 	var zone_2_probe := {"zone_id": 2, "drainage_sign": -1.0}
 	for north_sample in [{"station": 1422.5, "expected": 1.0}, {"station": 1432.59, "expected": 0.0}, {"station": 1442.68, "expected": -1.0}]:
@@ -273,7 +284,8 @@ func _run() -> void:
 		"centerline_grade_delta_tolerance_deg": 0.03,
 		"crossfall_correction_contract": {
 			"new_residual_sections_above_10_deg": required_sections.keys(),
-			"zone_3_drainage_reversal_m": [1590.0, 1620.0],
+			 "zone_3_drainage_reversal_m": [1590.0, 1620.0],
+			"zone_3_corner_relief_m": [1585.0, 1632.0],
 			"centerline_profile_preserved": max_centerline_delta_m <= 0.01,
 			"centerline_longitudinal_grade_preserved": max_centerline_grade_delta_20m_deg <= 0.03 and max_centerline_grade_delta_40m_deg <= 0.03
 		},
