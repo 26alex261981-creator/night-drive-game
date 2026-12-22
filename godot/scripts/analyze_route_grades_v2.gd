@@ -39,24 +39,26 @@ func _run() -> void:
 
 	# Enforce the complete >10 degree correction contract before surveying.
 	# Every sustained residual interval is scheduled on the same continuous route surface.
+	# These six persistent >10 degree source intervals are the residual
+	# sections scheduled for correction; labels and IDs match terrain_builder.
 	var required_sections := {
-			"zone 1 residual >10 deg": -1.0,
-			"zone 2 residual >10 deg": -1.0,
-			"zone 3 residual >10 deg": -1.0,
-			"zone 4 residual >10 deg": -1.0,
-			"zone 5 residual >10 deg": 1.0,
-		"zone 6 residual >10 deg": 1.0
+		"zone 3 serpentine residual >10 deg": -1.0,
+		"zone 4 residual >10 deg": -1.0,
+		"zone 6 residual >10 deg": -1.0,
+		"zone 15 residual >10 deg": -1.0,
+		"zone 16 residual >10 deg": 1.0,
+		"zone 18 residual >10 deg": 1.0
 	}
 	var required_bounds := {
-			"zone 1 residual >10 deg": [1503.46, 1680.0, 50.0, 1],
-		"zone 2 residual >10 deg": [1835.38, 1850.28, 45.0, 2],
-		"zone 3 residual >10 deg": [1967.38, 2348.89, 60.0, 3],
-		"zone 4 residual >10 deg": [3380.36, 3429.28, 65.0, 4],
-		"zone 5 residual >10 deg": [4071.59, 4089.30, 45.0, 5],
-		"zone 6 residual >10 deg": [4255.34, 4330.61, 65.0, 6]
+		"zone 3 serpentine residual >10 deg": [1503.46, 1680.0, 50.0, 3],
+		"zone 4 residual >10 deg": [1835.38, 1850.28, 45.0, 4],
+		"zone 6 residual >10 deg": [1967.38, 2348.89, 60.0, 6],
+		"zone 15 residual >10 deg": [3380.36, 3429.28, 65.0, 15],
+		"zone 16 residual >10 deg": [4071.59, 4089.30, 45.0, 16],
+		"zone 18 residual >10 deg": [4255.34, 4330.61, 65.0, 18]
 	}
 	var found_sections: Dictionary = {}
-	var zone_1_section: Dictionary = {}
+	var zone_3_section: Dictionary = {}
 	for section in terrain._factory_cut_fill_sections:
 		var section_label := str(section.get("label", ""))
 		var section_start := float(section.get("start", -INF))
@@ -77,20 +79,29 @@ func _run() -> void:
 				_fail("Incorrect station envelope, transition width or zone id for " + section_label)
 				return
 			found_sections[section_label] = true
-			if section_label == "zone 1 residual >10 deg":
-				zone_1_section = section
+			if section_label == "zone 3 serpentine residual >10 deg":
+				zone_3_section = section
 	if found_sections.size() != required_sections.size():
 		_fail("One or more sustained >10 degree residual sections are missing from terrain correction.")
 		return
-	if zone_1_section.is_empty():
-		_fail("Zone 1 continuous correction envelope is missing.")
+	if zone_3_section.is_empty():
+		_fail("Zone 3 serpentine correction envelope is missing.")
 		return
-	var dir_start := terrain._scheduled_cut_fill_direction(1550.0, zone_1_section)
-	var dir_mid := terrain._scheduled_cut_fill_direction(1590.0, zone_1_section)
-	var dir_end := terrain._scheduled_cut_fill_direction(1630.0, zone_1_section)
+	var dir_start := terrain._scheduled_cut_fill_direction(1590.0, zone_3_section)
+	var dir_mid := terrain._scheduled_cut_fill_direction(1605.0, zone_3_section)
+	var dir_end := terrain._scheduled_cut_fill_direction(1620.0, zone_3_section)
 	if not (is_equal_approx(dir_start, -1.0) and absf(dir_mid) < 0.001 and is_equal_approx(dir_end, 1.0)):
-		_fail("Zone 1 drainage reversal is not active in the actual scheduled section.")
+		_fail("Zone 3 serpentine drainage reversal is not active in the actual scheduled section.")
 		return
+	var zone_1_probe := {"zone_id": 1, "drainage_sign": 1.0}
+	var zone_2_probe := {"zone_id": 2, "drainage_sign": -1.0}
+	for north_sample in [{"station": 1422.5, "expected": 1.0}, {"station": 1432.59, "expected": 0.0}, {"station": 1442.68, "expected": -1.0}]:
+		var north_station := float(north_sample.station)
+		var north_a := terrain._scheduled_cut_fill_direction(north_station, zone_1_probe)
+		var north_b := terrain._scheduled_cut_fill_direction(north_station, zone_2_probe)
+		if absf(north_a - north_b) > 0.0001 or absf(north_a - float(north_sample.expected)) > 0.001:
+			_fail("North approach drainage reversal is not continuous across overlapping zones at %.2f m." % north_station)
+			return
 
 	# Rock must be painted only on sufficiently deep, steep excavation faces.
 	var fill_rock_mask := terrain._cut_face_stone_mask(0.0, 1.0, 1.0)
@@ -123,10 +134,8 @@ func _run() -> void:
 
 	var samples: Array[Dictionary] = []
 	var max_centerline_delta_m := 0.0
-	# Measure the road cross-section in the exact stabilized corner frame used
-	# by RoadBuilder. A raw route tangent cuts across the miter at tight bends
-	# and reports a false local-profile spike on the adjacent terrain triangles.
-	var route_corner_frames := RoadBuilder._build_route_corner_frames(route)
+	# Measure road cross-sections using the same symmetric 1 m tangent window
+	# as the production asphalt mesh; do not add a separate corner rotation.
 	var station := 0.0
 	while station <= route_length + 0.001:
 		var center := _sample_route_at_distance(route, station)
@@ -135,7 +144,6 @@ func _run() -> void:
 		var centerline_delta := center_final_height - center_base_height
 		max_centerline_delta_m = maxf(max_centerline_delta_m, absf(centerline_delta))
 		var tangent := _route_tangent(route, station)
-		tangent = RoadBuilder._apply_corner_frame(tangent, station, route_corner_frames)
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
 		var raw_heights := PackedFloat32Array()
 		var final_heights := PackedFloat32Array()
@@ -265,7 +273,7 @@ func _run() -> void:
 		"centerline_grade_delta_tolerance_deg": 0.03,
 		"crossfall_correction_contract": {
 			"new_residual_sections_above_10_deg": required_sections.keys(),
-			"zone_1_drainage_reversal_m": [1550.0, 1630.0],
+			"zone_3_drainage_reversal_m": [1590.0, 1620.0],
 			"centerline_profile_preserved": max_centerline_delta_m <= 0.01,
 			"centerline_longitudinal_grade_preserved": max_centerline_grade_delta_20m_deg <= 0.03 and max_centerline_grade_delta_40m_deg <= 0.03
 		},
