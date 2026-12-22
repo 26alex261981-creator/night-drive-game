@@ -142,6 +142,10 @@ func _run() -> void:
 
 	var samples: Array[Dictionary] = []
 	var max_centerline_delta_m := 0.0
+	# Measure the road cross-section in the exact stabilized corner frame used
+	# by RoadBuilder. A raw route tangent cuts across the miter at tight bends
+	# and reports a false local-profile spike on the adjacent terrain triangles.
+	var route_corner_frames := RoadBuilder._build_route_corner_frames(route)
 	var station := 0.0
 	while station <= route_length + 0.001:
 		var center := _sample_route_at_distance(route, station)
@@ -150,6 +154,7 @@ func _run() -> void:
 		var centerline_delta := center_final_height - center_base_height
 		max_centerline_delta_m = maxf(max_centerline_delta_m, absf(centerline_delta))
 		var tangent := _route_tangent(route, station)
+		tangent = RoadBuilder._apply_corner_frame(tangent, station, route_corner_frames)
 		var side := Vector3(-tangent.z, 0.0, tangent.x)
 		var raw_heights := PackedFloat32Array()
 		var final_heights := PackedFloat32Array()
