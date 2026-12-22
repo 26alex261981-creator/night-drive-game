@@ -54,6 +54,9 @@ func _run() -> void:
 		_fail("Offline DEM build failed: " + str(build_result.get("error", "unknown")))
 		return
 
+	if not _validate_schedule_against_production(terrain, _route_length(route)):
+		return
+
 	var station_rows: Array[Dictionary] = []
 	var zone_summaries: Array[Dictionary] = []
 	var total_cut_volume_proxy := 0.0
@@ -147,6 +150,64 @@ func _run() -> void:
 	file.close()
 	print("EARTHWORK SURVEY PASS: %d station cross-sections; read-only; report %s." % [station_rows.size(), REPORT_PATH])
 	quit(0)
+
+func _validate_schedule_against_production(terrain: TerrainBuilder, route_length: float) -> bool:
+	if ZONES.size() != terrain._factory_cut_fill_sections.size():
+		_fail("Earthwork survey zone count does not match the production correction schedule.")
+		return false
+	for zone in ZONES:
+		var matching_section: Dictionary = {}
+		for section in terrain._factory_cut_fill_sections:
+			if int(section.get("zone_id", 0)) == int(zone.id):
+				matching_section = section
+				break
+		if matching_section.is_empty():
+			_fail("Production correction zone %d is missing from the earthwork survey." % int(zone.id))
+			return false
+		if (
+			absf(float(matching_section.start) - float(zone.start)) > 0.02 or
+			absf(float(matching_section.end) - float(zone.end)) > 0.02 or
+			absf(float(matching_section.fade) - float(zone.transition_in)) > 0.02 or
+			absf(float(matching_section.fade) - float(zone.transition_out)) > 0.02 or
+			absf(float(matching_section.drainage_sign) - float(zone.direction_sign)) > 0.001
+		):
+			_fail("Survey bounds, fade or drainage sign differ from production for zone %d." % int(zone.id))
+			return false
+
+	# Compare active-zone choice and fade strength at 5 m intervals along the
+	# entire route, including every overlap and both drainage-reversal tie-ins.
+	var sample_count := int(floor(route_length / STATION_STEP_M))
+	for sample_index in range(sample_count + 1):
+		var station := float(sample_index) * STATION_STEP_M
+		var survey_selection := _active_zone_schedule(station)
+		var production_section: Dictionary = {}
+		var production_weight := 0.0
+		for section in terrain._factory_cut_fill_sections:
+			var section_start := float(section.start)
+			var section_end := float(section.end)
+			var section_fade := float(section.fade)
+			if station < section_start - section_fade or station > section_end + section_fade:
+				continue
+			var start_weight := _smooth5(clampf(
+				(station - (section_start - section_fade)) / maxf(section_fade, 0.001), 0.0, 1.0
+			))
+			var end_weight := _smooth5(clampf(
+				((section_end + section_fade) - station) / maxf(section_fade, 0.001), 0.0, 1.0
+			))
+			var weight := minf(start_weight, end_weight)
+			if weight > production_weight:
+				production_weight = weight
+				production_section = section
+		var survey_section: Dictionary = survey_selection.section
+		if (
+			absf(float(survey_selection.weight) - production_weight) > 0.0001 or
+			int(survey_section.get("zone_id", 0)) != int(production_section.get("zone_id", 0))
+		):
+			_fail("Earthwork survey active-zone selection differs from production at %.1f m." % station)
+			return false
+	print("EARTHWORK SCHEDULE MATCH: %d zones and %d full-route station checks match production bounds, fades, overlap selection and drainage signs." % [ZONES.size(), sample_count + 1])
+	return true
+
 
 func _sample_station(route: PackedVector3Array, terrain: TerrainBuilder, station: float, zone: Dictionary) -> Dictionary:
 	var center := _sample_route_at_distance(route, station)
