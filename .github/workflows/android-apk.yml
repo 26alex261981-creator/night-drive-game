@@ -155,7 +155,7 @@ jobs:
                   }
               }
           """
-          if "useModule(\\"org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.21\\")" not in content:
+          if 'useModule("org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.21")' not in content:
               content = content.replace(needle, rule, 1)
           path.write_text(content)
           print("Configured Kotlin 2.1.21 direct module mapping and Maven Central mirror.")
