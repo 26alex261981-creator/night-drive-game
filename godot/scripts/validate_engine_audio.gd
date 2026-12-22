@@ -89,3 +89,5 @@ func _run_audio_checks() -> void:
 func _fail(message: String) -> void:
 	push_error("AUDIO ONLY VALIDATION FAILED: " + message)
 	quit(1)
+
+# Audio-only APK build trigger; no track or vehicle-physics changes.
