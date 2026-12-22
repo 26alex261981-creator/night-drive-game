@@ -719,6 +719,14 @@ func _run_checks() -> void:
 	var expected_road_collider := race.get_node_or_null("CanonicalRoadCenterline_Collision")
 	var road_probe_count := 0
 	var road_probe_stride := maxi(1, int(road_route_for_probe.size() / 40))
+	# Match RoadBuilder's stabilized corner frame; a raw route tangent can point
+	# across the inside/outside of a tight bend and falsely report terrain coverage.
+	var road_probe_corner_frames := RoadBuilder._build_route_corner_frames(road_route_for_probe)
+	var road_probe_stations := PackedFloat32Array()
+	road_probe_stations.resize(road_route_for_probe.size())
+	for station_index in range(1, road_route_for_probe.size()):
+		var station_delta := road_route_for_probe[station_index] - road_route_for_probe[station_index - 1]
+		road_probe_stations[station_index] = road_probe_stations[station_index - 1] + Vector2(station_delta.x, station_delta.z).length()
 	for route_probe_index in range(0, road_route_for_probe.size() - 1, road_probe_stride):
 		var road_probe := road_route_for_probe[route_probe_index].lerp(road_route_for_probe[route_probe_index + 1], 0.5)
 		var tangent_before: Vector3 = road_route_for_probe[maxi(route_probe_index - 1, 0)]
@@ -727,6 +735,8 @@ func _run_checks() -> void:
 		route_tangent.y = 0.0
 		if route_tangent.length_squared() < 0.0001:
 			continue
+		var probe_station := (road_probe_stations[route_probe_index] + road_probe_stations[route_probe_index + 1]) * 0.5
+		route_tangent = RoadBuilder._apply_corner_frame(route_tangent.normalized(), probe_station, road_probe_corner_frames)
 		var road_side := Vector3(-route_tangent.z, 0.0, route_tangent.x).normalized()
 		# Probe both wheel tracks as well as the centre: the widened collision
 		# surface must cover the complete 6 m carriageway, not just its centre.
