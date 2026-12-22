@@ -519,7 +519,7 @@ func _setup_engine_audio() -> void:
 	engine_stream.loop_offset = 0.0
 
 	# Respect the user's Master bus volume and mute setting.
-	_engine_audio_base_volume_db = -2.0 if not ai_controlled else -5.0
+	_engine_audio_base_volume_db = -3.0 if not ai_controlled else -6.0
 	if ai_controlled:
 		# Native Godot 3D audio supplies panning and distance attenuation.
 		# The rival is audible nearby, grows quieter with distance, and is
@@ -532,6 +532,7 @@ func _setup_engine_audio() -> void:
 		_engine_audio_player.volume_db = _engine_audio_base_volume_db
 		_engine_audio_player.unit_size = 12.0
 		_engine_audio_player.max_distance = 80.0
+		_engine_audio_player.max_db = 0.0
 		_engine_audio_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		_engine_audio_player.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 		_engine_audio_player.max_polyphony = 1
@@ -580,7 +581,7 @@ func _process(delta: float) -> void:
 		1.0
 	)
 	var engine_pitch := lerpf(0.92, 1.48, rpm_factor)
-	var load_gain_db := 2.0 * clampf(throttle_input, 0.0, 1.0)
+	var load_gain_db := 1.0 * clampf(throttle_input, 0.0, 1.0)
 	var engine_volume := _engine_audio_base_volume_db + load_gain_db
 
 	if is_instance_valid(_engine_audio_player):
