@@ -86,14 +86,20 @@ func _run() -> void:
 			print("CROSSFALL V2: sampled %.0f / %.1f route metres." % [station, route_length])
 
 	var crossfall_intervals := _extract_intervals(samples, "raw_crossfall_abs_deg", "raw_crossfall_signed_deg", "final_crossfall_abs_deg", CROSS_SLOPE_LIMIT_DEG)
+	var remaining_intervals := _extract_intervals(samples, "final_crossfall_abs_deg", "final_crossfall_signed_deg", "", CROSS_SLOPE_LIMIT_DEG)
 	var local_profile_intervals := _extract_intervals(samples, "raw_local_max_deg", "raw_crossfall_signed_deg", "final_local_max_deg", CROSS_SLOPE_LIMIT_DEG)
+	var final_local_profile_intervals := _extract_intervals(samples, "final_local_max_deg", "final_crossfall_signed_deg", "", CROSS_SLOPE_LIMIT_DEG)
 	var longitudinal_intervals := _extract_intervals(samples, "longitudinal_abs_deg", "longitudinal_signed_deg", "", CROSS_SLOPE_LIMIT_DEG)
-	var envelopes := _build_transition_envelopes(crossfall_intervals, route_length)
+	# Work zones are planned only for crossfall that remains >10 degrees on the
+	# currently rendered terrain. The raw intervals remain a separate baseline.
+	var envelopes := _build_transition_envelopes(remaining_intervals, route_length)
 	var merged_envelopes := _merge_envelopes(envelopes)
 	var raw_total := _sum_interval_lengths(crossfall_intervals)
+	var remaining_total := _sum_interval_lengths(remaining_intervals)
 	var transition_total := _sum_interval_lengths(merged_envelopes)
 	var longitudinal_total := _sum_interval_lengths(longitudinal_intervals)
 	var local_total := _sum_interval_lengths(local_profile_intervals)
+	var final_local_total := _sum_interval_lengths(final_local_profile_intervals)
 	var raw_max := _maximum_sample(samples, "raw_crossfall_abs_deg")
 	var final_max := _maximum_sample(samples, "final_crossfall_abs_deg")
 	var local_max := _maximum_sample(samples, "raw_local_max_deg")
@@ -113,16 +119,20 @@ func _run() -> void:
 		"transition_rate_limit_percent_points_per_m": MAX_CROSS_SLOPE_CHANGE_PERCENT_PER_M,
 		"factory_reference_m": [FACTORY_REFERENCE_START_M, FACTORY_REFERENCE_END_M],
 		"raw_crossfall_over_10_intervals": crossfall_intervals,
+		"remaining_final_crossfall_over_10_intervals": remaining_intervals,
 		"raw_local_profile_over_10_intervals": local_profile_intervals,
+		"remaining_final_local_profile_over_10_intervals": final_local_profile_intervals,
 		"raw_longitudinal_over_10_intervals_not_for_correction": longitudinal_intervals,
 		"transition_envelopes": envelopes,
 		"merged_engineering_work_zones": merged_envelopes,
 		"direction_reversal_stations_m": direction_reversals,
 		"summary": {
 			"raw_crossfall_over_10_m": raw_total,
+			"remaining_final_crossfall_over_10_m": remaining_total,
 			"proposed_work_zone_m_including_transitions": transition_total,
 			"raw_longitudinal_over_10_m_report_only": longitudinal_total,
-			"local_profile_over_10_m_report_only": local_total,
+			"raw_local_profile_over_10_m_report_only": local_total,
+			"remaining_final_local_profile_over_10_m_review_only": final_local_total,
 			"raw_crossfall_peak_deg": raw_max.value,
 			"raw_crossfall_peak_station_m": raw_max.station,
 			"current_final_crossfall_peak_deg": final_max.value,
@@ -143,9 +153,10 @@ func _run() -> void:
 	file.close()
 
 	print("CROSSFALL V2 SUMMARY: route %.1f m; stations %d; raw crossfall >10 deg %.2f m in %d intervals." % [route_length, samples.size(), raw_total, crossfall_intervals.size()])
+	print("CROSSFALL V2 REMAINING: final surface >10 deg %.2f m in %d intervals." % [remaining_total, remaining_intervals.size()])
 	print("CROSSFALL V2 WORK PLAN: %.2f m total envelope including transitions, grouped into %d work zones." % [transition_total, merged_envelopes.size()])
 	print("CROSSFALL V2 LONGITUDINAL: >10 deg %.2f m in %d intervals (report only; no correction)." % [longitudinal_total, longitudinal_intervals.size()])
-	print("CROSSFALL V2 LOCAL PROFILE: adjacent lateral faces >10 deg %.2f m in %d intervals (separate surface-shape review)." % [local_total, local_profile_intervals.size()])
+	print("CROSSFALL V2 LOCAL PROFILE: raw adjacent lateral faces >10 deg %.2f m in %d intervals; current final surface %.2f m in %d intervals (separate surface-shape review)." % [local_total, local_profile_intervals.size(), final_local_total, final_local_profile_intervals.size()])
 	print("CROSSFALL V2 PEAKS: raw crossfall %.2f deg at %.1f m; current final %.2f deg at %.1f m; local %.2f deg at %.1f m; longitudinal %.2f deg at %.1f m." % [
 		raw_max.value, raw_max.station, final_max.value, final_max.station,
 		local_max.value, local_max.station, longitudinal_max.value, longitudinal_max.station
