@@ -82,6 +82,7 @@ var _factory_cut_fill_corner_stations := PackedFloat32Array()
 var _factory_cut_fill_corner_positions := PackedVector3Array()
 var _factory_cut_fill_corner_tangents := PackedVector3Array()
 var _factory_cut_fill_corner_vertex_indices := PackedInt32Array()
+var _factory_cut_fill_corner_indices_by_segment: Dictionary = {}
 var _factory_cut_fill_refined_heights: Dictionary = {}
 var _factory_cut_fill_min_x := INF
 var _factory_cut_fill_max_x := -INF
@@ -328,6 +329,7 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 	_factory_cut_fill_corner_positions.clear()
 	_factory_cut_fill_corner_tangents.clear()
 	_factory_cut_fill_corner_vertex_indices.clear()
+	_factory_cut_fill_corner_indices_by_segment.clear()
 	if route_points.size() < 2:
 		return
 
@@ -360,6 +362,17 @@ func _configure_factory_cut_fill(route_points: PackedVector3Array) -> void:
 		indexed_route_distance += route_segment_length
 
 	_configure_factory_cut_fill_corner_frames(route_points)
+	# The query only needs corners within one route segment of the nearest
+	# segment. Index those few corners once instead of scanning every sharp
+	# route vertex for each of the 1.5M refined terrain samples.
+	for corner_index in range(_factory_cut_fill_corner_vertex_indices.size()):
+		var corner_vertex_index := _factory_cut_fill_corner_vertex_indices[corner_index]
+		var first_segment := maxi(0, corner_vertex_index - 1)
+		var last_segment := mini(_factory_cut_fill_segment_starts.size() - 1, corner_vertex_index + 1)
+		for segment_index in range(first_segment, last_segment + 1):
+			var corner_bucket: Array = _factory_cut_fill_corner_indices_by_segment.get(segment_index, [])
+			corner_bucket.append(corner_index)
+			_factory_cut_fill_corner_indices_by_segment[segment_index] = corner_bucket
 
 	# One continuous route surface: all scheduled correction intervals use the same
 	# cross-section function, fade logic, terrain sampler and refinement mesh.
@@ -637,9 +650,9 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 	# station/center to that vertex through the road-width overlap.
 	var corner_weight := 0.0
 	var selected_corner := -1
-	for corner_index in range(_factory_cut_fill_corner_stations.size()):
-		if abs(_factory_cut_fill_corner_vertex_indices[corner_index] - nearest_segment_index) > 1:
-			continue
+	var nearby_corner_indices: Array = _factory_cut_fill_corner_indices_by_segment.get(nearest_segment_index, [])
+	for corner_index_value in nearby_corner_indices:
+		var corner_index := int(corner_index_value)
 		var corner_position := _factory_cut_fill_corner_positions[corner_index]
 		var corner_distance := Vector2(
 			local_position.x - corner_position.x,
@@ -667,7 +680,9 @@ func _factory_cut_fill_height(local_position: Vector3, base_height: float) -> fl
 		var section_start := float(section.start)
 		var section_end := float(section.end)
 		var section_fade := float(section.fade)
-		if nearest_route_distance < section_start - section_fade or nearest_route_distance > section_end + section_fade:
+		if nearest_route_distance < section_start - section_fade:
+			break
+		if nearest_route_distance > section_end + section_fade:
 			continue
 		var start_weight := _quintic_smootherstep(
 			(nearest_route_distance - (section_start - section_fade)) / maxf(section_fade, 0.001)
@@ -1237,10 +1252,10 @@ func _create_mesh(parent: Node) -> MeshInstance3D:
 			for sub_column in range(row_width):
 				var sample_index := sub_row * row_width + sub_column
 				var local_position := vertices[refined_base + sample_index]
-				var west := _refined_grid_neighbor_height(column, row, sub_column - 1, sub_row, local_position + Vector3.LEFT * cell_step_x)
-				var east := _refined_grid_neighbor_height(column, row, sub_column + 1, sub_row, local_position + Vector3.RIGHT * cell_step_x)
-				var north := _refined_grid_neighbor_height(column, row, sub_column, sub_row - 1, local_position + Vector3.FORWARD * cell_step_z)
-				var south := _refined_grid_neighbor_height(column, row, sub_column, sub_row + 1, local_position + Vector3.BACK * cell_step_z)
+				var west := refined_heights[sample_index - 1] if sub_column > 0 else _refined_grid_neighbor_height(column, row, sub_column - 1, sub_row, local_position + Vector3.LEFT * cell_step_x)
+				var east := refined_heights[sample_index + 1] if sub_column < CROSSFALL_CELL_SUBDIVISIONS else _refined_grid_neighbor_height(column, row, sub_column + 1, sub_row, local_position + Vector3.RIGHT * cell_step_x)
+				var north := refined_heights[sample_index - row_width] if sub_row > 0 else _refined_grid_neighbor_height(column, row, sub_column, sub_row - 1, local_position + Vector3.FORWARD * cell_step_z)
+				var south := refined_heights[sample_index + row_width] if sub_row < CROSSFALL_CELL_SUBDIVISIONS else _refined_grid_neighbor_height(column, row, sub_column, sub_row + 1, local_position + Vector3.BACK * cell_step_z)
 				var dx := (east - west) / maxf(2.0 * cell_step_x, 0.001)
 				var dz := (south - north) / maxf(2.0 * cell_step_z, 0.001)
 				var slope := Vector2(dx, dz).length()
