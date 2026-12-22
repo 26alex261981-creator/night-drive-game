@@ -729,13 +729,21 @@ func _run_checks() -> void:
 		road_probe_stations[station_index] = road_probe_stations[station_index - 1] + Vector2(station_delta.x, station_delta.z).length()
 	for route_probe_index in range(0, road_route_for_probe.size() - 1, road_probe_stride):
 		var road_probe := road_route_for_probe[route_probe_index].lerp(road_route_for_probe[route_probe_index + 1], 0.5)
-		var tangent_before: Vector3 = road_route_for_probe[maxi(route_probe_index - 1, 0)]
-		var tangent_after: Vector3 = road_route_for_probe[mini(route_probe_index + 1, road_route_for_probe.size() - 1)]
+		var probe_station := (road_probe_stations[route_probe_index] + road_probe_stations[route_probe_index + 1]) * 0.5
+		# Match RoadBuilder's actual symmetric +/-1 m tangent window at the
+		# midpoint station. Using route vertices +/-1 index spans two uneven
+		# source segments and can move a wheel-track probe across the road edge
+		# on tightly sampled bends, falsely reporting a shoulder hit.
+		var tangent_before := _sample_route_at_distance(
+			road_route_for_probe, maxf(0.0, probe_station - 1.0)
+		)
+		var tangent_after := _sample_route_at_distance(
+			road_route_for_probe, minf(road_probe_stations[road_probe_stations.size() - 1], probe_station + 1.0)
+		)
 		var route_tangent := tangent_after - tangent_before
 		route_tangent.y = 0.0
 		if route_tangent.length_squared() < 0.0001:
 			continue
-		var probe_station := (road_probe_stations[route_probe_index] + road_probe_stations[route_probe_index + 1]) * 0.5
 		route_tangent = RoadBuilder._apply_corner_frame(route_tangent.normalized(), probe_station, road_probe_corner_frames)
 		var road_side := Vector3(-route_tangent.z, 0.0, route_tangent.x).normalized()
 		# Probe both wheel tracks as well as the centre: the widened collision
