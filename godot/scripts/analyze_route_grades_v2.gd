@@ -232,7 +232,6 @@ func _run() -> void:
 		if sample_station >= 1430.0 and sample_station <= 1442.0:
 			north_relief_raw_crossfall_peak = maxf(north_relief_raw_crossfall_peak, float(sample.raw_crossfall_abs_deg))
 			north_relief_raw_local_peak = maxf(north_relief_raw_local_peak, float(sample.raw_local_max_deg))
-		var sample_station := float(sample.station_m)
 		if sample_station >= 1595.0 and sample_station <= 1624.0:
 			corner_relief_raw_crossfall_peak = maxf(corner_relief_raw_crossfall_peak, float(sample.raw_crossfall_abs_deg))
 			corner_relief_raw_local_peak = maxf(corner_relief_raw_local_peak, float(sample.raw_local_max_deg))
