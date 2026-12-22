@@ -23,7 +23,7 @@ const GRADE_SMOOTHING_LATERAL_FULL_M := 6.0
 const GRADE_SMOOTHING_LATERAL_FADE_M := 20.0
 
 # Unified route-wide crossfall correction parameters. Station intervals below schedule where surveyed crossfall needs correction; they are not separate road segments.
-const CROSSFALL_ROAD_HALF_WIDTH_M := 4.25
+const CROSSFALL_ROAD_HALF_WIDTH_M := 3.0
 const CROSSFALL_OUTER_BLEND_WIDTH_M := 18.0
 const CROSSFALL_TARGET_RATIO := 0.02
 const CROSSFALL_CELL_SUBDIVISIONS := 32
