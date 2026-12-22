@@ -15,12 +15,12 @@ const ROCK_CANDIDATE_SLOPE_DEG := 32.0
 const MIN_CUT_FOR_FACE_M := 0.75
 const REPORT_PATH := "res://crossfall_earthwork_report.json"
 const ZONES := [
-	{"id": 1, "start": 1372.68, "end": 1714.39, "transition_in": 70.0, "transition_out": 50.0},
-	{"id": 2, "start": 1790.38, "end": 1894.73, "in": 45.0, "out": 45.0},
-	{"id": 3, "start": 1907.70, "end": 2631.19, "in": 60.0, "out": 90.0},
-	{"id": 4, "start": 3314.13, "end": 3494.28, "in": 65.0, "out": 65.0},
-	{"id": 5, "start": 4012.01, "end": 4395.61, "in": 59.58, "out": 65.0},
-	{"id": 6, "start": 4456.40, "end": 4660.67, "in": 95.0, "out": 72.43}
+	{"id": 1, "start": 1372.68, "end": 1714.39, "transition_in": 70.0, "transition_out": 50.0, "direction_segments": [{"start": 1372.68, "end": 1600.0, "sign": -1}, {"start": 1600.0, "end": 1714.39, "sign": 1}], "direction_transition": {"start": 1590.0, "end": 1620.0, "from_sign": -1, "to_sign": 1}},
+	{"id": 2, "start": 1790.38, "end": 1894.73, "in": 45.0, "out": 45.0, "direction_sign": -1},
+	{"id": 3, "start": 1907.70, "end": 2631.19, "in": 60.0, "out": 90.0, "direction_sign": -1},
+	{"id": 4, "start": 3314.13, "end": 3494.28, "in": 65.0, "out": 65.0, "direction_sign": -1},
+	{"id": 5, "start": 4012.01, "end": 4395.61, "in": 59.58, "out": 65.0, "direction_sign": 1},
+	{"id": 6, "start": 4456.40, "end": 4660.67, "in": 95.0, "out": 72.43, "direction_sign": 1}
 ]
 
 func _initialize() -> void:
