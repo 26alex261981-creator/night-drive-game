@@ -23,6 +23,7 @@
 - Предыдущий HEAD `main` сохранён в `archive/main-pre-1301-reset-2026-12-23`.
 - Не выполнять merge/rebase/cherry-pick из архивных веток без прямого разрешения пользователя.
 - Текущая GitHub-интеграция не предоставляет безопасную операцию удаления branch refs. Не утверждать, что старые refs физически удалены.
+- Graphify Free индексирует только default branch. `main` синхронизирована с рабочей веткой; Graphify готов, snapshot `c7ad89927f462d6987182565ae86c71529d67527` (635 nodes / 994 edges). После этого snapshot менялись только документы, не игровой код.
 
 ## 3. Сохранность исходников
 - Не удалять и не перемещать исходные WAV, активные OGG, GLB, wrapper scenes, route/anchors/forks/projection, DEM, roads/buildings GeoJSON, route centerline, Godot scenes/scripts/addons и генераторы/валидаторы.
