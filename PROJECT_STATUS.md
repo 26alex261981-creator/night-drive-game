@@ -17,7 +17,7 @@
 - `main` выровнена с рабочей веткой и используется только как read-only зеркало для Graphify.
 - Старый HEAD main сохранён в `archive/main-pre-1301-reset-2026-12-23`.
 - Исторические refs сохранены в GitHub и перечислены в `archive/BRANCH_ARCHIVE_INDEX.md`; физически удалить refs доступные GitHub-инструменты не позволяют.
-- Graphify Free не индексирует произвольные named branches; переиндексация default branch `main`, совпадающей с рабочей веткой, запущена.
+- Graphify Free не индексирует произвольные named branches; `main` синхронизирована с рабочей веткой. Graphify готов: snapshot `c7ad89927f462d6987182565ae86c71529d67527`, 635 узлов / 994 связи. После snapshot менялась только документация, игровой код не менялся.
 
 ## Что было удалено
 Удалены только четыре точные дублирующие OGG-копии из корня `godot/`: `engine_idle_loop.ogg`, `engine_cruise_loop.ogg`, `engine_rev_loop.ogg`, `turbo_engine_loop.ogg`. Их Git blob SHA совпадали с файлами в `godot/audio/engines/library/`, а игровые скрипты/сцены используют пути к библиотеке. Исходные WAV и активные OGG сохранены.
