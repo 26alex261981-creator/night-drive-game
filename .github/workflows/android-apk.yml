@@ -300,7 +300,8 @@ jobs:
           test "$MIN_SDK" = "24"
           test "$TARGET_SDK" -ge 35
           test "$TARGET_SDK" -le 36
-          test "$VERSION_CODE" = "$GITHUB_RUN_NUMBER"
+          EXPECTED_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          test "$VERSION_CODE" = "$EXPECTED_VERSION_CODE"
           grep -q "native-code:.*arm64-v8a" godot/build/apk-badging.txt
           grep -q "native-code:.*armeabi-v7a" godot/build/apk-badging.txt
           "$BUILD_TOOLS/aapt" dump permissions "$APK" | tee godot/build/apk-permissions.txt
