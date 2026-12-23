@@ -170,8 +170,8 @@ func _build_torque_curve() -> void:
 func _release_engine_audio() -> void:
 	for player in _engine_audio_layer_players:
 		if is_instance_valid(player):
-			player.stop()
-			player.stream = null
+			player.call("stop")
+			player.set("stream", null)
 	_engine_audio_layer_players.clear()
 	_engine_audio_player = null
 	_engine_audio_global_player = null
