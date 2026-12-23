@@ -223,10 +223,10 @@ static func _build_tree_variant(species: String, variant: int, seed_value: int) 
 
 
 static func _build_pine_branches(trunk: SurfaceTool, foliage: SurfaceTool, sphere: SphereMesh, height: float, trunk_radius: float, rng: RandomNumberGenerator) -> void:
-	var tiers := rng.randi_range(6, 8)
+	var tiers := rng.randi_range(5, 6)
 	for tier in range(tiers):
 		var vertical := 0.25 + float(tier) / float(tiers) * 0.63
-		var branch_count := rng.randi_range(4, 6)
+		var branch_count := rng.randi_range(4, 5)
 		var branch_length := height * (0.25 - vertical * 0.105) * rng.randf_range(0.86, 1.14)
 		for branch_index in range(branch_count):
 			var angle := TAU * float(branch_index) / float(branch_count) + float(tier) * 0.57 + rng.randf_range(-0.16, 0.16)
@@ -234,11 +234,11 @@ static func _build_pine_branches(trunk: SurfaceTool, foliage: SurfaceTool, spher
 			var start := Vector3(cos(angle) * trunk_radius * 0.42, height * vertical, sin(angle) * trunk_radius * 0.42)
 			var finish := start + direction * branch_length + Vector3.UP * (branch_length * 0.10)
 			_add_tapered_tube(trunk, start, finish, trunk_radius * 0.16, trunk_radius * 0.035, 5)
-			for cluster_index in range(3):
-				var along := 0.36 + float(cluster_index) * 0.25
+			for cluster_index in range(2):
+				var along := 0.44 + float(cluster_index) * 0.34
 				var center := start.lerp(finish, along)
-				var cluster_scale := branch_length * (0.17 - float(cluster_index) * 0.025)
-				var cluster_center := center + Vector3.UP * (0.08 + float(cluster_index) * 0.025)
+				var cluster_scale := branch_length * (0.19 - float(cluster_index) * 0.035)
+				var cluster_center := center + Vector3.UP * (0.06 + float(cluster_index) * 0.02)
 				_append_ellipsoid(foliage, sphere, cluster_center, Vector3(cluster_scale * 0.78, cluster_scale * 0.62, cluster_scale * 0.78), angle)
 		# A small, irregular leader tuft breaks the perfectly conical top.
 		if tier == tiers - 1:
