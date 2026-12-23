@@ -1,3 +1,4 @@
 Approved audio-only APK build trigger.
 Source branch: audio/fix-ogg-engine-runtime-2026-12-22
 Rebuild with monotonic Android versionCode fix (1289+).
+APK rebuild after monotonic versionCode validation correction; audio-only scope unchanged.
