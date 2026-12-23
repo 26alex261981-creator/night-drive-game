@@ -58,8 +58,10 @@ try:
             if n.startswith("assets/.godot/imported/") and n.endswith(".oggvorbisstr")
         ]
         for stem, label in [
-            ("subaru_levorg_engine_loop.ogg-", "Subaru recorded engine OGG loop"),
-            ("honda_crz_engine_loop.ogg-", "Honda recorded engine OGG loop"),
+            ("idle.ogg-", "Shared idle engine OGG layer"),
+            ("cruise.ogg-", "Shared cruise engine OGG layer"),
+            ("high_revs.ogg-", "Shared high-revs engine OGG layer"),
+            ("turbo.ogg-", "Subaru turbo engine OGG layer"),
         ]:
             matches = [n for n in imported_audio if PurePosixPath(n).name.startswith(stem)]
             if len(matches) != 1:
