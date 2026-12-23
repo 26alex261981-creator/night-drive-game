@@ -8,6 +8,7 @@ const ROAD_CONTEXT_CORRIDOR_RADIUS_M := 350.0
 const ROAD_CONTEXT_GRID_CELL_M := 100.0
 const ROAD_CONTEXT_SAMPLE_SPACING_M := 10.0
 const ROAD_BUILDER := preload("res://scripts/road_builder.gd")
+const TREE_GENERATOR := preload("res://scripts/tree_generator.gd")
 const ROAD_WIDTHS := {
 	"primary": 5.4,
 	"secondary": 4.6,
@@ -396,9 +397,7 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 		var mesh_instance := MeshInstance3D.new()
 		mesh_instance.name = "OfflineOSMBuildings"
 		mesh_instance.mesh = surface.commit()
-		var material := StandardMaterial3D.new()
-		material.vertex_color_use_as_albedo = true
-		var facade_texture := _create_detail_texture(3501, Color(0.76, 0.73, 0.67), Color(1.0, 0.98, 0.92), false)
+		var material := StandardMaterial3D.new()		material.vertex_color_use_as_albedo = true		var facade_texture := _create_detail_texture(3501, Color(0.76, 0.73, 0.67), Color(1.0, 0.98, 0.92), false)
 		material.albedo_texture = facade_texture
 		material.normal_enabled = true
 		material.normal_texture = _create_normal_map_from_texture(facade_texture, 0.85)
@@ -466,185 +465,7 @@ static func _add_colored_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: V
 
 
 static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, building_clearance: Dictionary) -> int:
-	if route_points.size() < 2:
-		return 0
-	var total := 0.0
-	for i in range(route_points.size() - 1):
-		total += Vector2(route_points[i + 1].x - route_points[i].x, route_points[i + 1].z - route_points[i].z).length()
-	if total < 100.0:
-		return 0
-	var route_distance_lookup := _build_route_distance_lookup(route_points)
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 20261218
-	var trunk_source := CylinderMesh.new()
-	trunk_source.top_radius = 0.12
-	trunk_source.bottom_radius = 0.22
-	trunk_source.height = 2.8
-	trunk_source.radial_segments = 16
-	var trunk_mesh := _create_rooted_tree_trunk_mesh(trunk_source)
-	var crown_source := SphereMesh.new()
-	crown_source.radius = 1.0
-	crown_source.height = 2.0
-	crown_source.radial_segments = 24
-	crown_source.rings = 16
-	# Bake several overlapping lobes into one shared broadleaf crown mesh.
-	var crown_mesh := _create_broadleaf_canopy_mesh(crown_source)
-	# Three overlapping foliage tiers give conifers a layered, branch-like silhouette.
-	var pine_mesh := _create_layered_conifer_mesh()
-
-	var trunk_transforms: Array[Transform3D] = []
-	var crown_transforms: Array[Transform3D] = []
-	var pine_transforms: Array[Transform3D] = []
-
-	var distance := 13.0
-	var vegetation_yield_distance := distance
-	var road_overlap_tree_candidates := 0
-	while distance < total - 12.0:
-		if distance - vegetation_yield_distance >= 120.0:
-			vegetation_yield_distance = distance
-			await parent.get_tree().process_frame
-		var point := _sample_route_distance(route_points, route_distance_lookup, distance)
-		var tangent := _route_tangent_at(route_points, route_distance_lookup, distance, total)
-		if tangent.length_squared() > 0.001:
-			var side := Vector3(-tangent.z, 0.0, tangent.x)
-			# Forest density changes in broad, deterministic bands: dense stands,
-			# thinner transition zones and occasional clearings along the route.
-			var cluster_phase := fposmod(distance + 37.0, 170.0)
-			var forest_density := 0.96 if cluster_phase < 46.0 else (0.72 if cluster_phase < 91.0 else (0.44 if cluster_phase < 116.0 else (0.14 if cluster_phase < 139.0 else 0.68)))
-			for sign_value in [-1.0, 1.0]:
-				if rng.randf() < forest_density:
-					var offset := rng.randf_range(20.0, 46.0) if cluster_phase < 46.0 else rng.randf_range(25.0, 62.0)
-					var position: Vector3 = point + side * float(sign_value) * offset
-					# A roadside tree offset from the local tangent can still land on
-					# another leg of a tight serpentine/hairpin. Check against the full
-					# canonical road polyline, not only the route station at this sample.
-					var nearest_road_distance := _distance_to_route_centerline_xz(position, route_points)
-					if nearest_road_distance < 7.5:
-						road_overlap_tree_candidates += 1
-						print("VEGETATION ROAD OVERLAP FILTER: skipped tree at route station %.1fm; nearest road centerline %.2fm." % [distance, nearest_road_distance])
-						continue
-					if _is_near_building_footprint(position, building_clearance, 5.0):
-						continue
-					if terrain.slope_for_local_position(position) > 0.62:
-						continue
-					position.y = terrain.height_for_local_position(position)
-					# A weighted age profile creates young understorey trees, a broad
-					# middle canopy, and occasional mature trees instead of uniform sizing.
-					var age_roll := rng.randf()
-					var growth_scale := rng.randf_range(0.72, 0.88) if age_roll < 0.18 else (rng.randf_range(1.12, 1.30) if age_roll > 0.82 else rng.randf_range(0.90, 1.10))
-					var trunk_height := rng.randf_range(2.4, 3.8) * growth_scale
-					var crown_scale := rng.randf_range(2.1, 3.5) * growth_scale
-					var angle := rng.randf_range(0.0, TAU)
-					var scale_xz := rng.randf_range(0.78, 1.18) * growth_scale
-					var trunk_basis := Basis(Vector3.UP, angle).scaled(Vector3(scale_xz, trunk_height / 2.8, scale_xz))
-					var crown_basis := Basis(Vector3.UP, angle).scaled(Vector3(crown_scale, crown_scale * rng.randf_range(0.82, 1.18), crown_scale))
-					trunk_transforms.append(Transform3D(trunk_basis, position + Vector3.UP * (trunk_height * 0.5)))
-					if rng.randf() < 0.34:
-						var pine_scale := rng.randf_range(0.85, 1.25) * growth_scale
-						var pine_basis := Basis(Vector3.UP, angle).scaled(Vector3(pine_scale, pine_scale, pine_scale))
-						pine_transforms.append(Transform3D(pine_basis, position + Vector3.UP * (trunk_height + 1.0)))
-					else:
-						crown_transforms.append(Transform3D(crown_basis, position + Vector3.UP * (trunk_height + crown_scale * 0.35)))
-		distance += rng.randf_range(15.0, 23.0)
-
-	var trunks := MeshInstance3D.new()
-	trunks.name = "RoadsideTreeTrunks"
-	trunks.mesh = _combine_transformed_mesh(trunk_mesh, trunk_transforms)
-	var tree_ground_positions := PackedVector3Array()
-	for tree_transform in trunk_transforms:
-		tree_ground_positions.append(Vector3(
-			tree_transform.origin.x,
-			tree_transform.origin.y - tree_transform.basis.y.length() * 1.4,
-			tree_transform.origin.z
-		))
-	trunks.set_meta("tree_count", trunk_transforms.size())
-	# Tree crowns stay visual; solid trunk capsules prevent driving through tree stems.
-	var tree_collision_root := StaticBody3D.new()
-	tree_collision_root.name = "RoadsideTreeTrunk_Collision"
-	tree_collision_root.collision_layer = 1
-	tree_collision_root.collision_mask = 3
-	tree_collision_root.add_to_group("Obstacle")
-	for tree_transform in trunk_transforms:
-		var trunk_collision := CollisionShape3D.new()
-		var trunk_shape := CylinderShape3D.new()
-		trunk_shape.radius = 0.19
-		trunk_shape.height = tree_transform.basis.y.length() * 2.8
-		trunk_collision.shape = trunk_shape
-		trunk_collision.position = tree_transform.origin
-		tree_collision_root.add_child(trunk_collision)
-	parent.add_child(tree_collision_root)
-	trunks.set_meta("tree_ground_positions", tree_ground_positions)
-	var bark := StandardMaterial3D.new()
-	bark.albedo_color = Color.WHITE
-	var bark_texture := _create_detail_texture(3101, Color(0.12, 0.075, 0.045), Color(0.42, 0.29, 0.17), true)
-	bark.albedo_texture = bark_texture
-	bark.normal_enabled = true
-	bark.normal_texture = _create_normal_map_from_texture(bark_texture, 1.8)
-	bark.normal_scale = 0.72
-	bark.roughness = 1.0
-	# Triplanar projection avoids stretched bark UVs on scaled trunks.
-	bark.uv1_triplanar = true
-	bark.uv1_scale = Vector3(0.72, 0.72, 0.72)
-	trunks.material_override = bark
-	parent.add_child(trunks)
-
-	# Split the already-combined canopy meshes into a few deterministic color groups.
-	# This adds forest depth without increasing per-tree draw calls.
-	var canopy_palette := [Color(0.13, 0.27, 0.11), Color(0.17, 0.33, 0.14), Color(0.21, 0.36, 0.16)]
-	for tint_index in range(canopy_palette.size()):
-		var group_transforms: Array[Transform3D] = []
-		for tree_index in range(crown_transforms.size()):
-			if tree_index % canopy_palette.size() == tint_index:
-				group_transforms.append(crown_transforms[tree_index])
-		if group_transforms.is_empty():
-			continue
-		var canopy_group := MeshInstance3D.new()
-		canopy_group.name = "RoadsideForestCanopies_%d" % tint_index
-		canopy_group.mesh = _combine_transformed_mesh(crown_mesh, group_transforms)
-		var leaves := StandardMaterial3D.new()
-		leaves.albedo_color = Color.WHITE
-		var leaf_texture := _create_detail_texture(3200 + tint_index,
-			canopy_palette[tint_index].darkened(0.30), canopy_palette[tint_index].lightened(0.48), false)
-		leaves.albedo_texture = leaf_texture
-		leaves.normal_enabled = true
-		leaves.normal_texture = _create_normal_map_from_texture(leaf_texture, 0.9)
-		leaves.normal_scale = 0.28
-		leaves.roughness = 1.0
-		# The baked multi-lobe canopy has no reliable UV unwrap; project leaf detail in 3D.
-		leaves.uv1_triplanar = true
-		leaves.uv1_scale = Vector3(0.48, 0.48, 0.48)
-		leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
-		canopy_group.material_override = leaves
-		parent.add_child(canopy_group)
-
-	var pine_palette := [Color(0.08, 0.20, 0.13), Color(0.12, 0.26, 0.16)]
-	for tint_index in range(pine_palette.size()):
-		var pine_group_transforms: Array[Transform3D] = []
-		for tree_index in range(pine_transforms.size()):
-			if tree_index % pine_palette.size() == tint_index:
-				pine_group_transforms.append(pine_transforms[tree_index])
-		if pine_group_transforms.is_empty():
-			continue
-		var pine_group := MeshInstance3D.new()
-		pine_group.name = "RoadsideConifers_%d" % tint_index
-		pine_group.mesh = _combine_transformed_mesh(pine_mesh, pine_group_transforms)
-		var pine_material := StandardMaterial3D.new()
-		pine_material.albedo_color = Color.WHITE
-		var pine_texture := _create_detail_texture(3300 + tint_index,
-			pine_palette[tint_index].darkened(0.28), pine_palette[tint_index].lightened(0.42), false)
-		pine_material.albedo_texture = pine_texture
-		pine_material.normal_enabled = true
-		pine_material.normal_texture = _create_normal_map_from_texture(pine_texture, 0.85)
-		pine_material.normal_scale = 0.24
-		pine_material.roughness = 1.0
-		# Keep foliage grain consistent across all three overlapping conifer tiers.
-		pine_material.uv1_triplanar = true
-		pine_material.uv1_scale = Vector3(0.52, 0.52, 0.52)
-		pine_group.material_override = pine_material
-		parent.add_child(pine_group)
-	print("VEGETATION ROAD OVERLAP FILTER: removed %d tree candidates within 7.5m of any canonical road segment." % road_overlap_tree_candidates)
-	return trunk_transforms.size()
+	return await TREE_GENERATOR.build_roadside_trees(route_points, terrain, parent, building_clearance)
 
 
 static func _distance_to_route_centerline_xz(position: Vector3, route_points: PackedVector3Array) -> float:
@@ -796,9 +617,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 						var shrub_x := rng.randf_range(0.85, 1.55)
 						var shrub_y := rng.randf_range(0.55, 0.95)
 						var shrub_z := rng.randf_range(0.85, 1.55)
-						var shrub_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(shrub_x, shrub_y, shrub_z))
-						var shrub_center := Vector3(shrub_position.x, shrub_ground + shrub_y * 0.48, shrub_position.z)
-						shrub_transforms.append(Transform3D(shrub_basis, shrub_center))
+						var shrub_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(shrub_x, shrub_y, shrub_z))						var shrub_center := Vector3(shrub_position.x, shrub_ground + shrub_y * 0.48, shrub_position.z)						shrub_transforms.append(Transform3D(shrub_basis, shrub_center))
 				# Fallen leaves gather in scattered patches beneath the roadside canopy.
 				if rng.randf() < 0.62 * undergrowth_density:
 					var leaf_position: Vector3 = point + side * float(sign_value) * rng.randf_range(13.0, 27.0)
@@ -1197,9 +1016,7 @@ static func _create_fern_cluster_mesh() -> ArrayMesh:
 		var reach := 0.26 + float(frond_index) * 0.055
 		for sign_value in [-1.0, 1.0]:
 			var base := Vector3(0.0, height, 0.0)
-			var tip := Vector3(sign_value * reach, height + 0.12, 0.0)
-			var outer := Vector3(sign_value * reach * 0.72, height + 0.045, 0.035)
-			var inner := Vector3(sign_value * reach * 0.42, height + 0.09, -0.035)
+			var tip := Vector3(sign_value * reach, height + 0.12, 0.0)			var outer := Vector3(sign_value * reach * 0.72, height + 0.045, 0.035)			var inner := Vector3(sign_value * reach * 0.42, height + 0.09, -0.035)
 			surface.add_vertex(base)
 			surface.add_vertex(tip)
 			surface.add_vertex(outer)
