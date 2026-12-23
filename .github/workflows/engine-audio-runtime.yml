@@ -5,7 +5,7 @@ on:
     branches:
       - audio/fix-ogg-engine-runtime-2026-12-22
     paths:
-      - "godot/audio/engines/*.ogg"
+      - "godot/audio/engines/**/*.ogg"
       - "godot/audio/engines/ENGINE_AUDIO_INTEGRATION.md"
       - "godot/scripts/vehicle_controller.gd"
       - "godot/scripts/validate_engine_audio.gd"
@@ -32,10 +32,10 @@ jobs:
       - name: Verify both committed OGG recordings
         run: |
           set -euo pipefail
-          test -s godot/audio/engines/subaru_levorg_engine_loop.ogg
-          test -s godot/audio/engines/honda_crz_engine_loop.ogg
-          file godot/audio/engines/subaru_levorg_engine_loop.ogg
-          file godot/audio/engines/honda_crz_engine_loop.ogg
+          for asset in godot/audio/engines/library/shared/idle.ogg godot/audio/engines/library/shared/cruise.ogg godot/audio/engines/library/shared/high_revs.ogg godot/audio/engines/library/subaru/turbo.ogg; do
+            test -s "$asset"
+            file "$asset"
+          done
 
       - name: Install Godot 4.8
         uses: chickensoft-games/setup-godot@v2
@@ -50,9 +50,8 @@ jobs:
       - name: Verify Godot imported both OGG streams for export
         run: |
           set -euo pipefail
-          find godot/.godot/imported -maxdepth 1 -type f -printf '%f\n' | sort | tee /tmp/imported-audio.txt
-          grep -E '^subaru_levorg_engine_loop[.]ogg-.*[.]oggvorbisstr$' /tmp/imported-audio.txt
-          grep -E '^honda_crz_engine_loop[.]ogg-.*[.]oggvorbisstr$' /tmp/imported-audio.txt
+          find godot/.godot/imported -maxdepth 1 -type f -printf '%f\\n' | sort | tee /tmp/imported-audio.txt
+          for name in idle cruise high_revs turbo; do grep -E "^$name[.]ogg-.*[.]oggvorbisstr$" /tmp/imported-audio.txt; done
 
       - name: Test actual VehicleController audio setup for both cars and both roles
         run: godot --headless --path godot --script res://scripts/validate_engine_audio.gd
@@ -66,8 +65,9 @@ jobs:
           mkdir -p dist/engine-audio-integration/godot/audio/engines
           cp godot/scripts/vehicle_controller.gd dist/engine-audio-integration/godot/scripts/
           cp godot/scripts/validate_engine_audio.gd dist/engine-audio-integration/godot/scripts/
-          cp godot/audio/engines/subaru_levorg_engine_loop.ogg dist/engine-audio-integration/godot/audio/engines/
-          cp godot/audio/engines/honda_crz_engine_loop.ogg dist/engine-audio-integration/godot/audio/engines/
+          mkdir -p dist/engine-audio-integration/godot/audio/engines/library/shared dist/engine-audio-integration/godot/audio/engines/library/subaru
+          cp godot/audio/engines/library/shared/*.ogg dist/engine-audio-integration/godot/audio/engines/library/shared/
+          cp godot/audio/engines/library/subaru/*.ogg dist/engine-audio-integration/godot/audio/engines/library/subaru/
           cp godot/audio/engines/ENGINE_AUDIO_INTEGRATION.md dist/engine-audio-integration/
           cd dist
           zip -r engine-audio-integration.zip engine-audio-integration

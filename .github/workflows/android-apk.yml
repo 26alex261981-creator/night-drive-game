@@ -8,7 +8,7 @@ on:
     branches:
       - audio/fix-ogg-engine-runtime-2026-12-22
     paths:
-      - "godot/audio/engines/*.ogg"
+      - "godot/audio/engines/**/*.ogg"
       - "godot/scripts/vehicle_controller.gd"
       - "godot/scripts/validate_engine_audio.gd"
       - "godot/scripts/validate_game.gd"
@@ -32,10 +32,10 @@ jobs:
       - name: Verify committed vehicle engine OGG recordings
         run: |
           set -euo pipefail
-          test -s godot/audio/engines/subaru_levorg_engine_loop.ogg
-          test -s godot/audio/engines/honda_crz_engine_loop.ogg
-          file godot/audio/engines/subaru_levorg_engine_loop.ogg
-          file godot/audio/engines/honda_crz_engine_loop.ogg
+          for asset in godot/audio/engines/library/shared/idle.ogg godot/audio/engines/library/shared/cruise.ogg godot/audio/engines/library/shared/high_revs.ogg godot/audio/engines/library/subaru/turbo.ogg; do
+            test -s "$asset"
+            file "$asset"
+          done
 
       - name: Stage pinned Kenney audio assets for offline APK
         run: |
