@@ -8,6 +8,7 @@ const ROAD_CONTEXT_CORRIDOR_RADIUS_M := 350.0
 const ROAD_CONTEXT_GRID_CELL_M := 100.0
 const ROAD_CONTEXT_SAMPLE_SPACING_M := 10.0
 const ROAD_BUILDER := preload("res://scripts/road_builder.gd")
+const TREE_GENERATOR := preload("res://scripts/tree_generator.gd")
 const ROAD_WIDTHS := {
 	"primary": 5.4,
 	"secondary": 4.6,
@@ -397,8 +398,7 @@ static func _build_buildings(origin_lon: float, origin_lat: float, terrain: Terr
 		mesh_instance.name = "OfflineOSMBuildings"
 		mesh_instance.mesh = surface.commit()
 		var material := StandardMaterial3D.new()
-		material.vertex_color_use_as_albedo = true
-		var facade_texture := _create_detail_texture(3501, Color(0.76, 0.73, 0.67), Color(1.0, 0.98, 0.92), false)
+		material.vertex_color_use_as_albedo = true		var facade_texture := _create_detail_texture(3501, Color(0.76, 0.73, 0.67), Color(1.0, 0.98, 0.92), false)
 		material.albedo_texture = facade_texture
 		material.normal_enabled = true
 		material.normal_texture = _create_normal_map_from_texture(facade_texture, 0.85)
@@ -466,6 +466,7 @@ static func _add_colored_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: V
 
 
 static func _build_roadside_vegetation(route_points: PackedVector3Array, terrain: TerrainBuilder, parent: Node, building_clearance: Dictionary) -> int:
+	return await TREE_GENERATOR.build_roadside_trees(route_points, terrain, parent, building_clearance)
 	if route_points.size() < 2:
 		return 0
 	var total := 0.0
@@ -797,8 +798,7 @@ static func _build_ground_cover(route_points: PackedVector3Array, terrain: Terra
 						var shrub_y := rng.randf_range(0.55, 0.95)
 						var shrub_z := rng.randf_range(0.85, 1.55)
 						var shrub_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(shrub_x, shrub_y, shrub_z))
-						var shrub_center := Vector3(shrub_position.x, shrub_ground + shrub_y * 0.48, shrub_position.z)
-						shrub_transforms.append(Transform3D(shrub_basis, shrub_center))
+						var shrub_center := Vector3(shrub_position.x, shrub_ground + shrub_y * 0.48, shrub_position.z)						shrub_transforms.append(Transform3D(shrub_basis, shrub_center))
 				# Fallen leaves gather in scattered patches beneath the roadside canopy.
 				if rng.randf() < 0.62 * undergrowth_density:
 					var leaf_position: Vector3 = point + side * float(sign_value) * rng.randf_range(13.0, 27.0)
@@ -1197,8 +1197,7 @@ static func _create_fern_cluster_mesh() -> ArrayMesh:
 		var reach := 0.26 + float(frond_index) * 0.055
 		for sign_value in [-1.0, 1.0]:
 			var base := Vector3(0.0, height, 0.0)
-			var tip := Vector3(sign_value * reach, height + 0.12, 0.0)
-			var outer := Vector3(sign_value * reach * 0.72, height + 0.045, 0.035)
+			var tip := Vector3(sign_value * reach, height + 0.12, 0.0)			var outer := Vector3(sign_value * reach * 0.72, height + 0.045, 0.035)
 			var inner := Vector3(sign_value * reach * 0.42, height + 0.09, -0.035)
 			surface.add_vertex(base)
 			surface.add_vertex(tip)
