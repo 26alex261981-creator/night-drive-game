@@ -1,5 +1,10 @@
 extends SceneTree
 
+class AudioTestVehicle extends VehicleController:
+	func _ready() -> void:
+		# Exercise the real audio methods without initializing the physics rig.
+		pass
+
 const IDLE := "res://audio/engines/library/shared/idle.ogg"
 const CRUISE := "res://audio/engines/library/shared/cruise.ogg"
 const HIGH_REVS := "res://audio/engines/library/shared/high_revs.ogg"
@@ -16,11 +21,12 @@ func _run() -> void:
 			return
 	for is_honda in [false, true]:
 		for is_ai in [false, true]:
-			var vehicle := VehicleController.new()
+			var vehicle := AudioTestVehicle.new()
 			vehicle.configure_vehicle(is_honda)
 			vehicle.enable_camera = false
 			vehicle.ai_controlled = is_ai
 			root.add_child(vehicle)
+			vehicle._setup_engine_audio()
 			await process_frame
 			var count := 3 if is_honda else 4
 			if vehicle._engine_audio_layer_players.size() != count:
