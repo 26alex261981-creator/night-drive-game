@@ -1,185 +1,123 @@
 {
-  "schema_version": 5,
-  "updated": "2026-12-22",
+  "schema_version": 6,
+  "updated": "2026-12-23",
   "repository": "26alex261981-creator/night-drive-game",
   "project_path": "godot/",
   "engine": "Godot 4.8",
   "renderer": "Mobile",
   "main_scene": "godot/scenes/main.tscn",
-  "branch_policy": {
-    "canonical_branch": "main",
-    "canonical_baseline_branch": "fix/road-geometry-terrain-audio-bundle",
-    "canonical_baseline_commit": "754300b687076c1eefec8b02b7ae60c9839b4921",
-    "canonical_user_installed_apk": {
-      "build": 894,
-      "version_code": 894,
-      "version_name": "0.1.0",
-      "workflow_run_id": "51004305874",
-      "artifact_id": "17525380232",
-      "artifact_created_at": "2026-12-22T08:02:58Z",
-      "reported_phone_download_time": "2026-12-22 approximately 18:05 UTC+10",
-      "apk_sha256": "355a8307444135e3a0ea873925e16e8bcf3afa3f55e71aa74f67b76f55453326",
-      "signing": {
-        "v1": false,
-        "v2": true,
-        "v3": true
-      }
+  "canonical_baseline": {
+    "build_number": 1301,
+    "user_status": "installed_and_confirmed_by_user",
+    "source_branch": "audio/fix-ogg-engine-runtime-2026-12-22",
+    "source_commit": "298086eee6a502413fda0978cd5b7f71bbe3c55e",
+    "workflow": {
+      "run_id": 51218627258,
+      "run_number": 301,
+      "url": "https://github.com/26alex261981-creator/night-drive-game/actions/runs/51218627258",
+      "conclusion": "success"
     },
-    "sole_active_branch": true,
-    "previous_main_backup": "archive/pre-installed-apk-baseline-2026-12-22",
-    "pre_consolidation_main_backup": "archive/pre-consolidation-main-2026-12-22",
-    "later_noncanonical_apk": {
-      "build": 902,
-      "workflow_run_id": "51010665755",
-      "source_sha": "888e44a92a84aa8463da4343c55852ab7a8f75f7",
-      "artifact_id": "17526279410",
-      "status": "NOT_USER_DESIGNATED_BASELINE"
+    "artifact": {
+      "id": 17613578975,
+      "name": "NakhodkaRoadRace-Android-debug",
+      "zip_size_bytes": 156706159,
+      "zip_sha256": "0ff41cd63412701dde1cca34f80bd58c8d1203fd0a6361bcf40fadf3e047b93c"
     },
-    "old_branches_policy": "Historical/archive only; do not use as work branches.",
-    "physical_branch_deletion": "NOT_PERFORMED: available GitHub operations do not expose safe branch-ref deletion.",
-    "head_resolution_rule": "Resolve main HEAD directly from GitHub at every session; use exact ref main."
-  },
-  "build_status": {
-    "canonical_user_installed_apk": {
-      "build": 894,
-      "version_code": 894,
-      "version_name": "0.1.0",
-      "workflow_run_id": "51004305874",
-      "source_sha": "754300b687076c1eefec8b02b7ae60c9839b4921",
-      "artifact_id": "17525380232",
-      "artifact_name": "NakhodkaRoadRace-Android-debug",
-      "artifact_size_bytes": 157466759,
-      "artifact_created_at": "2026-12-22T08:02:58Z",
-      "apk_sha256": "355a8307444135e3a0ea873925e16e8bcf3afa3f55e71aa74f67b76f55453326",
+    "apk": {
       "package_id": "com.nakhodka.roadrace",
-      "signing": {
-        "v1": false,
-        "v2": true,
-        "v3": true
-      },
-      "status": "USER_INSTALLED_BASELINE_NOT_RELEASE_READY"
+      "size_bytes": 168958740,
+      "sha256": "f81f0b00d164bdc9c0abd30603ae31217f77b826d8ba2c4fe64f25655e77ea61"
     },
-    "later_build_902": {
-      "workflow_run_id": "51010665755",
-      "source_sha": "888e44a92a84aa8463da4343c55852ab7a8f75f7",
-      "artifact_id": "17526279410",
-      "status": "LATER_BUILD_NOT_CANONICAL"
-    },
-    "next_apk_for_current_audio_changes": "NOT_BUILT",
-    "required_signing_for_future_release": {
-      "v1": true,
-      "v2": true,
-      "v3": true
-    },
-    "physical_device_audio_test": "PENDING"
+    "runtime_audio_layers": {
+      "honda": [
+        "idle.ogg",
+        "cruise.ogg",
+        "high_revs.ogg"
+      ],
+      "subaru": [
+        "idle.ogg",
+        "cruise.ogg",
+        "high_revs.ogg",
+        "turbo.ogg"
+      ],
+      "directory": "godot/audio/engines/library/"
+    }
   },
-  "validation": {
-    "status": "PENDING_CI_AFTER_ENGINE_AUDIO_AND_STARTUP_FIXES",
-    "latest_run_id": "50733528277",
-    "latest_run_number": 638,
-    "latest_verified_core_commit": "09fbc414289a94220bd90ff63883f5c7d9f46a28",
-    "current_branch_head": "47d33c5aaa431692f93d226c6bf98a51630db07c",
-    "successful_checks": [
-      "Godot 4.8 import/parse",
-      "offline terrain, roads and buildings",
-      "canonical route data",
-      "asphalt DEM clearance 0.032–0.097 m with 123 route collision probes",
-      "GEVP route AI with 4/4 contacts",
-      "27 ordered checkpoint callbacks, premature finish rejected, finish trigger/result/return handler",
-      "Original WAV preparation completed successfully in GitHub Actions; Subaru and Honda AudioStreamWAV idle loops were both loaded and playing during Android smoke run #211 before a separate main-scene compile blocker.",
-      "GEVP vehicle smoke checks passed for both cars: static sag, 4/4 wheel contacts, acceleration, handling, slalom, braking and bump recovery."
+  "branch_policy": {
+    "only_working_branch": "work/verified-apk-1301",
+    "build_provenance_branch": "audio/fix-ogg-engine-runtime-2026-12-22",
+    "graphify_default_branch_mirror": "main",
+    "main_policy": "Read-only mirror of the canonical working branch for Graphify's default-branch indexing; do not commit work directly to main.",
+    "other_refs": "Archived historical references only; see archive/BRANCH_ARCHIVE_INDEX.md.",
+    "physical_branch_deletion": "Not available through the connected GitHub operations; historical refs remain preserved.",
+    "merge_policy": "Do not merge, rebase, or cherry-pick historical branches without explicit task-specific approval."
+  },
+  "graphify": {
+    "workspace": "nakhodka-road-race",
+    "plan_limitation": "Free workspace cannot select an arbitrary branch for indexing.",
+    "strategy": "main mirrors the canonical working branch so Graphify can index the same source through the repository default branch.",
+    "latest_status": "Indexing was triggered after main was aligned; verify readiness before relying on the graph."
+  },
+  "cleanup": {
+    "duplicate_unreferenced_ogg_removed": [
+      "godot/engine_idle_loop.ogg",
+      "godot/engine_cruise_loop.ogg",
+      "godot/engine_rev_loop.ogg",
+      "godot/turbo_engine_loop.ogg"
     ],
-    "deferred_known_issue": "One exact LeftGravelVerge probe at route station 1609.79 m (index 3219, offset -4.05 m) hits adjacent LeftCompactedShoulder_Collision. User explicitly deferred shoulder work. No shoulder geometry changed.",
-    "cleanup_after_deferred_failure": "The expected probe calls _fail and exits before normal fixture cleanup, producing one known RID teardown leak; Android workflow allowlists only the exact known teardown diagnostics.",
-    "next": "Wait for Android workflow #216 (run 50733510726) on code SHA 9c676c53b8f235d0a5e9d4f5923fc4deb9a7fb9e and Godot validation #638 (run 50733528277) on current HEAD 1b39710b98c18c1b69824419458d9fef91c89e50. Verify context_builder coroutine fix and full race-scene startup; then verify APK package/signature/offline assets."
+    "reason": "Each removed file was byte-identical by Git blob SHA to its canonical counterpart in godot/audio/engines/library/ and no active scripts or scenes referenced the old root paths.",
+    "retained": "Original source WAV recordings and all four canonical runtime OGG layers remain in place.",
+    "apk_rebuilt": false
   },
-  "runtime_assets": {
-    "vehicles": [
+  "preserved_source_materials": {
+    "original_audio": [
+      "Subaru sound.wav",
+      "honda sound.wav"
+    ],
+    "vehicle_models": [
       "godot/assets/vehicles/subaru_levorg_vm4_2014_E8H.glb",
-      "godot/assets/vehicles/honda_crz_zf2_2013_B584P.glb",
+      "godot/assets/vehicles/honda_crz_zf2_2013_B584P.glb"
+    ],
+    "vehicle_scenes": [
       "godot/scenes/vehicles/levorg_vm4_glb.tscn",
       "godot/scenes/vehicles/honda_crz_zf2_glb.tscn"
     ],
-    "engine_audio": [
-      "godot/audio/engines/subaru_levorg_idle_loop.wav",
-      "godot/audio/engines/honda_crz_idle_loop.wav"
-    ],
-    "ui": [
-      "godot/assets/ui/main_menu_background.png",
-      "godot/assets/ui/nakhodka_loading_splash.jpg.b64"
-    ],
-    "world_data": [
+    "route_sources": [
       "godot/tracks/nakhodka/route.geojson",
       "godot/tracks/nakhodka/anchors.txt",
       "godot/tracks/nakhodka/forks.json",
       "godot/tracks/nakhodka/projection.json",
-      "godot/data/dem/*.png",
-      "godot/data/dem/manifest.json",
+      "godot/tracks/nakhodka/route_sources_report.json",
+      "godot/tracks/nakhodka/route_validation.json"
+    ],
+    "terrain_and_map_data": [
+      "godot/data/dem/",
       "godot/data/nakhodka-roads.geojson",
       "godot/data/nakhodka-buildings.geojson",
       "data/route-centerline.geojson"
     ],
-    "game_code": [
+    "code_and_tools": [
       "godot/project.godot",
       "godot/export_presets.cfg",
       "godot/scenes/",
       "godot/scripts/",
-      "godot/addons/gevp/"
-    ]
-  },
-  "development_only_or_archive": {
-    "raw_recordings": [
-      "honda sound.wav",
-      "Subaru sound.wav"
-    ],
-    "legacy_procedural": [
-      "archive/legacy-procedural/"
-    ],
-    "developer_tools": [
+      "godot/addons/gevp/",
       "tools/"
-    ],
-    "documentation": [
-      "CURRENT/",
-      "PROJECT_STATUS.md",
-      "README.md"
     ]
   },
   "route_validation": {
-    "status": "validated",
+    "status": "validated_in_baseline_records",
+    "anchor_count": 41,
     "vertex_count": 178,
     "distance_m": 5472.93,
-    "mean_step_m": 30.92,
-    "max_step_m": 146.78,
     "max_anchor_offset_m": 9.807,
-    "anchor_count": 41,
     "rdp_applied": false,
     "interpolation_used": false
   },
-  "cleanup_policy": "Do not delete assets or historical branches until dependencies and unique commits are checked. Runtime resources remain in godot/ with stable res:// paths. Legacy files remain clearly separated from runtime.",
-  "current_scope": {
-    "focus": "AUDIO_ONLY",
-    "allowed": [
-      "original engine recordings",
-      "engine loop preparation",
-      "audio playback/controller logic",
-      "mixing and levels",
-      "audio-focused tests and required CI"
-    ],
-    "forbidden_without_new_approval": [
-      "track geometry",
-      "route data",
-      "DEM",
-      "road meshes/collisions/shoulders",
-      "environment",
-      "vehicle GLB/models/visuals",
-      "vehicle physics or handling"
-    ]
-  },
-  "notes": [
-    "User explicitly identified APK downloaded to phone around 18:05 on 2026-12-22; matching GitHub artifact #894 was created at 18:02:58 UTC+10.",
-    "Use source SHA 754300b687076c1eefec8b02b7ae60c9839b4921 as the baseline for all further work.",
-    "APK #902 is later but is not the user-designated baseline.",
-    "Preserve all route, DEM, building/road, game, vehicle and original audio source files.",
-    "Current work phase is audio-only."
-  ]
+  "change_control": {
+    "current_cleanup_scope": "Repository organization and removal of four verified duplicate audio files only.",
+    "geometry_environment_vehicle_changes": "Not made.",
+    "new_apk": "Not built.",
+    "baseline_immutability": "Build 1301 remains the user-confirmed installed reference; cleanup commits do not replace or relabel that APK."
+  }
 }
