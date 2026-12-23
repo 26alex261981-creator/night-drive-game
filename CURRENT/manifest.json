@@ -54,9 +54,14 @@
   },
   "graphify": {
     "workspace": "nakhodka-road-race",
-    "plan_limitation": "Free workspace cannot select an arbitrary branch for indexing.",
-    "strategy": "main mirrors the canonical working branch so Graphify can index the same source through the repository default branch.",
-    "latest_status": "Indexing was triggered after main was aligned; verify readiness before relying on the graph."
+    "status": "ready",
+    "indexed_default_branch": "main",
+    "indexed_commit": "c7ad89927f462d6987182565ae86c71529d67527",
+    "indexed_at": "2026-12-23T08:06:49.032777Z",
+    "graph_nodes": 635,
+    "graph_edges": 994,
+    "plan_limitation": "Free workspace cannot select an arbitrary named branch; main is maintained as a read-only mirror of the canonical working branch.",
+    "freshness_note": "The indexed commit is the code snapshot at c7ad899. Since then, changes on the working branch are documentation-only; runtime code is unchanged. Do not use old indexed manifest text as current metadata."
   },
   "cleanup": {
     "duplicate_unreferenced_ogg_removed": [
@@ -103,6 +108,12 @@
       "godot/scripts/",
       "godot/addons/gevp/",
       "tools/"
+    ],
+    "active_engine_ogg": [
+      "godot/audio/engines/library/shared/idle.ogg",
+      "godot/audio/engines/library/shared/cruise.ogg",
+      "godot/audio/engines/library/shared/high_revs.ogg",
+      "godot/audio/engines/library/subaru/turbo.ogg"
     ]
   },
   "route_validation": {
@@ -119,5 +130,30 @@
     "geometry_environment_vehicle_changes": "Not made.",
     "new_apk": "Not built.",
     "baseline_immutability": "Build 1301 remains the user-confirmed installed reference; cleanup commits do not replace or relabel that APK."
+  },
+  "graphics_audit": {
+    "source": "Graphify indexed code at c7ad899 plus direct inspection of project.godot and the current working branch",
+    "confirmed": {
+      "renderer": "Mobile",
+      "msaa_3d": 2,
+      "anisotropic_filtering_level": 3,
+      "texture_compression": "ETC2/ASTC import enabled",
+      "environment": "Procedural sky, ambient lighting from sky, distance fog, filmic tonemapping",
+      "directional_light": {
+        "energy": 1.25,
+        "shadows_enabled": true,
+        "shadow_mode": "two parallel splits",
+        "max_distance_m": 320
+      },
+      "vegetation_and_small_scatter": "MultiMesh used for grass, ferns, shrubs, leaf litter, moss, deadwood, stumps and rocks",
+      "road_details": "MultiMesh used for posts and reflectors",
+      "validators": "validate_game.gd explicitly requires the race-scene directional shadows to remain enabled with two splits and 320 m max distance"
+    },
+    "not_found_in_indexed_code": {
+      "lod_or_visibility_range": "No implementation found in indexed function bodies",
+      "vegetation_impostors_or_billboards": "No vegetation impostors/billboards found; one billboard use is for a showroom caption",
+      "lightmap_gi_or_baked_lightmaps": "No LightmapGI/baked-lightmap implementation found in indexed function bodies"
+    },
+    "coverage_caveat": "Graphify code search covers indexed definition bodies only, not imports, module-level declarations or every unindexed resource. Absence from search is not proof that no related resource exists anywhere."
   }
 }
