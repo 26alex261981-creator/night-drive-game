@@ -3,7 +3,7 @@
 ## 1. Единственная контрольная версия
 - Репозиторий: `26alex261981-creator/night-drive-game`.
 - Пользовательская контрольная Android-сборка: **№1301**.
-- Это именно номер сборки 1301, не версия 13.0.1.
+- Номер 1301 указан именно как номер сборки.
 - Source branch: `audio/fix-ogg-engine-runtime-2026-12-22`.
 - Source commit: `298086eee6a502413fda0978cd5b7f71bbe3c55e`.
 - GitHub Actions run ID: `51218627258`; номер workflow run: `301`.
