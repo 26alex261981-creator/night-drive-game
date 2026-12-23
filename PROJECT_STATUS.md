@@ -1,30 +1,39 @@
 # PROJECT STATUS — Nakhodka Road Race
 
-Обновлено: 2026-12-22. Единственная рабочая ветка: `main`. Источник истины: `CURRENT/README.md`, `CURRENT/WORKFLOW.md`, `CURRENT/manifest.json`.
+Обновлено: 2026-12-23. Единственная рабочая ветка: `work/verified-apk-1301`. Контрольная сборка пользователя: **APK №1301**.
 
-## Главная контрольная сборка пользователя
-- **APK #894**, versionCode 894, versionName 0.1.0.
-- Run: `51004305874`; исходный commit: `754300b687076c1eefec8b02b7ae60c9839b4921`.
-- Artifact: `17525380232`; создан `2026-12-22T08:02:58Z` (около 18:03 UTC+10), что совпадает с сообщённой загрузкой на телефон около 18:05.
-- APK SHA-256: `355a8307444135e3a0ea873925e16e8bcf3afa3f55e71aa74f67b76f55453326`.
-- Package `com.nakhodka.roadrace`, version `0.1.0 (894)`.
-- Подпись: v1=false, v2=true, v3=true. Это установленная пользователем контрольная версия, но не релиз с полной подписью.
-- [GitHub Actions run #894](https://github.com/26alex261981-creator/night-drive-game/actions/runs/51004305874).
+## Рабочая контрольная сборка
+- Build number: **1301** (не версия 13.0.1).
+- Source branch: `audio/fix-ogg-engine-runtime-2026-12-22`.
+- Source commit: `298086eee6a502413fda0978cd5b7f71bbe3c55e`.
+- GitHub Actions run ID: `51218627258`, workflow run number: `301`.
+- APK package: `com.nakhodka.roadrace`.
+- APK size: 168,958,740 bytes.
+- APK SHA-256: `f81f0b00d164bdc9c0abd30603ae31217f77b826d8ba2c4fe64f25655e77ea61`.
+- Пользователь установил APK №1301 и подтвердил, что звук работает.
 
-## Ветка
-- `main` восстановлена на точный исходный commit APK #894 `754300b687076c1eefec8b02b7ae60c9839b4921`.
-- Предыдущая документационная main сохранена в `archive/pre-installed-apk-baseline-2026-12-22`.
-- Предыдущий main до первой консолидации сохранён в `archive/pre-consolidation-main-2026-12-22`.
-- APK #902 (run `51010665755`, SHA `888e44a92a84aa8463da4343c55852ab7a8f75f7`) более поздний, но пользователь не обозначил его как сборку, загруженную около 18:05. Он остаётся отдельной резервной/сравнительной версией, не baseline.
-- Другие ветки классифицированы в `archive/BRANCH_ARCHIVE_INDEX.md`; физическое удаление refs не выполнено.
+## Приведение репозитория в порядок
+- Единственная рабочая ветка — `work/verified-apk-1301`.
+- `main` выровнена с рабочей веткой и используется только как read-only зеркало для Graphify.
+- Старый HEAD main сохранён в `archive/main-pre-1301-reset-2026-12-23`.
+- Исторические refs сохранены в GitHub и перечислены в `archive/BRANCH_ARCHIVE_INDEX.md`; физически удалить refs доступные GitHub-инструменты не позволяют.
+- Graphify Free не индексирует произвольные named branches; переиндексация default branch `main`, совпадающей с рабочей веткой, запущена.
 
-## Сохранность исходников
-Трасса, DEM, roads/buildings GeoJSON, исходная центральная линия, anchors/forks/projection/reports, генераторы/валидаторы, Godot scenes/scripts/addons, утверждённые GLB, оригинальные WAV, UI и notices сохраняются. Ничего не удалять и не перемещать ради уборки веток.
+## Что было удалено
+Удалены только четыре точные дублирующие OGG-копии из корня `godot/`: `engine_idle_loop.ogg`, `engine_cruise_loop.ogg`, `engine_rev_loop.ogg`, `turbo_engine_loop.ogg`. Их Git blob SHA совпадали с файлами в `godot/audio/engines/library/`, а игровые скрипты/сцены используют пути к библиотеке. Исходные WAV и активные OGG сохранены.
 
-## Текущий этап — только звук
-Продолжать изменения только по аудио Honda CR-Z и Subaru Levorg, генерации loops, playback, микшированию и аудио-проверкам. Не менять трассу, DEM, дорожную геометрию, окружение, машины/GLB/визуал, физику и управление без нового прямого согласования.
-Проверка аудио на физическом телефоне: PENDING.
-Новая APK для текущих изменений: NOT BUILT.
+## Что сохранено
+- Оригинальные записи `Subaru sound.wav`, `honda sound.wav`.
+- Активные OGG-слои Honda/Subaru в `godot/audio/engines/library/`.
+- GLB Honda CR-Z B584P и Subaru Levorg E8H, wrapper scenes.
+- Реальная трасса, 41 anchor, forks, projection и validation reports.
+- DEM tiles/manifest, roads/buildings GeoJSON, route centerline.
+- Godot project, scenes, scripts, GEVP addon, инструменты генерации/проверки, UI и notices.
 
-## Следующая сессия
-Прочитать CURRENT README/WORKFLOW/manifest и этот статус; получить актуальный HEAD main с GitHub; сравнить с baseline APK #894. Не выбирать APK #902 по признаку более высокого номера.
+## Не изменялось
+- APK №1301 не пересобирался.
+- Трасса, продольный профиль, поперечные уклоны, DEM, road geometry/collisions, окружение, автомобили, физика и управление не менялись.
+- Текущий cleanup ограничен документацией, ветвлением и удалением четырёх проверенных дубликатов.
+
+## Правило следующей работы
+Перед задачей прочитать `CURRENT/README.md`, `CURRENT/WORKFLOW.md`, `CURRENT/manifest.json`; работать только от актуального HEAD `work/verified-apk-1301`. Новые изменения и APK не смешивать с контрольной сборкой №1301.
