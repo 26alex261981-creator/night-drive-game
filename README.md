@@ -1,11 +1,18 @@
 # Nakhodka Road Race
 
-Единственная рабочая ветка — `main`. Пользовательская контрольная сборка: Android APK #894, загруженная на телефон около 18:05 22.12.2026. Точный source SHA, artifact ID и SHA-256 записаны в [CURRENT/manifest.json](CURRENT/manifest.json).
+**Единственная рабочая ветка:** `work/verified-apk-1301`.  
+**Контрольная пользовательская сборка:** Android APK №1301.
 
-Перед любой работой прочитать:
+Исходный commit сборки: `298086eee6a502413fda0978cd5b7f71bbe3c55e`.  
+GitHub Actions run: `51218627258` (workflow run number 301).  
+APK SHA-256: `f81f0b00d164bdc9c0abd30603ae31217f77b826d8ba2c4fe64f25655e77ea61`.
+
+Перед работой прочитать:
 - [CURRENT/README.md](CURRENT/README.md)
 - [CURRENT/WORKFLOW.md](CURRENT/WORKFLOW.md)
 - [CURRENT/manifest.json](CURRENT/manifest.json)
 - [PROJECT_STATUS.md](PROJECT_STATUS.md)
 
-Текущий этап — только звук. Трассу, DEM, дорожную геометрию, машины и их визуал/физику не менять без нового прямого согласования. Все исходники трассы и игровые ресурсы сохранять.
+`main` — read-only зеркало рабочей ветки для Graphify. Все остальные ветки — архивные refs, индекс: [archive/BRANCH_ARCHIVE_INDEX.md](archive/BRANCH_ARCHIVE_INDEX.md).
+
+Сохранять исходные WAV, активные OGG, GLB, маршрут, DEM, геоданные, сцены, скрипты, плагины и инструменты. Не менять геометрию трассы, окружение, модели и физику без отдельного согласования.
