@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "updated": "2026-12-22",
+  "updated": "2026-12-23",
   "repository": "26alex261981-creator/night-drive-game",
   "project_path": "godot/",
   "engine": "Godot 4.8",
@@ -181,5 +181,24 @@
     "APK #902 is later but is not the user-designated baseline.",
     "Preserve all route, DEM, building/road, game, vehicle and original audio source files.",
     "Current work phase is audio-only."
-  ]
+  ],
+  "approved_future_requirements": {
+    "crossfall_earthwork_rock_slope_policy": {
+      "status": "USER_APPROVED_REQUIREMENT_PENDING_IMPLEMENTATION",
+      "scope": "Only newly created steep exposed cut slopes directly produced by approved crossfall correction/roadside earthwork.",
+      "rock_classification": "Classify as rock only when the steep exposed face is demonstrably created by the correction cut; slope steepness alone is insufficient.",
+      "natural_ground": "Retain existing soil, grass and natural terrain on gentle slopes and on terrain not newly exposed by the correction cut.",
+      "existing_slopes": "Do not automatically convert pre-existing hillsides or slopes alongside the route into rock.",
+      "material": "Use only the project's existing built-in rock material; do not source or introduce external textures/materials.",
+      "transitions": "Blend rock-to-soil/grass transitions naturally into the terrain; avoid detached, artificial-looking vertical wall geometry.",
+      "constraints": [
+        "Preserve route centerline and anchor points.",
+        "Preserve longitudinal elevations and grades.",
+        "Correct transverse crossfall only in approved locations.",
+        "Use smooth geometric/material transitions.",
+        "Do not alter shoulders or unrelated environment."
+      ],
+      "implementation_gate": "Read-only audit and affected-zone mapping first; no geometry/material edits until separately approved."
+    }
+  }
 }
