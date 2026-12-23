@@ -95,6 +95,7 @@ static func build_roadside_trees(
 		var trunk_surface := SurfaceTool.new()
 		trunk_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 		trunk_surfaces[species] = trunk_surface
+	for species in ["pine", "birch", "oak"]:
 		for tint_index in range(3):
 			var foliage_surface := SurfaceTool.new()
 			foliage_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
