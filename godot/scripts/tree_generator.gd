@@ -120,8 +120,8 @@ static func build_roadside_trees(
 		var foliage_surface: SurfaceTool = foliage_surfaces["%s_%d" % [species, tint_index]]
 		foliage_surface.append_from(model["foliage"], 0, tree_transform)
 
-		var tree_height := float(entry["height"]) * float(entry["scale_y"])
-		var tree_radius := float(entry["trunk_radius"]) * float(entry["scale_xz"])
+		var tree_height := float(model["height"]) * float(entry["scale_y"])
+		var tree_radius := float(model["trunk_radius"]) * float(entry["scale_xz"])
 		var collision := CollisionShape3D.new()
 		var trunk_shape := CylinderShape3D.new()
 		trunk_shape.radius = maxf(0.16, tree_radius * 0.92)
@@ -230,7 +230,6 @@ static func _build_pine_branches(trunk: SurfaceTool, foliage: SurfaceTool, spher
 				var cluster_scale := branch_length * (0.17 - float(cluster_index) * 0.025)
 				var cluster_center := center + Vector3.UP * (0.08 + float(cluster_index) * 0.025)
 				_append_ellipsoid(foliage, sphere, cluster_center, Vector3(cluster_scale * 0.78, cluster_scale * 0.62, cluster_scale * 0.78), angle)
-		var crown_tip := Vector3(bendless_cos(tier), height * (vertical + 0.10), bendless_sin(tier)) * 0.0
 		# A small, irregular leader tuft breaks the perfectly conical top.
 		if tier == tiers - 1:
 			_append_ellipsoid(foliage, sphere, Vector3(0.0, height * 0.94, 0.0), Vector3(height * 0.055, height * 0.09, height * 0.055), rng.randf_range(0.0, TAU))
