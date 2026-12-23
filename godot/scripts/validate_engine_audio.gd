@@ -44,11 +44,11 @@ func _run() -> void:
 				if not is_ai and not (player is AudioStreamPlayer):
 					_fail("Player audio must use non-positional emitters.")
 					return
-			var low: float = float(vehicle._engine_audio_layer_players[0].get("volume_db"))
+			var high_revs_before: float = float(vehicle._engine_audio_layer_players[2].get("volume_db"))
 			vehicle.motor_rpm = vehicle.max_rpm
 			vehicle.throttle_input = 1.0
 			vehicle._process(0.5)
-			if vehicle._engine_audio_layer_players[2].get("volume_db") <= low:
+			if float(vehicle._engine_audio_layer_players[2].get("volume_db")) <= high_revs_before:
 				_fail("High-revs layer did not fade in with RPM.")
 				return
 			if not is_honda and vehicle._engine_audio_layer_players[3].get("volume_db") <= -60.0:
