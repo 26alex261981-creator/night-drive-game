@@ -136,16 +136,25 @@ static func build_roadside_trees(
 
 	parent.add_child(collision_root)
 
+	var combined_trunk_mesh := ArrayMesh.new()
+	var species_counts: Dictionary = {}
 	for species in ["pine", "birch", "oak"]:
-		var trunk_mesh := trunk_surfaces[species].commit() as ArrayMesh
-		if trunk_mesh != null and trunk_mesh.get_surface_count() > 0:
-			var trunk_instance := MeshInstance3D.new()
-			trunk_instance.name = "Roadside%sTrunks" % species.capitalize()
-			trunk_instance.mesh = trunk_mesh
-			trunk_instance.material_override = _make_bark_material(species)
-			trunk_instance.set_meta("tree_count", _count_species(tree_entries, species))
-			trunk_instance.set_meta("tree_ground_positions", ground_positions)
-			parent.add_child(trunk_instance)
+		var species_trunk_mesh := trunk_surfaces[species].commit() as ArrayMesh
+		species_counts[species] = _count_species(tree_entries, species)
+		if species_trunk_mesh != null:
+			for surface_index in range(species_trunk_mesh.get_surface_count()):
+				var surface_arrays := species_trunk_mesh.surface_get_arrays(surface_index)
+				combined_trunk_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface_arrays)
+				combined_trunk_mesh.surface_set_material(combined_trunk_mesh.get_surface_count() - 1, _make_bark_material(species))
+
+	var trunks := MeshInstance3D.new()
+	trunks.name = "RoadsideTreeTrunks"
+	trunks.mesh = combined_trunk_mesh
+	trunks.set_meta("tree_count", tree_entries.size())
+	trunks.set_meta("tree_species_counts", species_counts)
+	trunks.set_meta("tree_variant_count", VARIANTS_PER_SPECIES)
+	trunks.set_meta("tree_ground_positions", ground_positions)
+	parent.add_child(trunks)
 
 		for tint_index in range(3):
 			var foliage_key := "%s_%d" % [species, tint_index]
