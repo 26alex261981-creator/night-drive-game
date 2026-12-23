@@ -55,6 +55,14 @@ func _run_checks() -> void:
 	if tree_vertices.is_empty():
 		_fail("Combined roadside tree mesh has no geometry.")
 		return
+	var species_counts: Dictionary = trees.get_meta("tree_species_counts", {})
+	for species in ["pine", "birch", "oak"]:
+		if int(species_counts.get(species, 0)) < 1:
+			_fail("Procedural tree generator did not produce the required species: " + species)
+			return
+	if int(trees.get_meta("tree_variant_count", 0)) != 4:
+		_fail("Procedural tree generator must expose four deterministic variants per species.")
+		return
 	var tree_ground_positions: PackedVector3Array = trees.get_meta("tree_ground_positions", PackedVector3Array())
 	var clearance_polygons: Dictionary = context.get("building_clearance", {})
 	for tree_position in tree_ground_positions:
