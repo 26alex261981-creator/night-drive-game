@@ -63,6 +63,21 @@ func _run_checks() -> void:
 	if int(trees.get_meta("tree_variant_count", 0)) != 4:
 		_fail("Procedural tree generator must expose four deterministic variants per species.")
 		return
+	for species in ["pine", "birch", "oak"]:
+		var canopy_prefix := "Roadside%sCanopy_" % species.capitalize()
+		var canopy_found := false
+		for tint_index in range(3):
+			var canopy := root_node.find_child(canopy_prefix + str(tint_index), true, false) as MeshInstance3D
+			if canopy != null and canopy.mesh != null and canopy.mesh.get_surface_count() > 0:
+				canopy_found = true
+				break
+		if not canopy_found:
+			_fail("No rendered foliage mesh was generated for tree species: " + species)
+			return
+	var tree_collision := root_node.find_child("RoadsideTreeTrunk_Collision", true, false) as StaticBody3D
+	if tree_collision == null or tree_collision.get_child_count() != int(trees.get_meta("tree_count", 0)):
+		_fail("Roadside tree trunk collision count does not match the generated tree count.")
+		return
 	var tree_ground_positions: PackedVector3Array = trees.get_meta("tree_ground_positions", PackedVector3Array())
 	var clearance_polygons: Dictionary = context.get("building_clearance", {})
 	for tree_position in tree_ground_positions:
