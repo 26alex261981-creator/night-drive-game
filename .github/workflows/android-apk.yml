@@ -239,7 +239,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p godot/build
-          sed -i "s/^version\/code=.*/version\/code=${GITHUB_RUN_NUMBER}/" godot/export_presets.cfg
+          # Keep Android versionCode above older builds created by other workflows.
+          # GitHub run_number is workflow-scoped, so use a dedicated offset.
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          sed -i "s/^version\/code=.*/version\/code=${VERSION_CODE}/" godot/export_presets.cfg
+          echo "Android versionCode: ${VERSION_CODE}"
           success=0
           for attempt in 1 2 3 4; do
             echo "Android export attempt $attempt/4"
